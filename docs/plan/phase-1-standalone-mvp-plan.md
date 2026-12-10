@@ -9,7 +9,7 @@ is proven.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.2 |
+| Status | Draft 0.3 |
 | Date | 2026-12-10 |
 | Specification | Draft 0.6 |
 | Phase | 1, standalone MVP |
@@ -68,63 +68,49 @@ run before setup when it does not.
 
 ## Plan decisions
 
-These decisions are not in the specification. P1 to P6 were confirmed on
-2026-12-10; P7 follows from P1 and is open for review.
+These decisions are not in the specification. All were confirmed on
+2026-12-10.
 
 | # | Decision | Why | Status |
 | --- | --- | --- | --- |
-| P1 | Scaffold the module with the `PowerShellUniversalApp` template of [PowerShellUniversal.Plaster](https://github.com/steviecoaster/PowerShellUniversal.Plaster); the `.universal` folder ships inside the module | PSU app layout and registration from a maintained template | Confirmed |
+| P1 | Scaffold the module with Sampler only (`SimpleModule`); the `.universal` folder and the app pages are added by hand and ship inside the built module | One scaffold and one build for runtime code, tests, versioning, and packaging | Confirmed |
 | P2 | Policies wait for phase 2; phase 1 merges layers and computes defaults only | Matches the delivery phases; the merge engine keeps a hook for policies | Confirmed |
 | P3 | A customer table and a `CustomerId` on profiles and definitions exist from the first schema version | Adding tenancy later means migrating every row | Confirmed |
 | P4 | When the package runs by hand, secret references resolve through `Microsoft.PowerShell.SecretManagement` on the run host | Phase 1 has no pipeline to map secret names | Confirmed |
 | P5 | SQLite access through `Microsoft.Data.Sqlite` loaded by the module; spike S1 confirms it loads inside the PSU process | One library on Windows PowerShell and PowerShell 7 | Confirmed |
 | P6 | Generated data files are rendered by a deterministic `.psd1` serializer; the orchestrator, steps, and tests are static files | Rule A2 without a template engine dependency | Confirmed |
-| P7 | Sampler wraps the scaffolded module for build, tests, versioning, and packaging; CI uses Sampler's Azure Pipelines template | The template ships no build, tests, or CI (see [Scaffolding](#scaffolding)) | For review |
+| P7 | CI uses Sampler's Azure Pipelines template | Fits publishing to Azure Artifacts; GitHub Actions is a one-file swap | Confirmed |
 
 ### Scaffolding
 
-The template was run on 2026-12-10 with PowerShellUniversal.Plaster 1.2.0
-and Plaster 2.1.5. Findings:
-
-- It generates only runtime files: manifest, a dot-sourcing `.psm1`,
-  `public/`, `private/`, `dashboards/App.ps1` with `pages/`, and
-  `.universal/dashboards.ps1`, which registers the app with `New-PSUApp`,
-  `Module`, `Command`, `AutoDeploy`, and `Environment`.
-- It ships no build script, tests, versioning, or CI, which is why P7 adds
-  Sampler around it.
-- `New-PSUAppModule` in version 1.2.0 fails: the manifest reads
-  `.universal\dashboards.ps1`, but the published template folder is named
-  `universal`. Workaround: copy the template, rename the folder to
-  `.universal`, and call `Invoke-Plaster` on the copy. The scaffold then
-  imports and exports `New-UDSQLDashboardApp`.
-- `New-PSUAppModule` prompts for `-Version` when it is omitted; pass every
-  parameter in non-interactive runs.
-- `private\.gitkeep` is created as a folder, not a file; delete it.
-
-The scaffold command for WP0, run against the corrected template copy:
+WP0 scaffolds the project with Sampler and then adds the PSU app files by
+hand:
 
 ```powershell
-$plasterParameters = @{
-    TemplatePath    = $correctedTemplatePath
-    DestinationPath = $scaffoldPath
-    ModuleName      = 'PowerShellUniversal.Apps.SQLDashboard'
-    AppName         = 'SQLDashboard'
-    Description     = 'SQL Server install wizard for PowerShell Universal'
-    Author          = 'Constantin Hager'
-    Version         = '0.1.0'
-    Authentication  = 'Yes'
-    Environment     = 'PowerShell 7'
-    IncludePages    = 'Yes'
+$newSampleModuleParameters = @{
+    DestinationPath   = $env:TEMP
+    ModuleType        = 'SimpleModule'
+    ModuleName        = 'PowerShellUniversal.Apps.SQLDashboard'
+    ModuleAuthor      = 'Constantin Hager'
+    ModuleDescription = 'SQL Server install wizard for PowerShell Universal'
 }
-Invoke-Plaster @plasterParameters
+New-SampleModule @newSampleModuleParameters
 ```
 
-The content of the generated module folder becomes `source/`. Sampler then
-changes three things: the `.psm1` is emptied because ModuleBuilder merges
-`public/` and `private/` into it, GitVersion replaces the fixed version, and
-`build.yaml` copies `dashboards/` and `.universal/` into the built module.
-The template's `Role = @('Administrator')` in `.universal/dashboards.ps1` is
-replaced by the per-customer roles in WP6.
+The scaffold goes to a temporary folder first, because the repository folder
+already holds `docs/`, `.memory-bank/`, `.gitignore`, and `.gitattributes`.
+Copy only the files that do not exist in the repository yet.
+
+The PSU app files added by hand:
+
+- `source/.universal/dashboards.ps1` registers the app with `New-PSUApp`,
+  naming `Module`, `Command = 'New-UDSQLDashboardApp'`, `BaseUrl`,
+  `Environment`, `Authenticated = $true`, and the roles from WP6.
+- `source/Public/New-UDSQLDashboardApp.ps1` returns the app built by
+  `source/dashboards/App.ps1`, which loads the pages under
+  `source/dashboards/pages/`.
+- `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, and
+  `PackageTemplate/` into the built module with `CopyPaths`.
 
 ## Repository layout
 
@@ -132,16 +118,16 @@ replaced by the per-customer roles in WP6.
 PowerShellUniversal.Apps.SQLDashboard/
   build.ps1, build.yaml, RequiredModules.psd1, Resolve-Dependency.*
   GitVersion.yml, azure-pipelines.yml, CHANGELOG.md, README.md
-  source/                    # generated by the PSU app template (P1)
+  source/                    # Sampler SimpleModule (P1)
     PowerShellUniversal.Apps.SQLDashboard.psd1
-    PowerShellUniversal.Apps.SQLDashboard.psm1   # emptied for ModuleBuilder
-    public/                  # New-UDSQLDashboardApp and functions admins call
-    private/                 # data access, merge, serializer, validators
+    PowerShellUniversal.Apps.SQLDashboard.psm1   # empty; ModuleBuilder fills it
+    Public/                  # New-UDSQLDashboardApp and functions admins call
+    Private/                 # data access, merge, serializer, validators
     dashboards/
       App.ps1                # New-UDApp with the pages
       pages/                 # start page, wizard, admin pages
     .universal/
-      dashboards.ps1         # New-PSUApp registration from the template
+      dashboards.ps1         # New-PSUApp registration
       schedules.ps1          # daily SQLite backup, added in WP7
     Data/
       Migrations/            # 0001-initial.sql, 0002-...
@@ -156,16 +142,12 @@ PowerShellUniversal.Apps.SQLDashboard/
     plan/
 ```
 
-Folder names `public`, `private`, and `dashboards` keep the template's
-lowercase spelling; ModuleBuilder matches its source folders without regard
-to case.
-
 ## Work packages
 
 ```mermaid
 flowchart LR
     s1["S1 Spike<br/>SQLite in PSU,<br/>stepper limits"]
-    wp0["WP0 Scaffold<br/>PSU template, Sampler, QA"]
+    wp0["WP0 Scaffold<br/>Sampler, PSU app files, QA"]
     wp1["WP1 Data access<br/>migrations, SQLite"]
     wp2["WP2 Domain and<br/>validation"]
     wp3["WP3 Merge engine<br/>layers, computed defaults"]
@@ -191,7 +173,7 @@ parallel with WP1 to WP3.
 | WP | Content | Size | Exit criterion |
 | --- | --- | --- | --- |
 | S1 | Load the SQLite library inside the PSU process; build a three-step `New-UDStepper` with `-OnValidateStep`, draft save, and jump back; publish the scaffold to a file share feed and check that `.universal/` survives `Publish-PSResource` and `Install-PSResource` | S | Written spike result confirms or replaces P5, lists stepper limits, and proves `.universal/` survives packaging |
-| WP0 | Scaffold `source/` with the corrected PSU app template (P1); add Sampler build files, `GitVersion.yml`, QA tests, and `azure-pipelines.yml` (P7); `build.yaml` copies `dashboards/` and `.universal/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp` |
+| WP0 | Scaffold with Sampler `SimpleModule` (P1); add the PSU app files, `GitVersion.yml`, QA tests, and `azure-pipelines.yml` (P7); `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, and `PackageTemplate/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp` |
 | WP1 | Data access layer: connection per call, parameterized queries only, versioned migrations, schema version table, seed data | M | Unit tests create, migrate, and reopen a database; a second migration run changes nothing |
 | WP2 | Definition schema, input validation by type and pattern, standalone topology validator, SQL lifecycle filter, versioning and clone | M | Invalid names, paths, ports, and accounts are rejected; virtual accounts refused for non-standalone topologies |
 | WP3 | Merge of five layers into an effective configuration per node; computed defaults for max memory, MAXDOP, and TempDB files; layer of origin recorded per value | M | Table-driven tests cover every layer winning and every computed default |
@@ -299,8 +281,7 @@ Phase 1 is accepted when the specification's criteria below pass in the lab:
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
 | SQLite native library fails to load in the PSU process | WP1 blocked | Spike S1 first; fall back to another library behind the same data access layer |
-| NuGet packaging drops the `.universal/` dot folder, as the template module itself appears to show | PSU installs the module but never registers the app | Spike S1 publishes and reinstalls the scaffold; a QA test asserts `.universal/dashboards.ps1` is in the built module and the `.nupkg` |
-| The template's `New-PSUAppModule` stays broken in later releases | Rescaffolding fails | Scaffold once from the corrected copy; the template is not a build dependency |
+| NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Spike S1 publishes and reinstalls the scaffold; a QA test asserts `.universal/dashboards.ps1` is in the built module and the `.nupkg` |
 | `New-UDStepper` cannot jump back or save per step as specified | Wizard rules W3 and W4 only partly met | Spike S1; fall back to one page per step with a shared draft |
 | dbatools changes `Install-DbaInstance` parameters | Generated packages break | Pin dbatools in `RequiredModules.psd1`; golden-file tests catch drift |
 | CredSSP needed for remote install from a share | Install fails on the second hop | Default to copying media to the node; CredSSP only per profile |
@@ -309,6 +290,5 @@ Phase 1 is accepted when the specification's criteria below pass in the lab:
 ## See also
 
 - [SQL Install Wizard specification](../spec/sql-install-wizard-spec.md)
-- [PowerShellUniversal.Plaster](https://github.com/steviecoaster/PowerShellUniversal.Plaster)
 - [Sampler](https://github.com/gaelcolas/Sampler)
 - [dbatools `Install-DbaInstance`](https://dbatools.io/Install-DbaInstance/)

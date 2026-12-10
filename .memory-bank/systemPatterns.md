@@ -57,6 +57,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
    needed. Roles scoped per customer. Agents and relays operated by the MSP
    or the customer; keys handed over only through a one-time registration
    token.
-1. Module scaffold from the PowerShellUniversal.Plaster `PowerShellUniversalApp`
-   template (lowercase `public`, `private`, `dashboards`, `.universal`);
-   Sampler wraps it for build, tests, GitVersion, and packaging (plan P1, P7).
+1. Sampler only (`SimpleModule`) scaffolds and builds the module; the
+   `.universal` folder and `dashboards/` pages are hand-written and copied
+   into the built module with `CopyPaths`. CI: Azure Pipelines (plan P1, P7).

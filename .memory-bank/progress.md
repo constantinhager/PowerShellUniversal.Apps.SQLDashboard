@@ -30,6 +30,8 @@ Specification phase. Draft 0.6 written; no open questions.
 - 2026-12-10: Plan Draft 0.2: P1 to P6 confirmed; PSU app template
   scaffold verified with a workaround; P7 Sampler wrapper and Azure
   Pipelines proposed.
+- 2026-12-10: Plan Draft 0.3: PSU Plaster template dropped; Sampler only;
+  P1 to P7 confirmed.
 
 ## Stable capabilities
 
@@ -37,6 +39,5 @@ Specification phase. Draft 0.6 written; no open questions.
 
 ## Open work
 
-- Confirm plan decision P7.
-- Spike S1, then WP0 template scaffold plus Sampler.
+- Spike S1, then WP0 Sampler scaffold plus PSU app files.
 - Create a remote.

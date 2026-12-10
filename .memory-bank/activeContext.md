@@ -9,18 +9,15 @@ source: docs/spec/sql-install-wizard-spec.md
 
 ## Current focus
 
-Phase 1 plan Draft 0.2 (standalone MVP) written against spec Draft 0.6.
-P1 to P6 confirmed; P7 (Sampler wraps the PSU app template, Azure
-Pipelines) awaits review. Git initialized. No code yet.
+Phase 1 plan Draft 0.3 (standalone MVP) written against spec Draft 0.6.
+P1 to P7 confirmed: Sampler-only scaffold with hand-written PSU app files,
+Azure Pipelines CI. Git initialized. No code yet.
 
 ## Evidence
 
 - `docs/plan/phase-1-standalone-mvp-plan.md`: scope, decisions P1 to P7,
-  scaffolding findings, work packages S1 and WP0 to WP8, phase 1 schema,
+  scaffolding, work packages S1 and WP0 to WP8, phase 1 schema,
   built-in steps, determinism rules, test strategy, acceptance, risks.
-- PowerShellUniversal.Plaster 1.2.0 `New-PSUAppModule` fails (manifest reads
-  `.universal`, shipped folder is `universal`); use a corrected template copy
-  with `Invoke-Plaster`.
 - `docs/spec/sql-install-wizard-spec.md` with 20 Mermaid diagrams.
 - 17 SVG screens in `docs/spec/images/`, including
   `admin-verification-channels.svg`.
@@ -29,6 +26,5 @@ Pipelines) awaits review. Git initialized. No code yet.
 
 ## Next step
 
-Confirm P7, then spike S1 (SQLite in PSU, `New-UDStepper` limits,
-`.universal/` surviving `Publish-PSResource`) and WP0 (template scaffold
-plus Sampler).
+Spike S1 (SQLite in PSU, `New-UDStepper` limits, `.universal/` surviving
+`Publish-PSResource`) and WP0 (Sampler scaffold plus PSU app files).
