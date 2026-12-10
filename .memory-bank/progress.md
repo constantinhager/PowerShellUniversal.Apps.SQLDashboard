@@ -35,6 +35,9 @@ Specification phase. Draft 0.6 written; no open questions.
 - 2026-12-10: Engineering review (20 findings) applied; plan Draft 0.4 and
   spec Draft 0.7 with Q32 to Q34 (run host over WinRM, roles created in
   PSU, content hash).
+- 2026-12-10: Spec Draft 0.8 aligned with plan Draft 0.4: glossary, run host
+  orchestrator behavior, rule A6, data model entities, injection and path
+  traversal controls.
 
 ## Stable capabilities
 

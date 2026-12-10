@@ -11,7 +11,7 @@ is proven.
 | --- | --- |
 | Status | Draft 0.4 |
 | Date | 2026-12-10 |
-| Specification | Draft 0.7 |
+| Specification | Draft 0.8 |
 | Phase | 1, standalone MVP |
 
 ## Contents

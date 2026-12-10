@@ -13,7 +13,7 @@ marked **To confirm** need a decision before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.7 |
+| Status | Draft 0.8 |
 | Date | 2026-12-10 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
@@ -142,6 +142,10 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | Step library | The versioned catalog of built-in and custom steps |
 | Phase | When a step runs: `PreInstall`, `Cluster`, `Install`, `HighAvailability`, `PostInstall`, `Validate` |
 | Deployment package | The generated files: script, data, steps, tests, pipeline |
+| Content hash | The package identity: SHA-256 over the sorted list of package files and their SHA-256 hashes |
+| Run host | The machine that runs a package and reaches the nodes over WinRM; a pipeline agent from phase 4 |
+| Node facts | RAM, logical cores, and volumes of a node; entered or looked up, and rechecked at run time |
+| Customer | The tenancy boundary of the app; owns profiles, definitions, and PSU roles |
 | Publish target | An Azure DevOps or GitHub repository that receives a package |
 
 ## System context
@@ -1024,13 +1028,21 @@ generic; everything that differs between nodes is data.
 
 ### Orchestrator behavior
 
+- Runs on one run host and reaches every node over WinRM (Q32).
 - Imports the pinned dbatools version and fails fast when it is missing.
-- Runs phases in order; node-local phases in parallel, cluster-wide phases
-  once.
-- Logs every step with `Start-Transcript` plus a structured JSON log per node.
+- Runs phases in order; node-local phases in parallel, one job and session
+  per node, cluster-wide phases once.
+- Copies setup and CU media to each node over the WinRM session and checks
+  their hashes, so no second hop and no CredSSP is needed by default.
+- Resolves secret reference names at run time into in-memory credentials;
+  never writes them to disk or logs.
+- Recomputes computed defaults, such as max memory, from the node's real
+  hardware; explicit overrides stay as entered.
+- Logs every step with `Start-Transcript` plus a structured JSON log per node
+  on the run host, and scans both logs for secret patterns at the end.
 - Supports `-WhatIf` to list what would change.
-- Handles reboots: writes a checkpoint, restarts the node, and resumes from the
-  next step.
+- Handles reboots: writes a checkpoint per node, restarts the node, waits for
+  WinRM, and resumes from the next step.
 - Exits non-zero on the first failed step so the pipeline stops.
 
 ### Generation sequence
@@ -1117,11 +1129,21 @@ Design rules:
 - **A5:** The SQLite file lives on the PSU host outside the module folder, for
   example `%ProgramData%\SqlInstallWizard\wizard.db`, so app upgrades never
   touch data. A PSU scheduled script backs it up daily with `VACUUM INTO`.
+  Generated packages and backups live under the same folder with the same
+  ACL: the PSU service account and administrators only.
+- **A6:** The data access layer checks the caller's customer on every read
+  and every write, including access by ID, so a guessed ID of another
+  customer returns nothing.
 
 ## Data model
 
 ```mermaid
 erDiagram
+    CUSTOMER ||--o{ ENVIRONMENT_PROFILE : owns
+    CUSTOMER ||--o{ INSTALL_DEFINITION : owns
+    CUSTOMER ||--|{ CUSTOMER_ROLE : "grants access through"
+    BASELINE_PROFILE ||--o{ ENVIRONMENT_PROFILE : "refined by"
+    INSTALL_DEFINITION ||--o{ DEFINITION_DRAFT : "edited as"
     ENVIRONMENT_PROFILE ||--o{ POLICY : defines
     SITE_PROFILE }o--|| ENVIRONMENT_PROFILE : refines
     INSTALL_DEFINITION }o--|| SITE_PROFILE : uses
@@ -1197,7 +1219,23 @@ erDiagram
     NODE {
         string ComputerName
         int Order
+        int MemoryGB
+        int LogicalCores
+        json Volumes
         json Overrides
+    }
+    CUSTOMER {
+        string Name
+    }
+    CUSTOMER_ROLE {
+        string RoleName
+        string Permission
+        string IdentityGroup
+    }
+    DEFINITION_DRAFT {
+        string User
+        json Answers
+        datetime UpdatedAt
     }
     CLUSTER {
         string Name
@@ -1228,7 +1266,7 @@ erDiagram
         string Hash
     }
     PACKAGE {
-        string Hash
+        string ContentHash
         string GeneratorVersion
     }
     PUBLICATION {
@@ -1443,7 +1481,8 @@ flowchart LR
 | gMSA misuse | Only listed nodes may retrieve the password; checked before install |
 | CredSSP credential exposure | Off by default; allowed per profile, or media copied to the node instead |
 | Unauthorized wizard use | PSU authentication with Entra ID or Windows; role-based access per page |
-| Script injection through wizard input | Inputs are validated by type and pattern and rendered as data in `.psd1`, never interpolated into code |
+| Script injection through wizard input | Inputs are validated by type and pattern and rendered as data in `.psd1`, never interpolated into code. Strings are written only in single quotes with every single-quote variant doubled, including `‘ ’ ‚ ‛`; the orchestrator reads data only with `Import-PowerShellDataFile` |
+| Path traversal through definition or node names | Names match strict patterns (NetBIOS for computers); every package file path must resolve inside the package root |
 
 ## Non-functional requirements
 
@@ -1532,7 +1571,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.7. All answers are recorded in
+No open questions remain as of Draft 0.8. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).

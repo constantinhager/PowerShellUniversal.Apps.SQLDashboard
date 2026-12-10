@@ -9,7 +9,7 @@ source: docs/spec/sql-install-wizard-spec.md
 
 ## Current focus
 
-Phase 1 plan Draft 0.4 (standalone MVP) against spec Draft 0.7. All 20
+Phase 1 plan Draft 0.4 (standalone MVP) against spec Draft 0.8. All 20
 findings of the engineering review are applied, plus decisions P8 (run host
 over WinRM), P9 (app creates roles in PSU), and P10 (N1 means the same
 content hash). P1 to P10 confirmed. No code yet.
