@@ -32,6 +32,9 @@ Specification phase. Draft 0.6 written; no open questions.
   Pipelines proposed.
 - 2026-12-10: Plan Draft 0.3: PSU Plaster template dropped; Sampler only;
   P1 to P7 confirmed.
+- 2026-12-10: Engineering review (20 findings) applied; plan Draft 0.4 and
+  spec Draft 0.7 with Q32 to Q34 (run host over WinRM, roles created in
+  PSU, content hash).
 
 ## Stable capabilities
 
@@ -39,5 +42,5 @@ Specification phase. Draft 0.6 written; no open questions.
 
 ## Open work
 
-- Spike S1, then WP0 Sampler scaffold plus PSU app files.
+- WP0 Sampler scaffold plus PSU app files, then spike S1 and LAB.
 - Create a remote.

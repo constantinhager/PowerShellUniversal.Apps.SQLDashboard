@@ -9,15 +9,16 @@ source: docs/spec/sql-install-wizard-spec.md
 
 ## Current focus
 
-Phase 1 plan Draft 0.3 (standalone MVP) written against spec Draft 0.6.
-P1 to P7 confirmed: Sampler-only scaffold with hand-written PSU app files,
-Azure Pipelines CI. Git initialized. No code yet.
+Phase 1 plan Draft 0.4 (standalone MVP) against spec Draft 0.7. All 20
+findings of the engineering review are applied, plus decisions P8 (run host
+over WinRM), P9 (app creates roles in PSU), and P10 (N1 means the same
+content hash). P1 to P10 confirmed. No code yet.
 
 ## Evidence
 
-- `docs/plan/phase-1-standalone-mvp-plan.md`: scope, decisions P1 to P7,
-  scaffolding, work packages S1 and WP0 to WP8, phase 1 schema,
-  built-in steps, determinism rules, test strategy, acceptance, risks.
+- `docs/plan/phase-1-standalone-mvp-plan.md`: scope, decisions P1 to P10,
+  run model, roles, work packages S1, LAB, WP0 to WP8, schema, built-in
+  steps, package content rules, tests, acceptance, risks.
 - `docs/spec/sql-install-wizard-spec.md` with 20 Mermaid diagrams.
 - 17 SVG screens in `docs/spec/images/`, including
   `admin-verification-channels.svg`.
@@ -26,5 +27,6 @@ Azure Pipelines CI. Git initialized. No code yet.
 
 ## Next step
 
-Spike S1 (SQLite in PSU, `New-UDStepper` limits, `.universal/` surviving
-`Publish-PSResource`) and WP0 (Sampler scaffold plus PSU app files).
+WP0 (Sampler scaffold plus PSU app files), then spike S1 (SQLite in every
+PSU environment, `New-UDStepper`, `New-PSURole` from an app, `.universal/`
+surviving packaging) and LAB in parallel.

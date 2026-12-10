@@ -13,7 +13,7 @@ marked **To confirm** need a decision before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.6 |
+| Status | Draft 0.7 |
 | Date | 2026-12-10 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
@@ -49,7 +49,8 @@ marked **To confirm** need a decision before implementation starts.
 ### Goals
 
 - **G1:** A guided, validated wizard replaces hand-written install scripts.
-- **G2:** The same input always produces the same package, byte for byte.
+- **G2:** The same input always produces the same package content, file for
+  file, identified by a content hash.
 - **G3:** Environment-specific rules (Dev, Test, Prod, sites, domains) are
   data, not copy-pasted code.
 - **G4:** Teams can plug their own install steps in without changing the app.
@@ -109,6 +110,9 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | Q29 | Outbound HTTPS from customer hosts to PSU | Allowed; the relay is available where faster feedback is needed |
 | Q30 | PSU roles per customer | Yes; every customer gets its own roles (see [Users and roles](#users-and-roles)) |
 | Q31 | Who operates agents and relays | Normally the MSP, but the customer can; setup works for both (see [Channel operators](#channel-operators)) |
+| Q32 | Where the package runs | On one run host in the target network that reaches the nodes over WinRM; a pipeline agent takes this place in phase 4 |
+| Q33 | Who creates the PSU roles | The app creates the per-customer roles inside PSU (see [Users and roles](#users-and-roles)) |
+| Q34 | Meaning of deterministic output | Same content hash over all package files, not byte-identical zips (see G2 and N1) |
 
 ## Glossary
 
@@ -185,15 +189,18 @@ flowchart LR
 
 | Role | Can do | PSU role mapping |
 | --- | --- | --- |
-| Reader | View definitions and generated packages | `Reader` |
-| Author | Run the wizard, save, generate, download | **To confirm** |
-| Publisher | Author rights plus publish pull requests | **To confirm** |
-| Step maintainer | Import, enable, and retire step versions | **To confirm** |
-| Owner team member | See and fulfil the prerequisite requests of the own team, mark them done | **To confirm** |
-| Administrator | Manage profiles, policies, version lifecycle, publish targets, ticket connectors | `Administrator` |
+| Reader | View definitions and generated packages | `<Customer>-Reader` |
+| Author | Run the wizard, save, generate, download | `<Customer>-Author` |
+| Publisher | Author rights plus publish pull requests | `<Customer>-Publisher` |
+| Step maintainer | Import, enable, and retire step versions | `<Customer>-StepMaintainer` |
+| Owner team member | See and fulfil the prerequisite requests of the own team, mark them done | `<Customer>-OwnerTeam-<Team>` |
+| Administrator | Manage customers, profiles, policies, version lifecycle, publish targets, ticket connectors | `Administrator` |
 
 Roles are scoped per customer. Every customer environment maps to its own PSU
-roles, for example `Contoso-Author` and `Contoso-OwnerTeam-AD`. A member of a
+roles, for example `Contoso-Author` and `Contoso-OwnerTeam-AD`. The app
+creates these roles inside PSU when an administrator adds a customer, each
+mapped to an identity group; the module also ships a base role,
+`SqlWizard-User`, that grants access to the app. A member of a
 customer role sees only that customer's definitions, requests, results, and
 connectors. MSP staff can hold roles for several customers; only the
 `Administrator` role sees all customers.
@@ -1046,7 +1053,7 @@ sequenceDiagram
         UI-->>Eng: Show blocked fields
     else Valid
         Gen->>Gen: Render files from templates
-        Gen->>Gen: Parse and run PSScriptAnalyzer
+        Gen->>Gen: Parse rendered files, scan for secrets
         Gen->>Store: Save package and hashes
         Gen-->>UI: Package ready
         UI-->>Eng: Download zip or publish
@@ -1442,7 +1449,7 @@ flowchart LR
 
 | ID | Requirement | Measure |
 | --- | --- | --- |
-| N1 | Deterministic output | Same definition version and generator version give the same hash |
+| N1 | Deterministic output | Same definition version and generator version give the same content hash over all package files; the zip container bytes may differ |
 | N2 | Idempotent install | A second run on installed nodes changes nothing and exits 0 |
 | N3 | Responsiveness | Each wizard step validates in under 2 seconds |
 | N4 | Auditability | Every definition version, package, and publication records who and when |
@@ -1525,7 +1532,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.6. All answers are recorded in
+No open questions remain as of Draft 0.7. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).

@@ -9,9 +9,9 @@ is proven.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.3 |
+| Status | Draft 0.4 |
 | Date | 2026-12-10 |
-| Specification | Draft 0.6 |
+| Specification | Draft 0.7 |
 | Phase | 1, standalone MVP |
 
 ## Contents
@@ -19,10 +19,12 @@ is proven.
 1. [Scope](#scope)
 1. [Plan decisions](#plan-decisions)
 1. [Repository layout](#repository-layout)
+1. [Install run model](#install-run-model)
+1. [Roles and customer isolation](#roles-and-customer-isolation)
 1. [Work packages](#work-packages)
 1. [Data schema for phase 1](#data-schema-for-phase-1)
 1. [Built-in steps for standalone](#built-in-steps-for-standalone)
-1. [Deterministic package rules](#deterministic-package-rules)
+1. [Package content rules](#package-content-rules)
 1. [Test strategy](#test-strategy)
 1. [Phase 1 acceptance](#phase-1-acceptance)
 1. [Risks](#risks)
@@ -46,9 +48,14 @@ downloadable zip package.
   step.
 - Package generator: orchestrator, per-node `.psd1`, Pester end-state tests,
   `RequiredModules.psd1`, `manifest.json`, `README.md`, zip download.
-- Secret scan and PSScriptAnalyzer over every generated package.
-- Per-customer role scoping in the data model and on every page.
-- Delivery as a Universal module from a file share, Azure Artifacts, or ACR.
+- Secret scan and parse check over every generated package; PSScriptAnalyzer
+  over the static package files in CI.
+- Install run model: one run host executes the package and reaches the nodes
+  over WinRM (P8).
+- Per-customer PSU roles, created inside PSU by the app (P9), and customer
+  isolation on every read and write.
+- Delivery as a Universal module from a file share, Azure Artifacts, ACR, or
+  a Git checkout copied to `Repository\Modules` (spec Q21).
 - SQLite file outside the module folder and a daily `VACUUM INTO` backup.
 
 ### Out of scope
@@ -63,8 +70,10 @@ downloadable zip package.
 | Publish, pipelines, pipeline verification channel | 4 |
 | Ticket connectors, relay, SQL Server migration, iSCSI | 5 |
 
-In phase 1, a gMSA must already exist. The `PreInstall` gMSA test stops the
-run before setup when it does not.
+In phase 1, a gMSA must already exist, and SPNs are registered only where the
+deploy identity has the rights; otherwise the SPN step reports the missing
+SPN (see [Built-in steps for standalone](#built-in-steps-for-standalone)).
+Handoff to the AD team arrives in phase 2.
 
 ## Plan decisions
 
@@ -80,6 +89,12 @@ These decisions are not in the specification. All were confirmed on
 | P5 | SQLite access through `Microsoft.Data.Sqlite` loaded by the module; spike S1 confirms it loads inside the PSU process | One library on Windows PowerShell and PowerShell 7 | Confirmed |
 | P6 | Generated data files are rendered by a deterministic `.psd1` serializer; the orchestrator, steps, and tests are static files | Rule A2 without a template engine dependency | Confirmed |
 | P7 | CI uses Sampler's Azure Pipelines template | Fits publishing to Azure Artifacts; GitHub Actions is a one-file swap | Confirmed |
+| P8 | The package runs on one run host that reaches the nodes over WinRM | Same model as the phase 4 pipeline agent; no second hop for media | Confirmed |
+| P9 | The app creates the per-customer roles inside PSU | No role administration outside PSU; roles follow customers | Confirmed |
+| P10 | Rule N1 means the same content hash, not a byte-identical zip | The zip compressor can change with the .NET runtime of the current PSU release | Confirmed |
+
+P8 to P10 resolve review findings F1, F3, and F5 of the engineering review on
+2026-12-10; all other findings F2 to F20 are worked into the sections below.
 
 ### Scaffolding
 
@@ -109,7 +124,7 @@ The PSU app files added by hand:
 - `source/Public/New-UDSQLDashboardApp.ps1` returns the app built by
   `source/dashboards/App.ps1`, which loads the pages under
   `source/dashboards/pages/`.
-- `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, and
+- `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, `lib/`, and
   `PackageTemplate/` into the built module with `CopyPaths`.
 
 ## Repository layout
@@ -118,6 +133,7 @@ The PSU app files added by hand:
 PowerShellUniversal.Apps.SQLDashboard/
   build.ps1, build.yaml, RequiredModules.psd1, Resolve-Dependency.*
   GitVersion.yml, azure-pipelines.yml, CHANGELOG.md, README.md
+  .build/                    # custom task: coverage per area (N6)
   source/                    # Sampler SimpleModule (P1)
     PowerShellUniversal.Apps.SQLDashboard.psd1
     PowerShellUniversal.Apps.SQLDashboard.psm1   # empty; ModuleBuilder fills it
@@ -128,60 +144,146 @@ PowerShellUniversal.Apps.SQLDashboard/
       pages/                 # start page, wizard, admin pages
     .universal/
       dashboards.ps1         # New-PSUApp registration
+      roles.ps1              # base role SqlWizard-User (P9)
       schedules.ps1          # daily SQLite backup, added in WP7
     Data/
       Migrations/            # 0001-initial.sql, 0002-...
       Seed/                  # baseline profile, SQL lifecycle
+    lib/                     # Microsoft.Data.Sqlite, SQLitePCLRaw, e_sqlite3.dll
     PackageTemplate/         # static orchestrator, built-in steps, tests
   tests/
-    QA/                      # manifest, help, PSScriptAnalyzer
+    QA/                      # manifest, help, PSScriptAnalyzer, .universal present
     Unit/                    # one file per public and private function
-    Integration/             # generate and run on a lab host
+    Golden/                  # expected packages, compared by content hash
+    Integration/             # generate and run on the lab
   docs/
     spec/
     plan/
 ```
 
+`.gitattributes` pins `source/PackageTemplate/**` to CRLF and marks
+`tests/Golden/**` as binary, so a checkout never changes the bytes that the
+content hash covers.
+
+## Install run model
+
+The package runs on one **run host** inside the target network (P8). In
+phase 1 an engineer starts it by hand; in phase 4 a pipeline agent on the
+same kind of host starts it.
+
+```mermaid
+flowchart LR
+    eng["Engineer or<br/>pipeline agent"]
+    subgraph rh["Run host, PowerShell 7"]
+        orch["Install-SqlServer.ps1<br/>pinned dbatools, Pester"]
+        sm["SecretManagement vault<br/>resolves secret references"]
+        log[("Transcript, JSON log,<br/>checkpoint per node")]
+    end
+    share[("Media share")]
+    n1["Node 1"]
+    n2["Node 2"]
+
+    eng --> orch
+    orch --> sm
+    orch --> log
+    orch -->|"read media"| share
+    orch -->|"WinRM: copy media,<br/>run steps"| n1
+    orch -->|"WinRM: copy media,<br/>run steps"| n2
+```
+
+- **Run host:** Windows Server or Windows client with PowerShell 7, the
+  pinned dbatools and Pester versions, `Microsoft.PowerShell.SecretManagement`
+  with a registered vault, read access to the media share, and WinRM (5985 or
+  5986) to every node. The run identity is a local administrator on the nodes.
+- **Nodes:** WinRM enabled; no extra modules except what the prerequisite step
+  installs.
+- **Parallel nodes:** node-local phases run in one thread job per node; each
+  job opens its own `PSSession`.
+- **Media:** the run host copies setup and CU files to the node with
+  `Copy-Item -ToSession` and checks their SHA-256 hashes. No second hop is
+  needed, so CredSSP stays off unless a profile allows installing directly
+  from the share.
+- **Secrets:** the run host resolves secret reference names through
+  SecretManagement (P4) into `PSCredential` objects in memory; nothing is
+  written to disk or logs.
+- **Reboot and resume:** after a step with `RequiresReboot`, the orchestrator
+  writes a checkpoint per node on the run host, calls
+  `Restart-Computer -Wait -For WinRM -Timeout`, reopens the session, and
+  resumes after the last completed step. A rerun of the whole package resumes
+  the same way.
+- **Logs:** `Start-Transcript` and a structured JSON log per node on the run
+  host. The `Validate` phase scans both logs for secret patterns.
+
+## Roles and customer isolation
+
+The app creates its roles inside PSU (P9).
+
+- The module ships one base role, `SqlWizard-User`, in `.universal/roles.ps1`.
+  The app's `New-PSUApp` registration in `.universal/dashboards.ps1` requires
+  authentication and `SqlWizard-User` or `Administrator`.
+- When an administrator adds a customer on the admin page, the app creates
+  that customer's roles with `New-PSURole`, each mapped to the identity group
+  the administrator names. Phase 1 creates `<Customer>-Reader` and
+  `<Customer>-Author`. `<Customer>-StepMaintainer` and
+  `<Customer>-OwnerTeam-<Team>` follow in phase 2, `<Customer>-Publisher` in
+  phase 4.
+- Role creation runs only from the admin page, through the PSU management API
+  with an app token stored in the PSU secret vault by secret name.
+- The `CustomerRole` table maps every created role to its customer and
+  permission. A member of a customer role also needs `SqlWizard-User`; the
+  admin page shows both groups.
+- Every read and every write in the data access layer resolves the caller's
+  PSU roles to allowed customers and permissions. Saving, cloning,
+  generating, and downloading by ID are checked like reads, so a guessed ID
+  from another customer returns nothing. Only `Administrator` sees all
+  customers.
+
 ## Work packages
 
 ```mermaid
 flowchart LR
-    s1["S1 Spike<br/>SQLite in PSU,<br/>stepper limits"]
     wp0["WP0 Scaffold<br/>Sampler, PSU app files, QA"]
+    s1["S1 Spike<br/>SQLite, stepper,<br/>roles, packaging"]
+    lab["LAB<br/>AutomatedLab<br/>environment"]
     wp1["WP1 Data access<br/>migrations, SQLite"]
     wp2["WP2 Domain and<br/>validation"]
     wp3["WP3 Merge engine<br/>layers, computed defaults"]
-    wp4["WP4 Generator<br/>serializer, zip, scans"]
+    wp4["WP4 Generator<br/>serializer, content hash"]
     wp5["WP5 Orchestrator and<br/>built-in steps"]
     wp6["WP6 PSU app<br/>wizard, list, admin"]
-    wp7["WP7 Delivery<br/>feed, coexistence, backup"]
+    wp7["WP7 Delivery<br/>feeds, coexistence, backup"]
     wp8["WP8 Acceptance<br/>lab install"]
 
+    wp0 --> s1
     s1 --> wp1
     s1 --> wp6
+    s1 --> wp7
     wp0 --> wp1 --> wp2 --> wp3 --> wp4
     wp0 --> wp5 --> wp4
+    lab --> wp5
+    lab --> wp8
     wp3 --> wp6
     wp4 --> wp6
     wp6 --> wp7 --> wp8
     wp4 --> wp8
 ```
 
-WP5 does not depend on the database, so a second engineer can build it in
-parallel with WP1 to WP3.
+WP5 and LAB do not depend on the database, so a second engineer can build
+them in parallel with WP1 to WP3.
 
 | WP | Content | Size | Exit criterion |
 | --- | --- | --- | --- |
-| S1 | Load the SQLite library inside the PSU process; build a three-step `New-UDStepper` with `-OnValidateStep`, draft save, and jump back; publish the scaffold to a file share feed and check that `.universal/` survives `Publish-PSResource` and `Install-PSResource` | S | Written spike result confirms or replaces P5, lists stepper limits, and proves `.universal/` survives packaging |
-| WP0 | Scaffold with Sampler `SimpleModule` (P1); add the PSU app files, `GitVersion.yml`, QA tests, and `azure-pipelines.yml` (P7); `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, and `PackageTemplate/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp` |
-| WP1 | Data access layer: connection per call, parameterized queries only, versioned migrations, schema version table, seed data | M | Unit tests create, migrate, and reopen a database; a second migration run changes nothing |
-| WP2 | Definition schema, input validation by type and pattern, standalone topology validator, SQL lifecycle filter, versioning and clone | M | Invalid names, paths, ports, and accounts are rejected; virtual accounts refused for non-standalone topologies |
-| WP3 | Merge of five layers into an effective configuration per node; computed defaults for max memory, MAXDOP, and TempDB files; layer of origin recorded per value | M | Table-driven tests cover every layer winning and every computed default |
-| WP4 | Deterministic `.psd1` serializer, package assembly, `manifest.json` with hashes, deterministic zip, secret scan, parse and PSScriptAnalyzer gate | L | Same definition version produces the same zip hash twice; a planted secret blocks generation |
-| WP5 | `Install-SqlServer.ps1` orchestrator, built-in steps with Test and Set, `-WhatIf`, reboot checkpoint, JSON log, Pester end-state tests | L | Orchestrator unit tests with mocked dbatools; second run reports no change |
-| WP6 | Start page, wizard steps 1 to 6, 8, 10, 11, version admin page, roles per customer, download | L | Every step validates in under 2 seconds (N3); a Reader cannot save |
-| WP7 | Universal module packaging, install from file share, Azure Artifacts, and ACR; database path under `%ProgramData%`; daily backup schedule; file ACL | M | Install and removal leave all other PSU resources unchanged (N8) |
-| WP8 | Lab: domain controller, PSU host, two SQL hosts; install a gMSA definition and a virtual-account definition from downloaded packages | M | Phase 1 acceptance criteria pass |
+| WP0 | Scaffold with Sampler `SimpleModule` (P1); add the PSU app files, `GitVersion.yml`, QA tests, `azure-pipelines.yml` (P7), and the `.gitattributes` rules for package files; `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, `lib/`, and `PackageTemplate/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp`; a QA test finds `.universal/dashboards.ps1` in the built module |
+| S1 | Load `Microsoft.Data.Sqlite` from `lib/` in the PSU Integrated environment, an external PowerShell 7 environment, and Windows PowerShell 5.1 (native `e_sqlite3.dll` loaded explicitly on 5.1), and check for a clash with PSU's own SQLite assemblies; build a three-step `New-UDStepper` with `-OnValidateStep`, draft save, and jump back; create and remove a role with `New-PSURole` from an app; publish the scaffold with Sampler's packaging task and with `Publish-PSResource` to a file share feed, then install it | S | Written spike result fixes the app's `Environment`, lists stepper limits, confirms role creation, and proves `.universal/` survives both packaging paths |
+| LAB | AutomatedLab on Hyper-V: domain controller with gMSA support, PSU host, run host, two SQL nodes, media share | S | Lab deploys and tears down from one script; the run host reaches both nodes over WinRM |
+| WP1 | Data access layer: connection per call, WAL mode and busy timeout, parameterized queries only, versioned migrations, seed data, customer checks on every read and write | M | Unit tests create, migrate, and reopen a database; a second migration run changes nothing; cross-customer read, save, clone, generate, and download tests return nothing |
+| WP2 | Definition schema, input validation by type and pattern, standalone topology validator, SQL lifecycle filter, versioning, drafts, and clone | M | Invalid names, paths, ports, and accounts are rejected; names fail outside their patterns (see [Package content rules](#package-content-rules)); virtual accounts refused for non-standalone topologies |
+| WP3 | Merge of baseline, environment, site, definition, and node layers; computed defaults for max memory, MAXDOP, and TempDB files from node facts; layer of origin recorded per value; media mode (copy or CredSSP) as a profile setting | M | Table-driven tests cover every layer winning and every computed default |
+| WP4 | Deterministic `.psd1` serializer, package assembly, `manifest.json`, content hash, zip, secret scan, parse check of every rendered file | L | The same definition version gives the same content hash twice and on another machine; a planted secret blocks generation; hostile strings round-trip as data |
+| WP5 | `Install-SqlServer.ps1` on the run host (P8): WinRM sessions, parallel node jobs, media copy with hash check, built-in steps with Test and Set, `-WhatIf`, reboot checkpoint and resume, service restart, transcript and JSON log, run-time recomputation of computed defaults, Pester end-state tests | L | Unit tests with mocked dbatools pass; on LAB a second run reports no change and a forced reboot resumes at the next step |
+| WP6 | Start page, wizard steps 1 to 6, 8, 10 (with the diff to the previous version), and 11; node facts input with optional lookup; version admin page; customer admin page that creates roles; download | L | A timing test runs each step's validation 20 times on the LAB PSU host with the 95th percentile under 2 seconds (N3); a Reader cannot save; a member of one customer sees nothing of another |
+| WP7 | Universal module packaging; install from file share, Azure Artifacts, ACR, and a Git checkout copied to `Repository\Modules`; database, packages, and backups under `%ProgramData%\SqlInstallWizard` with one ACL; daily backup schedule | M | Before and after install and removal, the PSU resource export (`Get-PSUApp`, `Get-PSUScript`, `Get-PSUEndpoint`, `Get-PSUSchedule`, `Get-PSURole`) and a file hash list of `Repository` without the module folder are identical (N8) |
+| WP8 | On LAB, install a gMSA definition and a virtual-account definition from downloaded packages | M | Phase 1 acceptance criteria pass |
 
 Sizes are relative: S is up to a few days, M about a week, L about two
 weeks for one engineer.
@@ -195,75 +297,112 @@ change them.
 | Table | Purpose | Notes |
 | --- | --- | --- |
 | `SchemaVersion` | Applied migrations | One row per migration, with hash |
-| `Customer` | Tenancy boundary | Name, PSU role prefix (P3) |
-| `EnvironmentProfile` | Dev, Test, Prod defaults | `CustomerId`; JSON settings |
+| `Customer` | Tenancy boundary | Name (P3) |
+| `CustomerRole` | PSU roles the app created | `CustomerId`, role name, permission, identity group (P9) |
+| `BaselineProfile` | Global company standards | One row; JSON settings |
+| `EnvironmentProfile` | Dev, Test, Prod defaults | `CustomerId`; JSON settings, media mode |
 | `SiteProfile` | Site and domain defaults | Refines one environment profile |
 | `SqlVersion` | Lifecycle data | Version, extended end date, dbatools support |
-| `InstallDefinition` | Identity and owner | `CustomerId`, name, owner |
-| `DefinitionVersion` | Immutable saved answers | Version, topology, JSON answers, created by and at, draft flag |
-| `Node` | Nodes of a version | Computer name, order, JSON overrides |
-| `StepVersion` | Built-in steps for now | Name, version, phase, hash |
+| `InstallDefinition` | Identity and owner | `CustomerId`, `SiteProfileId`, name, owner |
+| `DefinitionDraft` | Answers in progress | One per definition and user; replaced on every step |
+| `DefinitionVersion` | Immutable saved answers | Version, topology, JSON answers, created by and at |
+| `Node` | Nodes of a version | Computer name, order, node facts (RAM, cores, volumes), JSON overrides |
+| `Step` | Step identity | Name, owner team, built-in flag |
+| `StepVersion` | Versions of a step | `StepId`, version, phase, hash |
 | `StepSelection` | Steps a version uses | Pins step version and hash |
-| `Package` | Generated packages | Hash, generator version, file path, created by and at |
+| `Package` | Generated packages | Content hash, generator version, file path, created by and at |
 
 Rules for the data access layer:
 
 - Every query is parameterized; no SQL is built from wizard input.
-- Every read filters by the customers the caller's roles allow; the filter
+- Every read and every write is checked against the caller's customers (see
+  [Roles and customer isolation](#roles-and-customer-isolation)); the check
   lives in the data access layer, not in the pages.
-- Saving never updates a `DefinitionVersion`; it inserts a new one (W4).
-  Drafts are the one exception and are replaced until saved.
+- `DefinitionVersion` rows are never updated; saving inserts a new one (W4).
+  Drafts live only in `DefinitionDraft`.
+- The connection opens with `journal_mode=WAL` and a busy timeout, because
+  PSU runs pages and schedules in parallel runspaces.
 
 ## Built-in steps for standalone
 
 | Phase | Step | Backing command |
 | --- | --- | --- |
 | `PreInstall` | Test operating system, free space, pending reboot | CIM and registry queries |
+| `PreInstall` | Ensure the `RSAT-AD-PowerShell` feature (gMSA only) | `Install-WindowsFeature` |
 | `PreInstall` | Test gMSA retrieval (gMSA only) | `Test-ADServiceAccount` |
+| `PreInstall` | Copy media and CU to the node, check hashes | `Copy-Item -ToSession`, `Get-FileHash` |
 | `PreInstall` | Set power plan | `Set-DbaPowerPlan` |
-| `Install` | Install instance with CU | `Install-DbaInstance` |
+| `Install` | Install instance with CU; TempDB file count and size set during setup | `Install-DbaInstance` |
 | `PostInstall` | Port and firewall | `Set-DbaTcpPort`, `New-DbaFirewallRule` |
 | `PostInstall` | TLS certificate | `Set-DbaNetworkCertificate` |
-| `PostInstall` | SPN (domain accounts only) | `Set-DbaSpn` |
-| `PostInstall` | Memory, MAXDOP, cost threshold | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure` |
-| `PostInstall` | TempDB and error logs | `Set-DbaTempDbConfig`, `Set-DbaErrorLogConfig` |
+| `PostInstall` | SPN: `Execute` where the deploy identity has AD rights, otherwise `Verify` and report the missing SPN | `Set-DbaSpn`, `Test-DbaSpn` |
+| `PostInstall` | Memory, MAXDOP, cost threshold, recomputed from the node's real hardware | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure` |
+| `PostInstall` | Error logs | `Set-DbaErrorLogConfig` |
+| `PostInstall` | Restart the SQL service when a step set a restart flag | `Restart-DbaService` |
 | `PostInstall` | Optional tools | `Install-DbaMaintenanceSolution`, `Install-DbaWhoIsActive`, `Install-DbaFirstResponderKit` |
-| `Validate` | End-state Pester tests | `SqlServer.Tests.ps1` |
+| `Validate` | End-state Pester tests and secret scan of the logs | `SqlServer.Tests.ps1` |
 
 Every step has a Test and a Set function. Set runs only when Test returns
 `$false`, which proves rule N2.
 
-## Deterministic package rules
+Node facts (RAM, logical cores, volumes) are wizard inputs on step 1, with an
+optional lookup over CIM when the PSU host can reach the node. In the MSP case
+it often cannot, so the engineer types them. The orchestrator recomputes every
+computed default from the real hardware at run time; explicit overrides are
+kept as entered.
 
-Rule N1 needs byte-identical output. The generator follows these rules:
+## Package content rules
 
+Rule N1 means the same content, not the same zip bytes (P10). The package's
+identity is its **content hash**.
+
+- The content hash is the SHA-256 of a text list with one line per file,
+  `<relative path with /> <SHA-256 of the file bytes>`, sorted ordinally and
+  joined with LF. `manifest.json` lists these lines and is itself excluded.
+- `Package.ContentHash` stores that value. The zip is only a transport
+  container; its bytes may change with the .NET runtime.
 - Hashtable keys are written in ordinal sort order; arrays keep their
   defined order.
 - Numbers and dates use the invariant culture; dates are ISO 8601 UTC.
 - Text files use UTF-8 without BOM and CRLF line endings.
-- The zip is built with `System.IO.Compression`, entries in ordinal path
-  order, a fixed timestamp, and a fixed compression level.
-  `Compress-Archive` is not used because it records file times.
 - `manifest.json` contains no generation time. Who and when are stored in the
   `Package` table, not in the package.
-- The manifest hash covers every file except `manifest.json` itself.
+
+Rendering data safely:
+
+- The serializer writes strings only in single quotes and doubles every
+  single-quote character PowerShell accepts: `'`, `‘`, `’`, `‚`, and `‛`.
+  It never writes double-quoted strings, and rejects control characters.
+- The orchestrator reads data files only with `Import-PowerShellDataFile`.
+- Tests round-trip hostile values: quotes of every kind, `$(...)`, newlines,
+  and very long strings.
+- Computer names follow NetBIOS rules (1 to 15 characters, letters, digits,
+  hyphen); definition names match `^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`. The
+  generator also asserts that every file path resolves inside the package
+  root, so `..`, `\`, and `:` cannot escape it.
+
+Generated packages are stored under `%ProgramData%\SqlInstallWizard\packages`
+with the same ACL as the database: the PSU service account and administrators
+only.
 
 ## Test strategy
 
 | Level | What | Where |
 | --- | --- | --- |
-| QA | Manifest, exports, comment-based help, PSScriptAnalyzer | `tests/QA`, every build |
-| Unit | Data access on a temporary database, validators, merge, serializer, generator, orchestrator with mocked dbatools | `tests/Unit`, every build |
-| Golden files | A fixed definition generates a package that is compared with a committed expected package | `tests/Unit`, every build |
-| Integration | Generate, copy to a lab host, run, run again, run Pester end-state tests | `tests/Integration`, lab only |
-| UI | Manual walkthrough with the wireframes as reference; timed step validation | WP6 and WP8 |
+| QA | Manifest, exports, comment-based help, PSScriptAnalyzer over module and `PackageTemplate/`, `.universal/` present in the built module and the `.nupkg` | `tests/QA`, every build |
+| Unit | Data access on a temporary database, customer isolation, validators, merge, serializer, generator, orchestrator with mocked dbatools | `tests/Unit`, every build |
+| Golden files | A fixed definition generates a package whose content hash matches a committed expected package | `tests/Golden`, every build |
+| PSU | Pages and `New-UD*` calls against the `Universal` module of the current PSU release (N9) | CI job with `Universal` in `RequiredModules.psd1` |
+| Integration | Generate, run from the run host, run again, force a reboot, run Pester end-state tests | `tests/Integration`, LAB only |
+| UI | Manual walkthrough with the wireframes as reference; timing test of step validation | WP6 and WP8 |
 
-Coverage is at least 80 % for merge, validator, and generator (N6). The lab
-is built with AutomatedLab on Hyper-V and torn down after the run.
+Sampler enforces one coverage threshold for the whole module, so a custom
+task in `.build/` also checks at least 80 % for merge, validator, and
+generator separately (N6).
 
 ## Phase 1 acceptance
 
-Phase 1 is accepted when the specification's criteria below pass in the lab:
+Phase 1 is accepted when the specification's criteria below pass on LAB:
 
 | Spec criterion | Proof |
 | --- | --- |
@@ -271,21 +410,22 @@ Phase 1 is accepted when the specification's criteria below pass in the lab:
 | 2: virtual accounts need no AD object and are not offered for FCI or AG | WP8 run log; WP2 unit test |
 | 3: second run leaves the nodes unchanged | WP8 second run reports no change |
 | 5: only supported SQL versions appear in step 2 | WP2 unit test with a fixed date |
-| 7: installing the app leaves other PSU resources unchanged | WP7 before and after export |
-| 8: no generated file contains a secret | WP4 secret scan test |
+| 7: installing the app leaves other PSU resources unchanged | WP7 export and hash comparison |
+| 8, partly: no generated file contains a secret | WP4 secret scan test; the pipeline validate stage follows in phase 4 |
 | 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed |
-| 17: one customer's members see nothing of another customer | WP1 unit test; WP6 manual check |
+| 17: one customer's members see nothing of another customer | WP1 unit tests; WP6 check with two customers |
 
 ## Risks
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| SQLite native library fails to load in the PSU process | WP1 blocked | Spike S1 first; fall back to another library behind the same data access layer |
-| NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Spike S1 publishes and reinstalls the scaffold; a QA test asserts `.universal/dashboards.ps1` is in the built module and the `.nupkg` |
+| SQLite native library fails to load, or clashes with PSU's own SQLite assemblies | WP1 blocked | Spike S1 in every environment type; pick the app's `Environment` from the result; fall back to another library behind the same data access layer |
+| NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Spike S1 tests both packaging paths; a QA test asserts the folder in the `.nupkg` |
+| `New-PSURole` cannot be called from an app, or needs more rights than an app token should hold | Customer roles must be created by hand | Spike S1; fall back to an admin script that the admin page generates |
 | `New-UDStepper` cannot jump back or save per step as specified | Wizard rules W3 and W4 only partly met | Spike S1; fall back to one page per step with a shared draft |
 | dbatools changes `Install-DbaInstance` parameters | Generated packages break | Pin dbatools in `RequiredModules.psd1`; golden-file tests catch drift |
-| CredSSP needed for remote install from a share | Install fails on the second hop | Default to copying media to the node; CredSSP only per profile |
-| Lab media and license availability | WP8 delayed | Evaluation media is enough for the lab |
+| Typed node facts differ from the real hardware | Wrong computed defaults | The orchestrator recomputes at run time and logs the difference |
+| Lab media and license availability | LAB delayed | Evaluation media is enough for the lab |
 
 ## See also
 

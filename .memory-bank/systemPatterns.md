@@ -60,3 +60,13 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. Sampler only (`SimpleModule`) scaffolds and builds the module; the
    `.universal` folder and `dashboards/` pages are hand-written and copied
    into the built module with `CopyPaths`. CI: Azure Pipelines (plan P1, P7).
+1. Run model: the package runs on one run host (PowerShell 7) that reaches
+   nodes over WinRM, copies media with `Copy-Item -ToSession` (no CredSSP),
+   and resumes from a per-node checkpoint after reboots (spec Q32).
+1. Roles: the module ships base role `SqlWizard-User`; the app creates
+   `<Customer>-<Role>` PSU roles with `New-PSURole`; the data access layer
+   checks customer on every read and write (spec Q33).
+1. Package identity is a content hash over sorted `path sha256` lines; the
+   zip bytes may differ. `.psd1` data uses single-quoted strings only, with
+   all curly single quotes doubled, read via `Import-PowerShellDataFile`
+   (spec Q34).
