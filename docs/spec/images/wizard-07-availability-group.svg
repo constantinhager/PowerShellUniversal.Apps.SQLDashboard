@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>SQL Install Wizard wireframe, step 7 High availability</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+
+  <!-- App bar -->
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Topology: Availability group</text>
+
+  <!-- Stepper -->
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <g font-size="11" text-anchor="middle">
+    <g fill="#2e7d32">
+      <circle cx="76" cy="102" r="12"/><circle cx="180" cy="102" r="12"/><circle cx="284" cy="102" r="12"/>
+      <circle cx="388" cy="102" r="12"/><circle cx="492" cy="102" r="12"/><circle cx="596" cy="102" r="12"/>
+    </g>
+    <circle cx="700" cy="102" r="12" fill="#1f6feb"/>
+    <g fill="#c4ccd8">
+      <circle cx="804" cy="102" r="12"/><circle cx="908" cy="102" r="12"/><circle cx="1012" cy="102" r="12"/>
+      <circle cx="1116" cy="102" r="12"/>
+    </g>
+    <g fill="#ffffff" font-weight="600">
+      <text x="76" y="106">&#10003;</text><text x="180" y="106">&#10003;</text><text x="284" y="106">&#10003;</text>
+      <text x="388" y="106">&#10003;</text><text x="492" y="106">&#10003;</text><text x="596" y="106">&#10003;</text>
+      <text x="700" y="106">7</text><text x="804" y="106">8</text><text x="908" y="106">9</text>
+      <text x="1012" y="106">10</text><text x="1116" y="106">11</text>
+    </g>
+    <g fill="#33404f">
+      <text x="76" y="134">Topology</text><text x="180" y="134">Media</text><text x="284" y="134">Features</text>
+      <text x="388" y="134">Accounts</text><text x="492" y="134">Storage</text><text x="596" y="134">Network</text>
+      <text x="700" y="134" font-weight="600" fill="#1f6feb">HA</text>
+      <text x="804" y="134">Configuration</text><text x="908" y="134">Custom steps</text>
+      <text x="1012" y="134">Review</text><text x="1116" y="134">Generate</text>
+    </g>
+  </g>
+
+  <!-- Form panel -->
+  <rect x="24" y="168" width="740" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <text x="48" y="204" font-size="18" font-weight="600" fill="#1f2937">7  High availability</text>
+
+  <!-- Tabs -->
+  <g font-size="13">
+    <rect x="48" y="220" width="100" height="30" rx="4" fill="#eef1f5"/>
+    <text x="98" y="240" text-anchor="middle" fill="#1f2937">Cluster</text>
+    <rect x="156" y="220" width="150" height="30" rx="4" fill="#1f6feb"/>
+    <text x="231" y="240" text-anchor="middle" fill="#ffffff" font-weight="600">Availability group</text>
+    <rect x="314" y="220" width="100" height="30" rx="4" fill="#eef1f5"/>
+    <text x="364" y="240" text-anchor="middle" fill="#1f2937">Listener</text>
+  </g>
+
+  <g font-size="13" fill="#1f2937">
+    <text x="48" y="282">AG name</text>
+    <rect x="200" y="266" width="200" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="210" y="285">AG-PRD01</text>
+
+    <text x="420" y="282">Cluster type</text>
+    <rect x="520" y="266" width="140" height="28" rx="4" fill="#eef1f5" stroke="#c4ccd8"/>
+    <text x="530" y="285" fill="#6b7280">WSFC</text>
+    <text x="668" y="285" font-size="11" fill="#b45309">&#128274; Prod</text>
+
+    <rect x="48" y="306" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="70" y="318" font-size="12">Contained AG</text>
+    <rect x="200" y="306" width="14" height="14" fill="#1f6feb"/>
+    <text x="222" y="318" font-size="12">DTC support</text>
+    <text x="340" y="318" font-size="12">Seeding</text>
+    <rect x="400" y="304" width="120" height="22" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="408" y="319" font-size="12">Automatic</text>
+  </g>
+
+  <!-- Replica grid -->
+  <text x="48" y="356" font-size="14" font-weight="600" fill="#1f2937">Replicas</text>
+  <g font-size="12">
+    <rect x="48" y="366" width="692" height="28" fill="#eef1f5"/>
+    <g fill="#33404f" font-weight="600">
+      <text x="58" y="385">Node</text><text x="170" y="385">Role</text><text x="270" y="385">Availability mode</text>
+      <text x="420" y="385">Failover</text><text x="520" y="385">Readable</text><text x="620" y="385">Site</text>
+    </g>
+    <g fill="#1f2937">
+      <line x1="48" y1="422" x2="740" y2="422" stroke="#e5e7eb"/>
+      <text x="58" y="413">SQLPRD01</text><text x="170" y="413">Primary</text><text x="270" y="413">Synchronous</text>
+      <text x="420" y="413">Automatic</text><text x="520" y="413">No</text><text x="620" y="413">FRA</text>
+      <line x1="48" y1="450" x2="740" y2="450" stroke="#e5e7eb"/>
+      <text x="58" y="441">SQLPRD02</text><text x="170" y="441">Secondary</text><text x="270" y="441">Synchronous</text>
+      <text x="420" y="441">Automatic</text><text x="520" y="441">No</text><text x="620" y="441">FRA</text>
+      <text x="58" y="469">SQLPRD03</text><text x="170" y="469">Secondary</text><text x="270" y="469">Asynchronous</text>
+      <text x="420" y="469">Manual</text><text x="520" y="469">Yes</text><text x="620" y="469">AMS</text>
+    </g>
+    <rect x="48" y="484" width="120" height="26" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="108" y="501" text-anchor="middle" fill="#1f6feb">+ Add replica</text>
+  </g>
+
+  <!-- Checks -->
+  <rect x="48" y="528" width="692" height="124" rx="4" fill="#f0fdf4" stroke="#86efac"/>
+  <g font-size="12">
+    <text x="62" y="552" fill="#166534">&#10003;  Two synchronous replicas with automatic failover in site FRA (Prod policy)</text>
+    <text x="62" y="576" fill="#166534">&#10003;  Same version, collation, and data paths on all replicas</text>
+    <text x="62" y="600" fill="#166534">&#10003;  Enterprise edition: full AG allowed</text>
+    <text x="62" y="624" fill="#92400e">&#9888;  gMSA CONTOSO\sqlprd$ must allow SQLPRD01, SQLPRD02, SQLPRD03 to retrieve password</text>
+    <text x="62" y="644" fill="#166534">&#10003;  Cloud witness configured on cluster CL-PRD01</text>
+  </g>
+
+  <!-- Live topology panel -->
+  <rect x="784" y="168" width="392" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <text x="804" y="198" font-size="13" font-weight="600" fill="#1f2937">Live topology</text>
+
+  <rect x="890" y="216" width="180" height="40" rx="20" fill="#dbeafe" stroke="#1f6feb"/>
+  <text x="980" y="235" font-size="12" text-anchor="middle" fill="#1e3a8a" font-weight="600">AG-PRD01-L</text>
+  <text x="980" y="250" font-size="10" text-anchor="middle" fill="#1e3a8a">listener : 1433</text>
+
+  <rect x="800" y="288" width="360" height="300" rx="8" fill="none" stroke="#9aa5b4" stroke-dasharray="6 4"/>
+  <text x="812" y="306" font-size="11" fill="#6b7280">WSFC CL-PRD01</text>
+
+  <line x1="980" y1="256" x2="890" y2="330" stroke="#1f6feb" stroke-width="2"/>
+  <rect x="816" y="330" width="150" height="56" rx="6" fill="#1f6feb"/>
+  <text x="891" y="354" font-size="12" text-anchor="middle" fill="#ffffff" font-weight="600">SQLPRD01</text>
+  <text x="891" y="372" font-size="10" text-anchor="middle" fill="#dbeafe">Primary</text>
+
+  <rect x="994" y="330" width="150" height="56" rx="6" fill="#e0e7ff" stroke="#6366f1"/>
+  <text x="1069" y="354" font-size="12" text-anchor="middle" fill="#312e81" font-weight="600">SQLPRD02</text>
+  <text x="1069" y="372" font-size="10" text-anchor="middle" fill="#312e81">Sync, auto failover</text>
+
+  <rect x="905" y="470" width="150" height="56" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <text x="980" y="494" font-size="12" text-anchor="middle" fill="#78350f" font-weight="600">SQLPRD03</text>
+  <text x="980" y="512" font-size="10" text-anchor="middle" fill="#78350f">Async, readable, AMS</text>
+
+  <line x1="966" y1="358" x2="994" y2="358" stroke="#6366f1" stroke-width="2"/>
+  <line x1="891" y1="386" x2="960" y2="470" stroke="#d97706" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="980" y="420" font-size="10" fill="#6b7280">endpoint 5022</text>
+
+  <ellipse cx="980" cy="620" rx="70" ry="18" fill="#f3f4f6" stroke="#9aa5b4"/>
+  <text x="980" y="624" font-size="11" text-anchor="middle" fill="#374151">Cloud witness</text>
+  <line x1="980" y1="588" x2="980" y2="602" stroke="#9aa5b4" stroke-dasharray="3 3"/>
+
+  <!-- Footer buttons -->
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+  <text x="95" y="723" font-size="13" text-anchor="middle" fill="#1f2937">Back</text>
+  <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+  <text x="229" y="723" font-size="13" text-anchor="middle" fill="#1f2937">Save draft</text>
+  <text x="600" y="723" font-size="12" text-anchor="middle" fill="#6b7280">Draft auto-saved 19:58</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb"/>
+  <text x="1105" y="723" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">Next</text>
+</svg>

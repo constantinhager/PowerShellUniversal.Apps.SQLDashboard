@@ -1,0 +1,20 @@
+# Auto-detect text files and normalize line endings
+* text=auto
+
+# PowerShell files
+*.ps1    text eol=crlf
+*.psm1   text eol=crlf
+*.psd1   text eol=crlf
+
+# Documentation and data
+*.md     text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.json   text eol=lf
+*.jsonc  text eol=lf
+*.svg    text eol=lf
+
+# Binary files
+*.png    binary
+*.zip    binary
+*.nupkg  binary

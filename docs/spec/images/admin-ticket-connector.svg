@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Admin page: ticket connector</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Signed in: admin  |  Role: Administrator</text>
+  <rect x="24" y="76" width="360" height="596" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="116" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">Ticket connectors</text>
+  <rect x="48" y="136" width="312" height="56" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="160" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">ServiceNow</text>
+  <text x="62" y="180" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Built-in adapter  |  AD team</text>
+  <rect x="48" y="202" width="312" height="56" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="226" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Jira</text>
+  <text x="62" y="246" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Built-in adapter  |  Network team</text>
+  <rect x="48" y="268" width="312" height="56" rx="6" fill="#eff6ff" stroke="#1f6feb" />
+  <text x="62" y="292" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Generic REST</text>
+  <text x="62" y="312" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">URL connector  |  Cloud team</text>
+  <rect x="48" y="334" width="312" height="56" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="358" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Manual</text>
+  <text x="62" y="378" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">No ticket  |  default</text>
+  <rect x="48" y="412" width="312" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="204" y="433" font-size="13" fill="#1f6feb" font-weight="normal" text-anchor="middle">+ Add connector</text>
+  <text x="48" y="480" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Each owner team maps to one connector.</text>
+  <text x="48" y="498" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Adapters are modules; new ticket systems</text>
+  <text x="48" y="516" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">plug in without changing the app.</text>
+  <rect x="404" y="76" width="772" height="596" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="428" y="116" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">Generic REST connector</text>
+  <text x="428" y="148" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Endpoint URL</text><rect x="588" y="130" width="380" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="149" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">https://tickets.contoso.com/api/v2/requests</text><text x="978" y="149" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">allow-listed</text>
+  <text x="428" y="184" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Method</text><rect x="588" y="166" width="120" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="185" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">POST</text>
+  <text x="428" y="220" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Authentication</text><rect x="588" y="202" width="380" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="221" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Bearer, secret: cloud-ticket-token</text>
+  <text x="428" y="256" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Ticket ID from reply</text><rect x="588" y="238" width="160" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="257" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">$.id</text>
+  <text x="428" y="292" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Ticket URL from reply</text><rect x="588" y="274" width="160" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="293" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">$.links.self</text>
+  <text x="428" y="330" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Payload template</text>
+  <rect x="588" y="314" width="380" height="124" rx="4" fill="#0f172a" stroke="#0f172a" /><text x="602" y="336" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">{</text><text x="602" y="354" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  &quot;title&quot;: &quot;{{Request.Title}}&quot;,</text><text x="602" y="372" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  &quot;team&quot;: &quot;{{Request.OwnerTeam}}&quot;,</text><text x="602" y="390" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  &quot;body&quot;: &quot;{{Request.Markdown}}&quot;,</text><text x="602" y="408" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  &quot;reference&quot;: &quot;{{Request.Id}}&quot;</text><text x="602" y="426" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">}</text>
+  <text x="428" y="456" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Status callback into PSU</text>
+  <text x="428" y="486" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Callback URL</text><rect x="588" y="468" width="440" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="487" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">https://psu.contoso.com/api/sqlwizard/requests/{id}/status</text>
+  <text x="428" y="522" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Signature</text><rect x="588" y="504" width="380" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="523" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">HMAC-SHA256, secret: cloud-ticket-hmac</text>
+  <text x="428" y="558" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Status mapping</text><rect x="588" y="540" width="380" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="598" y="559" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">resolved, closed -&gt; Re-check</text>
+  <rect x="428" y="600" width="180" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="518" y="621" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Send test request</text>
+  <rect x="624" y="608" width="261" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="754.5" y="622" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Last test: 201 Created, id CLD-2291</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Changes apply to new requests only</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Save</text>
+</svg>

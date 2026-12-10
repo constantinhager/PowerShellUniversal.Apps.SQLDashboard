@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Wizard step 1: Topology and nodes</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Topology: Availability group</text>
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <circle cx="76" cy="102" r="12" fill="#1f6feb"/>
+  <text x="76" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">1</text>
+  <text x="76" y="134" font-size="11" fill="#1f6feb" font-weight="600" text-anchor="middle">Topology</text>
+  <circle cx="180" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="180" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">2</text>
+  <text x="180" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Media</text>
+  <circle cx="284" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="284" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">3</text>
+  <text x="284" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Features</text>
+  <circle cx="388" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="388" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">4</text>
+  <text x="388" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Accounts</text>
+  <circle cx="492" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="492" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">5</text>
+  <text x="492" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Storage</text>
+  <circle cx="596" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="596" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">6</text>
+  <text x="596" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Network</text>
+  <circle cx="700" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="700" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">7</text>
+  <text x="700" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">HA</text>
+  <circle cx="804" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="804" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">8</text>
+  <text x="804" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Configuration</text>
+  <circle cx="908" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="908" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">9</text>
+  <text x="908" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Custom steps</text>
+  <circle cx="1012" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1012" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">10</text>
+  <text x="1012" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Review</text>
+  <circle cx="1116" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1116" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">11</text>
+  <text x="1116" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Generate</text>
+  <rect x="24" y="168" width="740" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="204" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">1  Topology and nodes</text>
+  <rect x="48" y="222" width="164" height="74" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="62" y="252" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Standalone</text>
+  <text x="62" y="274" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">One server</text>
+  <rect x="224" y="222" width="164" height="74" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="238" y="252" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">FCI</text>
+  <text x="238" y="274" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Shared storage, S2D</text>
+  <rect x="400" y="222" width="164" height="74" rx="6" fill="#eff6ff" stroke="#1f6feb" stroke-width="2"/>
+  <text x="414" y="252" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Availability group</text>
+  <text x="414" y="274" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Replicas, listener</text>
+  <rect x="576" y="222" width="164" height="74" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="590" y="252" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">AG on FCI</text>
+  <text x="590" y="274" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">FCI per site plus AG</text>
+  <text x="48" y="330" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Definition name</text><rect x="258" y="312" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="268" y="331" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">PRD-AG01</text>
+  <text x="48" y="368" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Environment</text><rect x="258" y="350" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="268" y="369" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Prod</text>
+  <text x="48" y="406" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Site</text><rect x="258" y="388" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="268" y="407" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">FRA-DC1</text>
+  <text x="48" y="444" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Domain</text><rect x="258" y="426" width="220" height="28" rx="4" fill="#eef1f5" stroke="#c4ccd8" /><text x="268" y="445" font-size="13" fill="#6b7280" font-weight="normal" text-anchor="start">contoso.com</text><text x="488" y="445" font-size="11" fill="#b45309" font-weight="normal" text-anchor="start">&#128274; site profile</text>
+  <text x="48" y="486" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Nodes</text>
+  <rect x="48" y="496" width="690" height="28" rx="0" fill="#eef1f5" stroke="#eef1f5" /><text x="58" y="515" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Computer name</text><text x="228" y="515" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Site</text><text x="348" y="515" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">WinRM</text><text x="498" y="515" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Operating system</text><text x="58" y="543" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">SQLPRD01</text><text x="228" y="543" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">FRA</text><rect x="346" y="529" width="79" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="385.5" y="543" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Reachable</text><text x="498" y="543" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Windows Server 2025 Datacenter</text><line x1="48" y1="552" x2="738" y2="552" stroke="#e5e7eb"/><text x="58" y="571" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">SQLPRD02</text><text x="228" y="571" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">FRA</text><rect x="346" y="557" width="79" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="385.5" y="571" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Reachable</text><text x="498" y="571" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Windows Server 2025 Datacenter</text><line x1="48" y1="580" x2="738" y2="580" stroke="#e5e7eb"/><text x="58" y="599" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">SQLPRD03</text><text x="228" y="599" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">AMS</text><rect x="346" y="585" width="86" height="20" rx="10" fill="#fef3c7" stroke="#fef3c7" /><text x="389" y="599" font-size="11" fill="#92400e" font-weight="600" text-anchor="middle">Not tested</text><text x="498" y="599" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">To be checked</text><line x1="48" y1="608" x2="738" y2="608" stroke="#e5e7eb"/>
+  <rect x="48" y="618" width="120" height="26" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="108" y="635" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="middle">+ Add node</text>
+  <rect x="784" y="168" width="392" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="804" y="198" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Profile layers applied</text>
+  <rect x="812" y="220" width="336" height="52" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="828" y="242" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Global baseline</text>
+  <text x="828" y="260" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">company standards</text>
+  <rect x="1060" y="238" width="51" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="1085.5" y="252" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">layer</text>
+  <line x1="980" y1="272" x2="980" y2="284" stroke="#9aa5b4"/>
+  <rect x="812" y="284" width="336" height="52" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="828" y="306" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Prod</text>
+  <text x="828" y="324" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">environment profile</text>
+  <rect x="1060" y="302" width="51" height="20" rx="10" fill="#dbeafe" stroke="#dbeafe" /><text x="1085.5" y="316" font-size="11" fill="#1e3a8a" font-weight="600" text-anchor="middle">layer</text>
+  <line x1="980" y1="336" x2="980" y2="348" stroke="#9aa5b4"/>
+  <rect x="812" y="348" width="336" height="52" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="828" y="370" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">FRA-DC1</text>
+  <text x="828" y="388" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">site and domain profile</text>
+  <rect x="1060" y="366" width="51" height="20" rx="10" fill="#dbeafe" stroke="#dbeafe" /><text x="1085.5" y="380" font-size="11" fill="#1e3a8a" font-weight="600" text-anchor="middle">layer</text>
+  <line x1="980" y1="400" x2="980" y2="412" stroke="#9aa5b4"/>
+  <rect x="812" y="412" width="336" height="52" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="828" y="434" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">PRD-AG01</text>
+  <text x="828" y="452" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">this definition</text>
+  <rect x="1060" y="430" width="51" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="1085.5" y="444" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">layer</text>
+  <rect x="812" y="486" width="336" height="104" rx="4" fill="#eff6ff" stroke="#93c5fd" /><text x="826" y="512" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Prod: AG needs 3 nodes, 2 in one site.</text><text x="826" y="534" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Prod: Windows Server Datacenter for S2D.</text><text x="826" y="556" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Reachability is a hint only; nothing</text><text x="826" y="578" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">is changed on the nodes.</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="95" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Back</text>
+  <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="229" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Save draft</text>
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Draft auto-saved 19:58</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Next</text>
+</svg>

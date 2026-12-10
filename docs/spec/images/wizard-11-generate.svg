@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Wizard step 11: Generate</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Topology: Availability group</text>
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <circle cx="76" cy="102" r="12" fill="#2e7d32"/>
+  <text x="76" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="76" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Topology</text>
+  <circle cx="180" cy="102" r="12" fill="#2e7d32"/>
+  <text x="180" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="180" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Media</text>
+  <circle cx="284" cy="102" r="12" fill="#2e7d32"/>
+  <text x="284" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="284" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Features</text>
+  <circle cx="388" cy="102" r="12" fill="#2e7d32"/>
+  <text x="388" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="388" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Accounts</text>
+  <circle cx="492" cy="102" r="12" fill="#2e7d32"/>
+  <text x="492" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="492" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Storage</text>
+  <circle cx="596" cy="102" r="12" fill="#2e7d32"/>
+  <text x="596" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="596" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Network</text>
+  <circle cx="700" cy="102" r="12" fill="#2e7d32"/>
+  <text x="700" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="700" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">HA</text>
+  <circle cx="804" cy="102" r="12" fill="#2e7d32"/>
+  <text x="804" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="804" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Configuration</text>
+  <circle cx="908" cy="102" r="12" fill="#2e7d32"/>
+  <text x="908" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="908" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Custom steps</text>
+  <circle cx="1012" cy="102" r="12" fill="#2e7d32"/>
+  <text x="1012" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="1012" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Review</text>
+  <circle cx="1116" cy="102" r="12" fill="#1f6feb"/>
+  <text x="1116" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">11</text>
+  <text x="1116" y="134" font-size="11" fill="#1f6feb" font-weight="600" text-anchor="middle">Generate</text>
+  <rect x="24" y="168" width="560" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="204" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">11  Generate</text>
+  <text x="48" y="240" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Package version</text><rect x="208" y="222" width="160" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="218" y="241" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">1.0.0</text>
+  <text x="48" y="284" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Package contents</text>
+  <text x="56" y="308" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">PRD-AG01/</text>
+  <text x="56" y="330" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  Install-SqlServer.ps1</text>
+  <text x="56" y="352" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  config/topology.psd1</text>
+  <text x="56" y="374" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  config/SQLPRD01.psd1  SQLPRD02.psd1  SQLPRD03.psd1</text>
+  <text x="56" y="396" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  prerequisites/requests.md  Test-Prerequisites.ps1</text>
+  <text x="56" y="418" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  steps/  (4 pinned steps)</text>
+  <text x="56" y="440" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  tests/SqlServer.Tests.ps1  HighAvailability.Tests.ps1</text>
+  <text x="56" y="462" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  pipelines/azure-pipelines.yml  deploy-sql.yml</text>
+  <text x="56" y="484" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  RequiredModules.psd1  manifest.json  README.md</text>
+  <text x="48" y="528" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">SHA-256 a41f...9c0e  |  generator 1.0.0  |  dbatools pinned</text>
+  <rect x="604" y="168" width="572" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="624" y="204" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Validation</text>
+  <rect x="624" y="218" width="532" height="30" rx="0" fill="#eef1f5" stroke="#eef1f5" /><text x="634" y="237" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Check</text><text x="954" y="237" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Result</text><text x="634" y="267" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PowerShell parse of all scripts</text><rect x="952" y="253" width="72" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="988" y="267" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">0 errors</text><line x1="624" y1="278" x2="1156" y2="278" stroke="#e5e7eb"/><text x="634" y="297" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PSScriptAnalyzer</text><rect x="952" y="283" width="86" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="995" y="297" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">0 findings</text><line x1="624" y1="308" x2="1156" y2="308" stroke="#e5e7eb"/><text x="634" y="327" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Config schema</text><rect x="952" y="313" width="51" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="977.5" y="327" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Valid</text><line x1="624" y1="338" x2="1156" y2="338" stroke="#e5e7eb"/><text x="634" y="357" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Secret scan</text><rect x="952" y="343" width="51" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="977.5" y="357" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Clean</text><line x1="624" y1="368" x2="1156" y2="368" stroke="#e5e7eb"/><text x="634" y="387" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Deterministic hash rebuild</text><rect x="952" y="373" width="79" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="991.5" y="387" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Identical</text><line x1="624" y1="398" x2="1156" y2="398" stroke="#e5e7eb"/>
+  <text x="624" y="420" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Next</text>
+  <rect x="624" y="436" width="532" height="40" rx="4" fill="#1f6feb" stroke="#1f6feb" />
+  <text x="890" y="461" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Download package (.zip)</text>
+  <rect x="624" y="486" width="532" height="40" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="890" y="511" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Download prerequisite requests</text>
+  <rect x="624" y="536" width="532" height="40" rx="4" fill="#eef1f5" stroke="#c4ccd8" />
+  <text x="890" y="561" font-size="13" fill="#9ca3af" font-weight="normal" text-anchor="middle">Publish pull request (phase 4)</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="95" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Back</text>
+  <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="229" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Save draft</text>
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Package 1.0.0 saved</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Finish</text>
+</svg>

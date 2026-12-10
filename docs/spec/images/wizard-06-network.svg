@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Wizard step 6: Network</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Topology: Availability group</text>
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <circle cx="76" cy="102" r="12" fill="#2e7d32"/>
+  <text x="76" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="76" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Topology</text>
+  <circle cx="180" cy="102" r="12" fill="#2e7d32"/>
+  <text x="180" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="180" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Media</text>
+  <circle cx="284" cy="102" r="12" fill="#2e7d32"/>
+  <text x="284" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="284" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Features</text>
+  <circle cx="388" cy="102" r="12" fill="#2e7d32"/>
+  <text x="388" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="388" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Accounts</text>
+  <circle cx="492" cy="102" r="12" fill="#2e7d32"/>
+  <text x="492" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="492" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Storage</text>
+  <circle cx="596" cy="102" r="12" fill="#1f6feb"/>
+  <text x="596" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">6</text>
+  <text x="596" y="134" font-size="11" fill="#1f6feb" font-weight="600" text-anchor="middle">Network</text>
+  <circle cx="700" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="700" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">7</text>
+  <text x="700" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">HA</text>
+  <circle cx="804" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="804" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">8</text>
+  <text x="804" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Configuration</text>
+  <circle cx="908" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="908" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">9</text>
+  <text x="908" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Custom steps</text>
+  <circle cx="1012" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1012" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">10</text>
+  <text x="1012" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Review</text>
+  <circle cx="1116" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1116" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">11</text>
+  <text x="1116" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Generate</text>
+  <rect x="24" y="168" width="740" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="204" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">6  Network</text>
+  <text x="48" y="240" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">TCP port</text><rect x="258" y="222" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="268" y="241" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">1433 (static)</text>
+  <rect x="48" y="274" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/><text x="70" y="286" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Enable named pipes</text>
+  <rect x="280" y="274" width="14" height="14" fill="#1f6feb" stroke="#9aa5b4"/><text x="287" y="286" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">&#10003;</text><text x="302" y="286" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Create Windows firewall rules (1433, 5022)</text>
+  <text x="48" y="322" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">TLS certificate</text><rect x="258" y="304" width="300" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="268" y="323" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Subject: CN=*.sql.contoso.com</text>
+  <rect x="48" y="350" width="14" height="14" fill="#1f6feb" stroke="#9aa5b4"/><text x="55" y="362" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">&#10003;</text><text x="70" y="362" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Force encryption</text>
+  <text x="48" y="404" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Service principal names</text>
+  <rect x="48" y="414" width="692" height="30" rx="0" fill="#eef1f5" stroke="#eef1f5" /><text x="58" y="433" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">SPN</text><text x="388" y="433" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Account</text><text x="568" y="433" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Mode</text><text x="58" y="463" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">MSSQLSvc/SQLPRD01.contoso.com:1433</text><text x="388" y="463" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">sqlprd-eng$</text><rect x="566" y="449" width="128" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="630" y="463" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Handoff: AD team</text><line x1="48" y1="474" x2="740" y2="474" stroke="#e5e7eb"/><text x="58" y="493" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">MSSQLSvc/SQLPRD02.contoso.com:1433</text><text x="388" y="493" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">sqlprd-eng$</text><rect x="566" y="479" width="128" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="630" y="493" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Handoff: AD team</text><line x1="48" y1="504" x2="740" y2="504" stroke="#e5e7eb"/><text x="58" y="523" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">MSSQLSvc/SQLPRD03.contoso.com:1433</text><text x="388" y="523" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">sqlprd-eng$</text><rect x="566" y="509" width="128" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="630" y="523" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Handoff: AD team</text><line x1="48" y1="534" x2="740" y2="534" stroke="#e5e7eb"/><text x="58" y="553" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">MSSQLSvc/AG-PRD01-L.contoso.com:1433</text><text x="388" y="553" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">sqlprd-eng$</text><rect x="566" y="539" width="128" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="630" y="553" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Handoff: AD team</text><line x1="48" y1="564" x2="740" y2="564" stroke="#e5e7eb"/>
+  <text x="48" y="584" font-size="11" fill="#5b21b6" font-weight="normal" text-anchor="start">Prod profile: the SQL team may not write SPNs, so registration is a request and the pipeline verifies.</text>
+  <rect x="784" y="168" width="392" height="504" rx="6" fill="#0f172a" stroke="#0f172a" /><text x="804" y="198" font-size="13" fill="#93c5fd" font-weight="600" text-anchor="start">Preview: config/topology.psd1</text><text x="804" y="230" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">Network = @{</text><text x="804" y="250" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    TcpPort         = 1433</text><text x="804" y="270" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    NamedPipes      = $false</text><text x="804" y="290" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    FirewallPorts   = 1433, 5022</text><text x="804" y="310" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    CertificateSubject = &apos;CN=*.sql.contoso.com&apos;</text><text x="804" y="330" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    ForceEncryption = $true</text><text x="804" y="350" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    SpnMode         = &apos;Handoff&apos;</text><text x="804" y="370" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">}</text><text x="804" y="390" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve"></text><text x="804" y="410" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve"># Runs: Set-DbaTcpPort, Set-DbaNetworkCertificate,</text><text x="804" y="430" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">#       Enable-DbaForceNetworkEncryption</text><text x="804" y="450" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve"># Verify: Test-DbaSpn (read-only)</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="95" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Back</text>
+  <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="229" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Save draft</text>
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Draft auto-saved 19:58</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Next</text>
+</svg>

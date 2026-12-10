@@ -1,0 +1,42 @@
+---
+status: current
+last-verified: 2026-12-10
+owner: active-agent
+source: docs/spec/sql-install-wizard-spec.md
+---
+
+# Tech context
+
+## Stack
+
+- Planned: current PowerShell Universal release (licensed), app shipped as a
+  Universal module (`.universal` folder), PowerShell core module, dbatools,
+  FailoverClusters module, Pester, PSScriptAnalyzer, SQLite (later SQL
+  Server).
+- No code exists yet; the repository holds only the spec and Memory Bank.
+
+## Environment
+
+- Windows. Git repository initialized locally; no remote yet.
+  `promptHistory.md` and `.memory-bank/session/` are git-ignored.
+
+## Constraints
+
+- Generated packages contain no secrets; pipelines resolve secret names.
+- Install media and modules come from internal shares (offline install).
+- The target PSU instance holds other content: no Git sync, no PSU
+  Deployments. It is a single node with a SQL Server or Azure SQL backend.
+- Module feed: file share or Azure Artifacts (ACR also works with
+  PSResourceGet 1.1.1 or later), or a Git checkout copied into
+  `Repository\Modules\<name>\<version>` on the PSU host.
+- App data: SQLite on the PSU host first; SQL Server later via migration.
+- Only SQL Server versions within Microsoft extended support.
+- Single AD domain. FCI storage: S2D first (Windows Server Datacenter), iSCSI
+  later. The SQL team may lack AD rights: use handoff mode.
+- MSP scenario: the PSU host may have no connectivity to target
+  environments; checks run inside them and only signed results reach PSU.
+
+## Validation
+
+- `npx -y markdownlint-cli2 "docs/spec/*.md"` with `.markdownlint.jsonc`.
+- Mermaid blocks rendered with `@mermaid-js/mermaid-cli` and local Edge.

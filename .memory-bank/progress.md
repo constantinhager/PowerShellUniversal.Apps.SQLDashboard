@@ -1,0 +1,39 @@
+---
+status: current
+last-verified: 2026-12-10
+owner: active-agent
+source: repository evidence
+---
+
+# Progress
+
+## Current status
+
+Specification phase. Draft 0.6 written; no open questions.
+
+## Recent milestones
+
+- 2026-12-10: Memory Bank initialized.
+- 2026-12-10: Spec Draft 0.1 with diagrams and wizard wireframe.
+- 2026-12-10: Spec Draft 0.2: decisions Q1 to Q9, HA topologies, Universal
+  module delivery, SQLite, HA wireframe.
+- 2026-12-10: Spec Draft 0.3: decisions Q10 to Q17, team-silo handoffs, S2D,
+  13 wizard screens. Folder rename to `Apps` blocked by a file lock.
+- 2026-12-10: Spec Draft 0.4: Q18 to Q22, built-in accounts, status flow,
+  ticket connectors, migration specification, 3 new screens.
+- 2026-12-10: Spec Draft 0.5: Q23 to Q27, MSP verification channels,
+  virtual accounts only, verification channels screen.
+- 2026-12-10: Spec Draft 0.6: Q28 to Q31, per-customer roles, channel
+  operators and registration tokens; no open questions left.
+- 2026-12-10: Folder renamed to `Apps`, git initialized, phase 1 plan
+  Draft 0.1 with assumptions P1 to P7 for review.
+
+## Stable capabilities
+
+- None yet; no implementation.
+
+## Open work
+
+- Review phase 1 plan assumptions P1 to P7.
+- Spike S1, then WP0 Sampler scaffold.
+- Create a remote and choose the CI platform (P7).

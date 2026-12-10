@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Wizard step 9: Custom steps</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Topology: Availability group</text>
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <circle cx="76" cy="102" r="12" fill="#2e7d32"/>
+  <text x="76" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="76" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Topology</text>
+  <circle cx="180" cy="102" r="12" fill="#2e7d32"/>
+  <text x="180" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="180" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Media</text>
+  <circle cx="284" cy="102" r="12" fill="#2e7d32"/>
+  <text x="284" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="284" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Features</text>
+  <circle cx="388" cy="102" r="12" fill="#2e7d32"/>
+  <text x="388" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="388" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Accounts</text>
+  <circle cx="492" cy="102" r="12" fill="#2e7d32"/>
+  <text x="492" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="492" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Storage</text>
+  <circle cx="596" cy="102" r="12" fill="#2e7d32"/>
+  <text x="596" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="596" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Network</text>
+  <circle cx="700" cy="102" r="12" fill="#2e7d32"/>
+  <text x="700" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="700" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">HA</text>
+  <circle cx="804" cy="102" r="12" fill="#2e7d32"/>
+  <text x="804" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="804" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Configuration</text>
+  <circle cx="908" cy="102" r="12" fill="#1f6feb"/>
+  <text x="908" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">9</text>
+  <text x="908" y="134" font-size="11" fill="#1f6feb" font-weight="600" text-anchor="middle">Custom steps</text>
+  <circle cx="1012" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1012" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">10</text>
+  <text x="1012" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Review</text>
+  <circle cx="1116" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1116" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">11</text>
+  <text x="1116" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Generate</text>
+  <rect x="24" y="168" width="360" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="204" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Step library</text>
+  <rect x="48" y="218" width="312" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="58" y="237" font-size="12" fill="#9ca3af" font-weight="normal" text-anchor="start">Search steps</text>
+  <rect x="48" y="262" width="312" height="50" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="284" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Set-AvExclusion</text>
+  <text x="62" y="302" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">1.2.0  |  Security team</text>
+  <rect x="300" y="274" width="48" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="324" y="291" font-size="11" fill="#1f6feb" font-weight="normal" text-anchor="middle">Add</text>
+  <rect x="48" y="322" width="312" height="50" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="344" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Register-Cmdb</text>
+  <text x="62" y="362" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">2.0.1  |  CMDB team</text>
+  <rect x="300" y="334" width="48" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="324" y="351" font-size="11" fill="#1f6feb" font-weight="normal" text-anchor="middle">Add</text>
+  <rect x="48" y="382" width="312" height="50" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="404" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Install-BackupAgent</text>
+  <text x="62" y="422" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">1.4.0  |  Backup team</text>
+  <rect x="300" y="394" width="48" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="324" y="411" font-size="11" fill="#1f6feb" font-weight="normal" text-anchor="middle">Add</text>
+  <rect x="48" y="442" width="312" height="50" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="464" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">New-ClusterCno</text>
+  <text x="62" y="482" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">1.0.0  |  AD team</text>
+  <rect x="300" y="454" width="48" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="324" y="471" font-size="11" fill="#1f6feb" font-weight="normal" text-anchor="middle">Add</text>
+  <rect x="48" y="502" width="312" height="50" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="524" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Invoke-CisHardening</text>
+  <text x="62" y="542" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">0.9.0  |  Security team</text>
+  <rect x="300" y="514" width="48" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="324" y="531" font-size="11" fill="#1f6feb" font-weight="normal" text-anchor="middle">Add</text>
+  <rect x="48" y="562" width="312" height="50" rx="6" fill="#f9fafb" stroke="#d0d7e2" />
+  <text x="62" y="584" font-size="13" fill="#1f2937" font-weight="600" text-anchor="start">Sample-Step</text>
+  <text x="62" y="602" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">1.0.0  |  disabled template</text>
+  <rect x="300" y="574" width="48" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="324" y="591" font-size="11" fill="#1f6feb" font-weight="normal" text-anchor="middle">Add</text>
+  <rect x="404" y="168" width="772" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="428" y="204" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">9  Custom steps</text>
+  <text x="428" y="226" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Required steps from the Prod profile cannot be removed. Order inside a phase by dragging.</text>
+  <rect x="428" y="238" width="724" height="32" rx="0" fill="#eef1f5" stroke="#eef1f5" /><text x="438" y="257" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Phase</text><text x="578" y="257" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Step</text><text x="768" y="257" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Version</text><text x="858" y="257" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Scope</text><text x="988" y="257" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Mode</text><text x="438" y="289" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PreInstall</text><text x="578" y="289" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Set-AvExclusion</text><text x="768" y="289" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">1.2.0</text><text x="858" y="289" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">EveryNode</text><rect x="986" y="275" width="65" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="1018.5" y="289" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Execute</text><line x1="428" y1="302" x2="1152" y2="302" stroke="#e5e7eb"/><text x="438" y="321" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Cluster</text><text x="578" y="321" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">New-ClusterCno</text><text x="768" y="321" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">1.0.0</text><text x="858" y="321" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Cluster</text><rect x="986" y="307" width="128" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="1050" y="321" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Handoff: AD team</text><line x1="428" y1="334" x2="1152" y2="334" stroke="#e5e7eb"/><text x="438" y="353" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PostInstall</text><text x="578" y="353" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Install-BackupAgent</text><text x="768" y="353" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">1.4.0</text><text x="858" y="353" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">EveryNode</text><rect x="986" y="339" width="65" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="1018.5" y="353" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Execute</text><line x1="428" y1="366" x2="1152" y2="366" stroke="#e5e7eb"/><text x="438" y="385" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PostInstall</text><text x="578" y="385" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Register-Cmdb</text><text x="768" y="385" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">2.0.1</text><text x="858" y="385" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Cluster</text><rect x="986" y="371" width="142" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="1057" y="385" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Execute (required)</text><line x1="428" y1="398" x2="1152" y2="398" stroke="#e5e7eb"/><text x="438" y="417" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Validate</text><text x="578" y="417" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Invoke-CisHardening</text><text x="768" y="417" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">0.9.0</text><text x="858" y="417" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">EveryNode</text><rect x="986" y="403" width="58" height="20" rx="10" fill="#dbeafe" stroke="#dbeafe" /><text x="1015" y="417" font-size="11" fill="#1e3a8a" font-weight="600" text-anchor="middle">Verify</text><line x1="428" y1="430" x2="1152" y2="430" stroke="#e5e7eb"/>
+  <text x="428" y="456" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Parameters: Set-AvExclusion 1.2.0</text>
+  <text x="428" y="486" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Excluded paths</text><rect x="608" y="468" width="300" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="618" y="487" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">D:\MSSQL, L:\MSSQL, T:\MSSQL</text>
+  <text x="428" y="524" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Excluded processes</text><rect x="608" y="506" width="300" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="618" y="525" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">sqlservr.exe, sqlagent.exe</text>
+  <text x="428" y="562" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">AV product</text><rect x="608" y="544" width="300" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="618" y="563" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Defender</text>
+  <text x="428" y="610" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">Modes: Execute runs the step. Verify only checks. Handoff creates a request for the owner team</text>
+  <text x="428" y="628" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">and the pipeline waits until the Verify part passes.</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="95" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Back</text>
+  <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="229" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Save draft</text>
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Draft auto-saved 19:58</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Next</text>
+</svg>

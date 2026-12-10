@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Owner team page: prerequisite requests</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Signed in: asmith  |  Role: Owner team (AD)</text>
+  <rect x="24" y="76" width="840" height="596" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="116" font-size="20" fill="#1f2937" font-weight="600" text-anchor="start">Prerequisite requests</text>
+  <text x="48" y="140" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Requests handed off to your team. A request turns Verified only when its read-only check passes.</text>
+  <rect x="48" y="156" width="180" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="58" y="175" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Owner team: AD</text>
+  <rect x="240" y="156" width="180" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="250" y="175" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Status: Open</text>
+  <rect x="48" y="200" width="792" height="36" rx="0" fill="#eef1f5" stroke="#eef1f5" /><text x="58" y="219" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Definition</text><text x="154" y="219" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Request</text><text x="376" y="219" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Ticket</text><text x="480" y="219" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Status</text><text x="604" y="219" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Checked</text><text x="690" y="219" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Action</text><text x="58" y="255" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PRD-AG01</text><text x="154" y="255" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Create 2 gMSAs, allow 3 nodes</text><text x="376" y="255" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">INC0081234</text><rect x="478" y="241" width="93" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="524.5" y="255" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Ticket open</text><text x="604" y="255" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">19:45</text><rect x="688" y="241" width="79" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="727.5" y="255" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">Mark done</text><line x1="48" y1="272" x2="840" y2="272" stroke="#e5e7eb"/><text x="58" y="291" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PRD-AG01</text><text x="154" y="291" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Pre-stage CNO CL-PRD01</text><text x="376" y="291" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">INC0081235</text><rect x="478" y="277" width="100" height="20" rx="10" fill="#fef3c7" stroke="#fef3c7" /><text x="528" y="291" font-size="11" fill="#92400e" font-weight="600" text-anchor="middle">Check failed</text><text x="604" y="291" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">19:46</text><rect x="688" y="277" width="72" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="724" y="291" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">Re-check</text><line x1="48" y1="308" x2="840" y2="308" stroke="#e5e7eb"/><text x="58" y="327" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PRD-AG01</text><text x="154" y="327" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Pre-stage VCO AG-PRD01-L</text><text x="376" y="327" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">INC0081236</text><rect x="478" y="313" width="93" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="524.5" y="327" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">Ticket open</text><text x="604" y="327" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">19:45</text><rect x="688" y="313" width="79" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="727.5" y="327" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">Mark done</text><line x1="48" y1="344" x2="840" y2="344" stroke="#e5e7eb"/><text x="58" y="363" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PRD-AG01</text><text x="154" y="363" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Register 4 SPNs</text><text x="376" y="363" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">INC0081237</text><rect x="478" y="349" width="44" height="20" rx="10" fill="#dbeafe" stroke="#dbeafe" /><text x="500" y="363" font-size="11" fill="#1e3a8a" font-weight="600" text-anchor="middle">Sent</text><text x="604" y="363" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">19:40</text><rect x="688" y="349" width="79" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="727.5" y="363" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">Mark done</text><line x1="48" y1="380" x2="840" y2="380" stroke="#e5e7eb"/><text x="58" y="399" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PRD-AG02</text><text x="154" y="399" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Create gMSA sqlprd2-eng$</text><text x="376" y="399" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">INC0081190</text><rect x="478" y="385" width="72" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="514" y="399" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Verified</text><text x="604" y="399" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">18:10</text><text x="690" y="399" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">-</text><line x1="48" y1="416" x2="840" y2="416" stroke="#e5e7eb"/>
+  <rect x="48" y="432" width="792" height="60" rx="4" fill="#eff6ff" stroke="#93c5fd" /><text x="62" y="458" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Mark done without a check result only makes a request Attested. Verified needs a signed check result.</text><text x="62" y="480" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Contoso Prod has no direct line of sight: checks come in through the relay in the customer network.</text>
+  <text x="48" y="520" font-size="13" fill="#1f6feb" font-weight="normal" text-anchor="start">Download request with script</text>
+  <text x="280" y="520" font-size="13" fill="#1f6feb" font-weight="normal" text-anchor="start">Open ticket</text>
+  <text x="400" y="520" font-size="13" fill="#1f6feb" font-weight="normal" text-anchor="start">Upload signed check result</text>
+  <rect x="884" y="76" width="292" height="596" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="904" y="112" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Timeline</text>
+  <text x="904" y="134" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Pre-stage CNO CL-PRD01</text>
+  <circle cx="912" cy="164" r="5" fill="#9aa5b4"/>
+  <line x1="912" y1="170" x2="912" y2="236" stroke="#d0d7e2"/>
+  <text x="926" y="168" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">19:20</text>
+  <text x="966" y="168" font-size="11" fill="#1f2937" font-weight="600" text-anchor="start">Created</text>
+  <text x="926" y="188" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="start">Created by wizard (jdoe)</text>
+  <circle cx="912" cy="238" r="5" fill="#9aa5b4"/>
+  <line x1="912" y1="244" x2="912" y2="310" stroke="#d0d7e2"/>
+  <text x="926" y="242" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">19:21</text>
+  <text x="966" y="242" font-size="11" fill="#1f2937" font-weight="600" text-anchor="start">Sent</text>
+  <text x="926" y="262" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="start">Ticket INC0081235 in ServiceNow</text>
+  <circle cx="912" cy="312" r="5" fill="#9aa5b4"/>
+  <line x1="912" y1="318" x2="912" y2="384" stroke="#d0d7e2"/>
+  <text x="926" y="316" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">19:22</text>
+  <text x="966" y="316" font-size="11" fill="#1f2937" font-weight="600" text-anchor="start">Ticket open</text>
+  <text x="926" y="336" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="start">Ticket accepted by AD team</text>
+  <circle cx="912" cy="386" r="5" fill="#9aa5b4"/>
+  <line x1="912" y1="392" x2="912" y2="458" stroke="#d0d7e2"/>
+  <text x="926" y="390" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">19:44</text>
+  <text x="966" y="390" font-size="11" fill="#1f2937" font-weight="600" text-anchor="start">Re-check</text>
+  <text x="926" y="410" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="start">Ticket resolved (callback)</text>
+  <circle cx="912" cy="460" r="5" fill="#9aa5b4"/>
+  <line x1="912" y1="466" x2="912" y2="532" stroke="#d0d7e2"/>
+  <text x="926" y="464" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">19:46</text>
+  <text x="966" y="464" font-size="11" fill="#1f2937" font-weight="600" text-anchor="start">Check failed</text>
+  <text x="926" y="484" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="start">CNO exists; deploy identity lacks Full Control</text>
+  <circle cx="912" cy="534" r="5" fill="#9aa5b4"/>
+  <line x1="912" y1="540" x2="912" y2="606" stroke="#d0d7e2"/>
+  <text x="926" y="538" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">19:46</text>
+  <text x="966" y="538" font-size="11" fill="#1f2937" font-weight="600" text-anchor="start">Ticket open</text>
+  <text x="926" y="558" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="start">Ticket reopened, AD team notified</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Last automatic check 19:46</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Refresh</text>
+</svg>

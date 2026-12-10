@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" font-family="Segoe UI, Arial, sans-serif">
+  <title>SQL Install Wizard wireframe, step 8 Instance configuration</title>
+  <rect width="1200" height="720" fill="#f4f6f9"/>
+
+  <!-- App bar -->
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Node 1 of 3</text>
+
+  <!-- Stepper -->
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <g font-size="11" text-anchor="middle">
+    <g fill="#2e7d32">
+      <circle cx="76" cy="102" r="12"/><circle cx="180" cy="102" r="12"/><circle cx="284" cy="102" r="12"/>
+      <circle cx="388" cy="102" r="12"/><circle cx="492" cy="102" r="12"/><circle cx="596" cy="102" r="12"/>
+      <circle cx="700" cy="102" r="12"/>
+    </g>
+    <circle cx="804" cy="102" r="12" fill="#1f6feb"/>
+    <g fill="#c4ccd8">
+      <circle cx="908" cy="102" r="12"/><circle cx="1012" cy="102" r="12"/><circle cx="1116" cy="102" r="12"/>
+    </g>
+    <g fill="#ffffff" font-weight="600">
+      <text x="76" y="106">&#10003;</text><text x="180" y="106">&#10003;</text><text x="284" y="106">&#10003;</text>
+      <text x="388" y="106">&#10003;</text><text x="492" y="106">&#10003;</text><text x="596" y="106">&#10003;</text>
+      <text x="700" y="106">&#10003;</text>
+      <text x="804" y="106">8</text><text x="908" y="106">9</text><text x="1012" y="106">10</text><text x="1116" y="106">11</text>
+    </g>
+    <g fill="#33404f">
+      <text x="76" y="134">Topology</text><text x="180" y="134">Media</text><text x="284" y="134">Features</text>
+      <text x="388" y="134">Accounts</text><text x="492" y="134">Storage</text><text x="596" y="134">Network</text>
+      <text x="700" y="134">HA</text>
+      <text x="804" y="134" font-weight="600" fill="#1f6feb">Configuration</text>
+      <text x="908" y="134">Custom steps</text><text x="1012" y="134">Review</text><text x="1116" y="134">Generate</text>
+    </g>
+  </g>
+
+  <!-- Form panel -->
+  <rect x="24" y="168" width="700" height="464" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <text x="48" y="204" font-size="18" font-weight="600" fill="#1f2937">8  Instance configuration  (node SQLPRD01)</text>
+  <text x="48" y="228" font-size="12" fill="#6b7280">Defaults come from: Global baseline &#8594; Prod &#8594; Site FRA-DC1. Override where not locked.</text>
+
+  <g font-size="13" fill="#1f2937">
+    <text x="48" y="270">Max server memory (MB)</text>
+    <rect x="300" y="254" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="310" y="273">58 368</text>
+    <text x="532" y="273" font-size="11" fill="#6b7280">computed: RAM 64 GB - 7 GB OS</text>
+
+    <text x="48" y="318">MAXDOP</text>
+    <rect x="300" y="302" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="310" y="321">8</text>
+
+    <text x="48" y="366">Cost threshold for parallelism</text>
+    <rect x="300" y="350" width="220" height="28" rx="4" fill="#eef1f5" stroke="#c4ccd8"/>
+    <text x="310" y="369" fill="#6b7280">50</text>
+    <text x="532" y="369" font-size="11" fill="#b45309">&#128274; locked by Prod</text>
+
+    <text x="48" y="414">TempDB data files</text>
+    <rect x="300" y="398" width="220" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="310" y="417">8  x  1 024 MB</text>
+
+    <text x="48" y="462">Power plan</text>
+    <rect x="300" y="446" width="220" height="28" rx="4" fill="#eef1f5" stroke="#c4ccd8"/>
+    <text x="310" y="465" fill="#6b7280">High performance</text>
+    <text x="532" y="465" font-size="11" fill="#b45309">&#128274; locked by baseline</text>
+
+    <text x="48" y="510">Optional tooling</text>
+    <rect x="300" y="497" width="14" height="14" fill="#1f6feb"/>
+    <text x="322" y="509" font-size="12">Ola Hallengren maintenance</text>
+    <rect x="300" y="521" width="14" height="14" fill="#1f6feb"/>
+    <text x="322" y="533" font-size="12">sp_WhoIsActive</text>
+    <rect x="500" y="497" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/>
+    <text x="522" y="509" font-size="12">First Responder Kit</text>
+  </g>
+
+  <!-- Validation message -->
+  <rect x="48" y="560" width="652" height="40" rx="4" fill="#fff7e6" stroke="#f5c26b"/>
+  <text x="62" y="585" font-size="12" fill="#92400e">&#9888;  MAXDOP 8 exceeds cores per NUMA node (6). Recommended: 6. Next is allowed; Review will flag it.</text>
+
+  <!-- Preview panel -->
+  <rect x="744" y="168" width="432" height="464" rx="6" fill="#0f172a"/>
+  <text x="764" y="198" font-size="13" fill="#93c5fd" font-weight="600">Preview: config/PRD-SQL01.psd1</text>
+  <g font-family="Consolas, monospace" font-size="12" fill="#e2e8f0" xml:space="preserve">
+    <text x="764" y="230">PostInstall = @{</text>
+    <text x="764" y="250">    MaxMemoryMB    = 58368</text>
+    <text x="764" y="270">    MaxDop         = 8</text>
+    <text x="764" y="290">    CostThreshold  = 50</text>
+    <text x="764" y="310">    TempDbFiles    = 8</text>
+    <text x="764" y="330">    TempDbSizeMB   = 1024</text>
+    <text x="764" y="350">    PowerPlan      = 'High performance'</text>
+    <text x="764" y="370">    Tooling        = @(</text>
+    <text x="764" y="390">        'MaintenanceSolution'</text>
+    <text x="764" y="410">        'WhoIsActive'</text>
+    <text x="764" y="430">    )</text>
+    <text x="764" y="450">}</text>
+    <text x="764" y="490" fill="#64748b"># Runs: Set-DbaMaxMemory, Set-DbaMaxDop,</text>
+    <text x="764" y="510" fill="#64748b">#       Set-DbaSpConfigure, Set-DbaTempDbConfig,</text>
+    <text x="764" y="530" fill="#64748b">#       Set-DbaPowerPlan,</text>
+    <text x="764" y="550" fill="#64748b">#       Install-DbaMaintenanceSolution,</text>
+    <text x="764" y="570" fill="#64748b">#       Install-DbaWhoIsActive</text>
+  </g>
+
+  <!-- Footer buttons -->
+  <rect x="24" y="652" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2"/>
+  <rect x="40" y="662" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+  <text x="95" y="683" font-size="13" text-anchor="middle" fill="#1f2937">Back</text>
+  <rect x="164" y="662" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4"/>
+  <text x="229" y="683" font-size="13" text-anchor="middle" fill="#1f2937">Save draft</text>
+  <text x="600" y="683" font-size="12" text-anchor="middle" fill="#6b7280">Draft auto-saved 18:24</text>
+  <rect x="1050" y="662" width="110" height="32" rx="4" fill="#1f6feb"/>
+  <text x="1105" y="683" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">Next</text>
+</svg>

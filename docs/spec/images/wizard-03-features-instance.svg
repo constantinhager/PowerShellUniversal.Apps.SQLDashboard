@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Wizard step 3: Features and instance</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Definition: PRD-AG01  |  v1 draft  |  Topology: Availability group</text>
+  <rect x="24" y="76" width="1152" height="72" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <circle cx="76" cy="102" r="12" fill="#2e7d32"/>
+  <text x="76" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="76" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Topology</text>
+  <circle cx="180" cy="102" r="12" fill="#2e7d32"/>
+  <text x="180" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">&#10003;</text>
+  <text x="180" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Media</text>
+  <circle cx="284" cy="102" r="12" fill="#1f6feb"/>
+  <text x="284" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">3</text>
+  <text x="284" y="134" font-size="11" fill="#1f6feb" font-weight="600" text-anchor="middle">Features</text>
+  <circle cx="388" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="388" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">4</text>
+  <text x="388" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Accounts</text>
+  <circle cx="492" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="492" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">5</text>
+  <text x="492" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Storage</text>
+  <circle cx="596" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="596" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">6</text>
+  <text x="596" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Network</text>
+  <circle cx="700" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="700" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">7</text>
+  <text x="700" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">HA</text>
+  <circle cx="804" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="804" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">8</text>
+  <text x="804" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Configuration</text>
+  <circle cx="908" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="908" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">9</text>
+  <text x="908" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Custom steps</text>
+  <circle cx="1012" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1012" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">10</text>
+  <text x="1012" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Review</text>
+  <circle cx="1116" cy="102" r="12" fill="#c4ccd8"/>
+  <text x="1116" y="106" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">11</text>
+  <text x="1116" y="134" font-size="11" fill="#33404f" font-weight="normal" text-anchor="middle">Generate</text>
+  <rect x="24" y="168" width="740" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="48" y="204" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">3  Features and instance</text>
+  <text x="48" y="240" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Features</text>
+  <rect x="48" y="256" width="14" height="14" fill="#1f6feb" stroke="#9aa5b4"/><text x="55" y="268" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">&#10003;</text><text x="70" y="268" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Database Engine</text>
+  <rect x="48" y="282" width="14" height="14" fill="#1f6feb" stroke="#9aa5b4"/><text x="55" y="294" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">&#10003;</text><text x="70" y="294" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Replication</text>
+  <rect x="48" y="308" width="14" height="14" fill="#1f6feb" stroke="#9aa5b4"/><text x="55" y="320" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">&#10003;</text><text x="70" y="320" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Full-Text Search</text>
+  <rect x="280" y="256" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/><text x="302" y="268" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PolyBase</text>
+  <rect x="280" y="282" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/><text x="302" y="294" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Analysis Services</text>
+  <rect x="280" y="308" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/><text x="302" y="320" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Integration Services</text>
+  <rect x="512" y="256" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/><text x="534" y="268" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Reporting (separate install)</text>
+  <rect x="512" y="282" width="14" height="14" fill="#ffffff" stroke="#9aa5b4"/><text x="534" y="294" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Machine Learning Services</text>
+  <text x="48" y="366" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Instance</text>
+  <circle cx="55" cy="389" r="7" fill="#ffffff" stroke="#9aa5b4"/><circle cx="55" cy="389" r="4" fill="#1f6feb"/><text x="70" y="394" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Default instance (MSSQLSERVER)</text>
+  <circle cx="307" cy="389" r="7" fill="#ffffff" stroke="#9aa5b4"/><text x="322" y="394" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Named instance</text>
+  <text x="48" y="432" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Collation</text><rect x="258" y="414" width="220" height="28" rx="4" fill="#eef1f5" stroke="#c4ccd8" /><text x="268" y="433" font-size="13" fill="#6b7280" font-weight="normal" text-anchor="start">Latin1_General_CI_AS</text><text x="488" y="433" font-size="11" fill="#b45309" font-weight="normal" text-anchor="start">&#128274; Prod</text>
+  <text x="48" y="470" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Instance root</text><rect x="258" y="452" width="300" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="268" y="471" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">C:\Program Files\Microsoft SQL Server</text>
+  <rect x="48" y="500" width="14" height="14" fill="#1f6feb" stroke="#9aa5b4"/><text x="55" y="512" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">&#10003;</text><text x="70" y="512" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Grant Perform Volume Maintenance Tasks (instant file initialization)</text>
+  <rect x="48" y="540" width="692" height="38" rx="4" fill="#eff6ff" stroke="#93c5fd" /><text x="62" y="566" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Same features and collation are applied to all 3 nodes of the availability group.</text>
+  <rect x="784" y="168" width="392" height="504" rx="6" fill="#0f172a" stroke="#0f172a" /><text x="804" y="198" font-size="13" fill="#93c5fd" font-weight="600" text-anchor="start">Preview: config/topology.psd1</text><text x="804" y="230" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">Install = @{</text><text x="804" y="250" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    Feature        = &apos;Engine&apos;,&apos;Replication&apos;,</text><text x="804" y="270" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">                     &apos;FullText&apos;</text><text x="804" y="290" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    InstanceName   = &apos;MSSQLSERVER&apos;</text><text x="804" y="310" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    SqlCollation   = &apos;Latin1_General_CI_AS&apos;</text><text x="804" y="330" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">    PerformVolumeMaintenanceTasks = $true</text><text x="804" y="350" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">}</text><text x="804" y="370" font-size="12" fill="#e2e8f0" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve"></text><text x="804" y="390" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve"># Runs: Install-DbaInstance -Feature ...</text><text x="804" y="410" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">#       -InstanceName -SqlCollation</text><text x="804" y="430" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">#       -PerformVolumeMaintenanceTasks</text>
+  <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="95" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Back</text>
+  <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="229" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Save draft</text>
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Draft auto-saved 19:58</text>
+  <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Next</text>
+</svg>

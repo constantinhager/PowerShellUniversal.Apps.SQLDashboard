@@ -1,0 +1,20 @@
+# Build output
+output/
+
+# Resolved dependencies
+RequiredModules/
+
+# Module build artifacts
+*.nupkg
+
+# Test results and coverage
+testResults/
+coverage/
+
+# Local Memory Bank files
+.memory-bank/promptHistory.md
+.memory-bank/session/
+
+# VS Code user settings
+.vscode/settings.json
+.vscode/launch.json
