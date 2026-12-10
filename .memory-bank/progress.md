@@ -27,6 +27,9 @@ Specification phase. Draft 0.6 written; no open questions.
   operators and registration tokens; no open questions left.
 - 2026-12-10: Folder renamed to `Apps`, git initialized, phase 1 plan
   Draft 0.1 with assumptions P1 to P7 for review.
+- 2026-12-10: Plan Draft 0.2: P1 to P6 confirmed; PSU app template
+  scaffold verified with a workaround; P7 Sampler wrapper and Azure
+  Pipelines proposed.
 
 ## Stable capabilities
 
@@ -34,6 +37,6 @@ Specification phase. Draft 0.6 written; no open questions.
 
 ## Open work
 
-- Review phase 1 plan assumptions P1 to P7.
-- Spike S1, then WP0 Sampler scaffold.
-- Create a remote and choose the CI platform (P7).
+- Confirm plan decision P7.
+- Spike S1, then WP0 template scaffold plus Sampler.
+- Create a remote.

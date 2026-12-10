@@ -9,15 +9,18 @@ source: docs/spec/sql-install-wizard-spec.md
 
 ## Current focus
 
-Phase 1 plan Draft 0.1 (standalone MVP) written against spec Draft 0.6.
-Assumptions P1 to P7 in the plan await expert review. Folder renamed to
-`Apps`; git initialized. No code yet.
+Phase 1 plan Draft 0.2 (standalone MVP) written against spec Draft 0.6.
+P1 to P6 confirmed; P7 (Sampler wraps the PSU app template, Azure
+Pipelines) awaits review. Git initialized. No code yet.
 
 ## Evidence
 
-- `docs/plan/phase-1-standalone-mvp-plan.md`: scope, assumptions P1 to P7,
-  work packages S1 and WP0 to WP8, phase 1 schema, built-in steps,
-  determinism rules, test strategy, acceptance mapping, risks.
+- `docs/plan/phase-1-standalone-mvp-plan.md`: scope, decisions P1 to P7,
+  scaffolding findings, work packages S1 and WP0 to WP8, phase 1 schema,
+  built-in steps, determinism rules, test strategy, acceptance, risks.
+- PowerShellUniversal.Plaster 1.2.0 `New-PSUAppModule` fails (manifest reads
+  `.universal`, shipped folder is `universal`); use a corrected template copy
+  with `Invoke-Plaster`.
 - `docs/spec/sql-install-wizard-spec.md` with 20 Mermaid diagrams.
 - 17 SVG screens in `docs/spec/images/`, including
   `admin-verification-channels.svg`.
@@ -26,5 +29,6 @@ Assumptions P1 to P7 in the plan await expert review. Folder renamed to
 
 ## Next step
 
-Get P1 to P7 confirmed, then start spike S1 (SQLite inside the PSU process,
-`New-UDStepper` limits) and WP0 (Sampler scaffold).
+Confirm P7, then spike S1 (SQLite in PSU, `New-UDStepper` limits,
+`.universal/` surviving `Publish-PSResource`) and WP0 (template scaffold
+plus Sampler).

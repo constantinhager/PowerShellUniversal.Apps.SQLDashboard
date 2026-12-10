@@ -25,7 +25,7 @@ Combine routes when a task spans topics. For durable repository writes, also
 read `activeContext.md` before editing.
 
 | Route | Task signals | Read |
-|---|---|---|
+| --- | --- | --- |
 | `general` | General Q&A with no project decision | Index only |
 | `continuation` | Resume, current focus, next step | `activeContext.md`, `progress.md` |
 | `scope` | Purpose, scope, requirements, Acceptance criteria | `projectbrief.md` |
