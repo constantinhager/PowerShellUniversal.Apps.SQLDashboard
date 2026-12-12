@@ -11,7 +11,8 @@ source: repository evidence
 
 Plan Draft 0.5 and spec Draft 0.9: PowerShell 7 only (P11, spec Q35 and A7)
 and S1 on the LAB PSU host (P12). LAB scripts written in `lab/`, not run.
-WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
+WP0 and LAB merged into `main` (fast-forward, 2026-12-12); build on `main`
+green as `0.2.0-preview0001`. S1 work runs on `ai/s1-spike`.
 
 ## Evidence
 

@@ -55,6 +55,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   aborted the session on SQLLabRUN1; option dropped, sessions reset after MSIs.
 - 2026-12-12: App and base role load on LAB PSU after a service restart;
   copy script restarts PSU; spec Git option updated.
+- 2026-12-12: `ai/wp0-scaffold` fast-forwarded into `main` and deleted;
+  build on `main` green (0.2.0-preview0001, 26 tests).
 
 ## Stable capabilities
 
