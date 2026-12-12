@@ -49,6 +49,9 @@ Findings:
   process of `Universal.Server.exe`. The type `Isolated` (multi-pwsh) would
   select a specific PowerShell release, but downloads it and is documented
   for jobs; it is not used.
+- PSU host processes keep the module's DLLs loaded and locked. Replacing or
+  removing a module folder needs PSU stopped first; the LAB copy script does
+  that. WP7 must cover it for uninstall and for removing old versions.
 - To confirm on LAB with the next module copy: the app runs in its own
   `PowerShellUniversal.Host.exe` process for `SqlInstallWizard`.
 

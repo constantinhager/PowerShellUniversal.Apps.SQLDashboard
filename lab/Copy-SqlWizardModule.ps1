@@ -6,10 +6,11 @@
         Copies the newest built version of PowerShellUniversal.Apps.SQLDashboard
         from output\module into
         C:\ProgramData\UniversalAutomation\Repository\Modules\<name>\<version>
-        on the lab's PSU host, where PSU loads the .universal folder. An existing
-        folder of the same version is replaced, never edited in place. The
-        script then restarts the PowerShell Universal service, because PSU
-        picks up a copied module only after a restart.
+        on the lab's PSU host, where PSU loads the .universal folder. The
+        script stops the PowerShell Universal service and its host processes
+        first, because they keep the module's DLLs loaded and locked. It then
+        replaces the version folder, never editing it in place, and starts
+        PSU again, because PSU picks up a copied module only when it starts.
 
         Build the module first with .\build.ps1 -Tasks build. The script must
         run elevated on the Hyper-V host, with AutomatedLab installed.
@@ -76,8 +77,21 @@ if ((Get-LabVM).Name -notcontains $psuHost) {
 }
 
 # AutomatedLab calls Invoke-Command from its own module scope, so $using: cannot see this script's variables.
-Invoke-LabCommand -ComputerName $psuHost -ActivityName "Remove $moduleName $version" -ArgumentList $destinationFolder, $version -ScriptBlock {
+# PSU host processes keep the module's DLLs loaded, so PSU must stop before the old folder can be removed.
+Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universal and remove $moduleName $version" -ArgumentList $destinationFolder, $version -ScriptBlock {
     param ($DestinationFolder, $Version)
+
+    Stop-Service -Name PowerShellUniversal
+
+    $deadline = (Get-Date).AddMinutes(1)
+    while ($hostProcesses = Get-Process -Name 'PowerShellUniversal.Host' -ErrorAction SilentlyContinue) {
+        if ((Get-Date) -gt $deadline) {
+            $hostProcesses | ForEach-Object -Process { Stop-Process -Id $_.Id -Force }
+            break
+        }
+        Start-Sleep -Seconds 2
+    }
+
     $versionFolder = Join-Path -Path $DestinationFolder -ChildPath $Version
     if (Test-Path -LiteralPath $versionFolder) {
         Remove-Item -LiteralPath $versionFolder -Recurse -Force
@@ -97,13 +111,13 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -P
     }
 }
 
-# PSU does not pick up a module copied into Repository\Modules until the service restarts.
-Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Restart PowerShell Universal' -ScriptBlock {
-    Restart-Service -Name PowerShellUniversal
+# PSU picks up a module copied into Repository\Modules only when it starts.
+Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Start PowerShell Universal' -ScriptBlock {
+    Start-Service -Name PowerShellUniversal
     $deadline = (Get-Date).AddMinutes(3)
     while (-not (Test-NetConnection -ComputerName localhost -Port 5000 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
         if ((Get-Date) -gt $deadline) {
-            throw 'PowerShell Universal did not listen on port 5000 within 3 minutes of the restart.'
+            throw 'PowerShell Universal did not listen on port 5000 within 3 minutes of the start.'
         }
         Start-Sleep -Seconds 5
     }
