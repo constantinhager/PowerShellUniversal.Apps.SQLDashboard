@@ -42,5 +42,5 @@ source: docs/spec/sql-install-wizard-spec.md
 - `npx -y markdownlint-cli2 "docs/spec/*.md"` with `.markdownlint.jsonc`.
 - Mermaid blocks rendered with `@mermaid-js/mermaid-cli` and local Edge.
 - Build and test (detached, see execution-safety rules):
-  `./build.ps1 -ResolveDependency`. Without a `main` branch set
-  `$env:ModuleVersion = '0.0.1'` first, or GitVersion fails.
+  `./build.ps1 -ResolveDependency`. GitVersion needs the local `main`
+  branch.

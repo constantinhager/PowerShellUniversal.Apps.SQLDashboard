@@ -12,7 +12,7 @@ source: repository evidence
 WP0 done on branch `ai/wp0-scaffold`: Sampler `SimpleModule` scaffold,
 `New-UDSQLDashboardApp`, start page, `.universal/dashboards.ps1` and
 `roles.ps1`, `CopyPaths` for all five folders, QA test for the app files.
-Build and test are green with `$env:ModuleVersion = '0.0.1'`.
+Build and test are green with GitVersion (`main` exists).
 
 ## Evidence
 
@@ -23,9 +23,9 @@ Build and test are green with `$env:ModuleVersion = '0.0.1'`.
 
 ## Open points
 
-- No `main` branch exists, so GitVersion 5 fails ("could not determine which
-  branch to treat as ... release-able"). Create `main` or keep setting
-  `$env:ModuleVersion` for local builds.
+- On `ai/*` branches GitVersion falls back to default config: version
+  `0.2.0`, prerelease tag truncated to `ai`. Add an `ai` branch rule to
+  `GitVersion.yml` if distinct prerelease tags matter.
 - `.universal/dashboards.ps1` uses `Environment = 'Integrated'` until S1.
 - Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.
 

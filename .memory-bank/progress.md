@@ -39,7 +39,7 @@ Implementation phase. WP0 scaffold done; S1 next.
   orchestrator behavior, rule A6, data model entities, injection and path
   traversal controls.
 - 2026-12-12: WP0: Sampler scaffold, PSU app files, QA tests; build green
-  (26 tests) with a fixed ModuleVersion.
+  (26 tests); `main` created, GitVersion versioning works.
 
 ## Stable capabilities
 
@@ -48,5 +48,4 @@ Implementation phase. WP0 scaffold done; S1 next.
 ## Open work
 
 - Spike S1 and LAB.
-- Create a `main` branch so GitVersion works.
 - Create a remote.
