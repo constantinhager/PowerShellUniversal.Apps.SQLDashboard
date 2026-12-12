@@ -3,8 +3,8 @@ $newPSUAppParameters = @{
     BaseUrl       = '/sql-install-wizard'
     Module        = 'PowerShellUniversal.Apps.SQLDashboard'
     Command       = 'New-UDSQLDashboardApp'
-    # Separate PSU PowerShell 7 environment (spec A7); name confirmed on LAB.
-    Environment   = 'PowerShell 7'
+    # Dedicated PowerShell 7 environment from .universal/environments.ps1 (spec A7).
+    Environment   = 'SqlInstallWizard'
     Authenticated = $true
     Role          = @('SqlWizard-User', 'Administrator')
 }

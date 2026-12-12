@@ -93,7 +93,7 @@ P12 on 2026-12-12.
 | P8 | The package runs on one run host that reaches the nodes over WinRM | Same model as the phase 4 pipeline agent; no second hop for media | Confirmed |
 | P9 | The app creates the per-customer roles inside PSU | No role administration outside PSU; roles follow customers | Confirmed |
 | P10 | Rule N1 means the same content hash, not a byte-identical zip | The zip compressor can change with the .NET runtime of the current PSU release | Confirmed |
-| P11 | The module and the app run on PowerShell 7 only, in a separate PSU PowerShell 7 environment; neither the PSU integrated environment nor Windows PowerShell 5.1 is supported | Windows PowerShell 5.1 gets no new features; a separate process keeps the module's assemblies out of the PSU server process; one runtime halves the test matrix | Confirmed |
+| P11 | The module and the app run on PowerShell 7 only, in the app's own PSU environment `SqlInstallWizard` (type PowerShell 7) that the module ships in `.universal/environments.ps1`; neither the PSU integrated environment nor Windows PowerShell 5.1 is supported | Windows PowerShell 5.1 gets no new features; a dedicated process keeps the module's assemblies out of the PSU server process and away from other apps; one runtime halves the test matrix | Confirmed |
 | P12 | Spike S1 and all PSU tests run on the LAB PSU host with the built module copied there, never on a developer's own PSU installation | Results match the target setup, and developer machines stay unchanged | Confirmed |
 
 P8 to P10 resolve review findings F1, F3, and F5 of the engineering review on

@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AutomatedLab scripts in `lab/` that deploy and remove the test lab and copy
   the built module to its PowerShell Universal host.
 - The module requires PowerShell 7.4 or later on the Core edition, and the
-  app runs in the PSU environment `PowerShell 7`.
+  app runs in its own PSU environment `SqlInstallWizard` of type
+  PowerShell 7, which the module ships in `.universal/environments.ps1`.
 - Bundled `Microsoft.Data.Sqlite` 10.0.10 and SQLitePCLRaw 2.1.11 in `lib/`,
   the same managed assemblies PowerShell Universal 2027.1.1 ships, with a
   loader that refuses a different version already loaded in the process.

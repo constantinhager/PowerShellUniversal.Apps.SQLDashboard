@@ -39,8 +39,18 @@ Findings:
 - Pooled connections keep the database file locked after `Dispose`; a
   Pester `TestDrive` cleanup failed until pooling was turned off. WP1
   requires `Pooling = false`.
-- Decision for the app: the app's `Environment` stays `PowerShell 7`
-  (spec A7, plan P11).
+- Decision for the app: the module ships its own environment
+  `SqlInstallWizard` of type PowerShell 7 in `.universal/environments.ps1`,
+  and the app uses it (spec A7, plan P11). The shared `PowerShell 7`
+  environment can host other apps in the same process; a dedicated
+  environment keeps the module's assemblies away from them. Checked on the
+  developer PSU 2027.1.1: `PowerShell 7` is "the PowerShell 7 version
+  included with PowerShell Universal" and runs as a `--dashboard` child
+  process of `Universal.Server.exe`. The type `Isolated` (multi-pwsh) would
+  select a specific PowerShell release, but downloads it and is documented
+  for jobs; it is not used.
+- To confirm on LAB with the next module copy: the app runs in its own
+  `PowerShellUniversal.Host.exe` process for `SqlInstallWizard`.
 
 ## Test 2: Wizard stepper
 

@@ -114,7 +114,7 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | Q32 | Where the package runs | On one run host in the target network that reaches the nodes over WinRM; a pipeline agent takes this place in phase 4 |
 | Q33 | Who creates the PSU roles | The app creates the per-customer roles inside PSU (see [Users and roles](#users-and-roles)) |
 | Q34 | Meaning of deterministic output | Same content hash over all package files, not byte-identical zips (see G2 and N1) |
-| Q35 | PowerShell runtime of the app | PowerShell 7 only, in a separate PSU PowerShell 7 environment; neither the PSU integrated environment nor Windows PowerShell 5.1 (see A7) |
+| Q35 | PowerShell runtime of the app | PowerShell 7 only, in the app's own PSU PowerShell 7 environment `SqlInstallWizard`; neither the PSU integrated environment nor Windows PowerShell 5.1 (see A7) |
 
 ## Glossary
 
@@ -1136,11 +1136,14 @@ Design rules:
 - **A6:** The data access layer checks the caller's customer on every read
   and every write, including access by ID, so a guessed ID of another
   customer returns nothing.
-- **A7:** The module and the app need PowerShell 7. The app's `New-PSUApp`
-  registration names a separate PSU PowerShell 7 environment, so the module's
-  assemblies, such as `Microsoft.Data.Sqlite`, load outside the PSU server
-  process. Windows PowerShell 5.1 and the PSU integrated environment are not
-  supported.
+- **A7:** The module and the app need PowerShell 7. The module ships its own
+  PSU environment, `SqlInstallWizard`, of type PowerShell 7 in
+  `.universal/environments.ps1`, and the app's `New-PSUApp` registration
+  names it. PSU runs it in a separate host process with the PowerShell 7
+  SDK of the PSU release, not the installed `pwsh.exe`, so the module's
+  assemblies, such as `Microsoft.Data.Sqlite`, load neither in the PSU server
+  process nor next to other apps. Windows PowerShell 5.1 and the PSU
+  integrated environment are not supported.
 
 ## Data model
 

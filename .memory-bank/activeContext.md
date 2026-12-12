@@ -26,7 +26,8 @@ green as `0.2.0-preview0001`. S1 work runs on `ai/s1-spike`.
 
 ## Open points
 
-- PSU environment name `PowerShell 7` confirmed on LAB. The copied module's
+- App environment is now the module's own `SqlInstallWizard` (PowerShell 7
+  type); confirm its separate host process on LAB. The copied module's
   app and the `SqlWizard-User` role load after a PSU service restart; the
   copy script now restarts PSU.
 - LAB network uses NAT; verified 2026-12-12: VMs reach the internet once
