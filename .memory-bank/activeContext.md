@@ -39,9 +39,6 @@ green as `0.2.0-preview0001`. S1 work runs on `ai/s1-spike`.
 
 ## Next step
 
-S1 test 1 on LAB: copy the module, open `/sql-install-wizard/spike-s1`,
-run the SQLite test, record the result. Local PowerShell 7 run passed
-(43 tests). Then S1 tests 2 to 4.
-
-environment on SQLLabPSU1.
-
+S1 test 2 on LAB: copy the module, run the checklist on
+`/sql-install-wizard/spike-s1-stepper`, record results in
+`docs/plan/spike-s1-result.md`. Test 1 passed on LAB.

@@ -46,3 +46,6 @@ source: docs/spec/sql-install-wizard-spec.md
 - Build and test (detached, see execution-safety rules):
   `./build.ps1 -ResolveDependency`. GitVersion needs the local `main`
   branch.
+- PSU runs the `PowerShell 7` environment in its own host
+  (`Universal\Hosts\7.5\PowerShellUniversal.Host.exe`, PS 7.6.10, .NET 10 on
+  PSU 2027.1.1), not the installed `pwsh.exe`.
