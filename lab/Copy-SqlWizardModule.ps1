@@ -7,7 +7,9 @@
         from output\module into
         C:\ProgramData\UniversalAutomation\Repository\Modules\<name>\<version>
         on the lab's PSU host, where PSU loads the .universal folder. An existing
-        folder of the same version is replaced, never edited in place.
+        folder of the same version is replaced, never edited in place. The
+        script then restarts the PowerShell Universal service, because PSU
+        picks up a copied module only after a restart.
 
         Build the module first with .\build.ps1 -Tasks build. The script must
         run elevated on the Hyper-V host, with AutomatedLab installed.
@@ -92,5 +94,17 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -P
         Path         = $versionFolder
         HasManifest  = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath "$ModuleName.psd1")
         HasUniversal = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath '.universal\dashboards.ps1')
+    }
+}
+
+# PSU does not pick up a module copied into Repository\Modules until the service restarts.
+Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Restart PowerShell Universal' -ScriptBlock {
+    Restart-Service -Name PowerShellUniversal
+    $deadline = (Get-Date).AddMinutes(3)
+    while (-not (Test-NetConnection -ComputerName localhost -Port 5000 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+        if ((Get-Date) -gt $deadline) {
+            throw 'PowerShell Universal did not listen on port 5000 within 3 minutes of the restart.'
+        }
+        Start-Sleep -Seconds 5
     }
 }

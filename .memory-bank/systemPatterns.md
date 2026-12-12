@@ -79,3 +79,5 @@ Delivered as a Universal module. Full rationale lives in the spec.
    `param ()` block, never `$using:` (AutomatedLab invokes from its own module
    scope). Post-deployment steps are idempotent, so a rerun completes an
    existing lab; MSI installs wait for the `Global\_MSIExecute` mutex (1618).
+1. PSU picks up a module copied into `Repository\Modules` only after a
+   service restart (verified on LAB); every copy-based install restarts PSU.

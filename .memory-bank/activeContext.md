@@ -25,8 +25,9 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 ## Open points
 
-- PSU environment name `PowerShell 7` confirmed on LAB. Open: the copied
-  module's app does not appear in PSU yet (diagnosis pending).
+- PSU environment name `PowerShell 7` confirmed on LAB. The copied module's
+  app and the `SqlWizard-User` role load after a PSU service restart; the
+  copy script now restarts PSU.
 - LAB network uses NAT; verified 2026-12-12: VMs reach the internet once
   `Install-Lab` finishes (DC DNS forwarders are set after the root DC). Lab PSU uses the
   Devolutions developer license, requested in the first-run wizard on
@@ -37,4 +38,6 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 ## Next step
 
-Deploy LAB, copy the module, then run spike S1 there.
+Spike S1 test 1: SQLite (`Microsoft.Data.Sqlite`) in the `PowerShell 7`
+environment on SQLLabPSU1.
+

@@ -1391,7 +1391,8 @@ flowchart LR
   without any feed. A pipeline job running on the PSU host checks out a tagged
   version and copies the built module to
   `%ProgramData%\UniversalAutomation\Repository\Modules\<name>\<version>`,
-  where PSU picks it up. This is a plain file copy of one module folder, not
+  then restarts the PSU service: on LAB, a copied module appeared only after
+  a restart. This is a plain file copy of one module folder, not
   PSU Git sync, so other content is untouched. Files in that folder are never
   edited in place on the PSU host.
 - **Step modules from Git:** the step import page also accepts a folder
