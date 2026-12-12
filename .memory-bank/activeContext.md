@@ -40,6 +40,6 @@ green as `0.2.0-preview0001`. S1 work runs on `ai/s1-spike`.
 
 ## Next step
 
-S1 test 3 on LAB: `/sql-install-wizard/spike-s1-roles`, Integrated and
-app token modes (secret variable `SqlWizardAppToken`). Then test 4
-(packaging). Tests 1 and 2 passed.
+S1 test 3: run the Caller mode (no token, no -Integrated) on
+`/sql-install-wizard/spike-s1-roles`. Integrated failed (Strict model),
+app token passed. Then test 4 (packaging).

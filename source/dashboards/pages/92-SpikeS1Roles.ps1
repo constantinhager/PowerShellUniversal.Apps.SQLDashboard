@@ -1,8 +1,9 @@
 New-UDPage -Name 'Spike S1 Roles' -Url '/spike-s1-roles' -Content {
     New-UDTypography -Text 'Spike S1 test 3: create and remove a PSU role from the app' -Variant 'h5'
-    New-UDTypography -Text 'Integrated needs no token. App token reads the secret variable SqlWizardAppToken and calls the management API on http://localhost:5000.'
+    New-UDTypography -Text 'Caller uses no parameters: PSU runs the call with the signed-in user''s rights (Strict model). Integrated needs the Permissive or Integrated model. App token reads the secret variable SqlWizardAppToken.'
 
-    New-UDSelect -Id 'roleMode' -Label 'Connection' -DefaultValue 'Integrated' -Option {
+    New-UDSelect -Id 'roleMode' -Label 'Connection' -DefaultValue 'Caller' -Option {
+        New-UDSelectOption -Name 'Caller (no token)' -Value 'Caller'
         New-UDSelectOption -Name 'Integrated' -Value 'Integrated'
         New-UDSelectOption -Name 'App token' -Value 'AppToken'
     }
@@ -14,14 +15,19 @@ New-UDPage -Name 'Spike S1 Roles' -Url '/spike-s1-roles' -Content {
         $log.Add("Mode: $mode; user: $User; user roles: $($Roles -join ', ')")
 
         try {
-            $connection = if ($mode -eq 'AppToken') {
-                if (-not $Secret:SqlWizardAppToken) {
-                    throw 'The secret variable SqlWizardAppToken is not available in this environment.'
+            $connection = switch ($mode) {
+                'AppToken' {
+                    if (-not $Secret:SqlWizardAppToken) {
+                        throw 'The secret variable SqlWizardAppToken is not available in this environment.'
+                    }
+                    @{ ComputerName = 'http://localhost:5000'; AppToken = $Secret:SqlWizardAppToken }
                 }
-                @{ ComputerName = 'http://localhost:5000'; AppToken = $Secret:SqlWizardAppToken }
-            }
-            else {
-                @{ Integrated = $true }
+                'Integrated' {
+                    @{ Integrated = $true }
+                }
+                default {
+                    @{}
+                }
             }
 
             $leftover = Get-PSURole @connection -Name $roleName -ErrorAction SilentlyContinue

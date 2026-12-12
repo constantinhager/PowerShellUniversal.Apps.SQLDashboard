@@ -89,15 +89,33 @@ Consequences for WP6:
 
 ## Test 3: Role creation from the app
 
-Pending. The spike page `/spike-s1-roles` creates the role
-`SpikeS1-TestRole`, mapped to the builtin Users group SID, finds it with
-`Get-PSURole`, and removes it again, in two connection modes:
+**Result: partly done (2026-12-12).** The spike page `/spike-s1-roles`
+creates the role `SpikeS1-TestRole`, mapped to the builtin Users group SID,
+finds it with `Get-PSURole`, and removes it again. The LAB PSU uses the
+default API security model `Strict`.
 
-- **Integrated:** `-Integrated`, which runs the command inside PSU without
-  a token. The help says it works only from within PowerShell Universal.
-- **App token:** `-ComputerName http://localhost:5000 -AppToken` with the
-  secret variable `SqlWizardAppToken`. The module's environment
-  `SqlInstallWizard` makes only that variable available.
+| Mode | Call | Observed on LAB |
+| --- | --- | --- |
+| Integrated | `-Integrated` | Failed: `Permission denied. The role specified does not have access to this resource.` |
+| App token | `-ComputerName http://localhost:5000 -AppToken` from the secret variable `SqlWizardAppToken`, token with role `Administrator` | Passed: created with Id 16 and the group SID claim in 591 ms, then removed |
+| Caller | No connection parameters | Pending |
+
+Explanation from the PSU documentation
+([Module, Internal Connections](https://docs.devolutions.net/powershell-universal/config/module.md)):
+
+- Only the `Permissive` and `Integrated` security models accept
+  `-Integrated` calls, and those calls bypass authorization. `Strict`
+  refuses every `-Integrated` call, for administrators too.
+- Under `Strict`, a Universal cmdlet called inside an app without
+  connection parameters runs on behalf of the signed-in user, and PSU infers
+  the API URL. A non-user context, such as a schedule, still needs an app
+  token.
+
+Expected decision, if the caller mode passes: the admin page creates
+customer roles with the signed-in administrator's own rights. No app token
+is stored, authorization stays on, and the security model stays `Strict`.
+`-Integrated` is not used, because it needs a weaker security model and
+skips authorization.
 
 ## Test 4: `.universal/` survives packaging
 

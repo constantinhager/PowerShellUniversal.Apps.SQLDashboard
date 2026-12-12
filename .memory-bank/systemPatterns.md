@@ -87,3 +87,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
    to the versions the current PSU release ships; never load from the PSU
    install folder. `Import-SqliteLibrary` loads `e_sqlite3.dll` by path and
    refuses a different loaded version. Connections use `Pooling = false`.
+1. PSU API security model `Strict` (default): Universal cmdlets in an app
+   without connection parameters run as the signed-in user; `-Integrated` is
+   refused (works only under Permissive/Integrated and bypasses authorization).

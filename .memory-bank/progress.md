@@ -65,6 +65,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   -NonLinear label clicks skip validation; draft restore passed on rerun; test 3 roles page built.
 - 2026-12-12: Copy script hung after Import-Lab; it now starts SQLLabPSU1,
   stops PSU with a time limit, and reports each step.
+- 2026-12-12: S1 test 3: -Integrated refused under Strict, app token works;
+  caller mode (signed-in user's rights) added per PSU docs.
 
 ## Stable capabilities
 
