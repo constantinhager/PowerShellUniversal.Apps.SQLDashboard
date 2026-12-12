@@ -40,6 +40,6 @@ green as `0.2.0-preview0001`. S1 work runs on `ai/s1-spike`.
 
 ## Next step
 
-S1 test 3: run the Caller mode (no token, no -Integrated) on
-`/sql-install-wizard/spike-s1-roles`. Integrated failed (Strict model),
-app token passed. Then test 4 (packaging).
+Spike S1 done (all four tests passed, `docs/plan/spike-s1-result.md`).
+Next: remove the spike pages and `Test-SqlWizardSqlite`, merge
+`ai/s1-spike` into `main`, then WP1 (data access layer).

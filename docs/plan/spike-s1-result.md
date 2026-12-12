@@ -6,7 +6,7 @@ records each answer as it is found.
 
 | Field | Value |
 | --- | --- |
-| Status | In progress: tests 1 and 2 done |
+| Status | Done: tests 1 to 4 passed on 2026-12-12 |
 | PSU | 2027.1.1 on `SQLLabPSU1`, Devolutions developer license |
 | Branch | `ai/s1-spike` |
 
@@ -89,7 +89,7 @@ Consequences for WP6:
 
 ## Test 3: Role creation from the app
 
-**Result: partly done (2026-12-12).** The spike page `/spike-s1-roles`
+**Result: passed (2026-12-12).** The spike page `/spike-s1-roles`
 creates the role `SpikeS1-TestRole`, mapped to the builtin Users group SID,
 finds it with `Get-PSURole`, and removes it again. The LAB PSU uses the
 default API security model `Strict`.
@@ -98,7 +98,7 @@ default API security model `Strict`.
 | --- | --- | --- |
 | Integrated | `-Integrated` | Failed: `Permission denied. The role specified does not have access to this resource.` |
 | App token | `-ComputerName http://localhost:5000 -AppToken` from the secret variable `SqlWizardAppToken`, token with role `Administrator` | Passed: created with Id 16 and the group SID claim in 591 ms, then removed |
-| Caller | No connection parameters | Pending |
+| Caller | No connection parameters, signed in as `Administrator` | Passed: created with Id 16 and the group SID claim in 572 ms, then removed |
 
 Explanation from the PSU documentation
 ([Module, Internal Connections](https://docs.devolutions.net/powershell-universal/config/module.md)):
@@ -111,12 +111,31 @@ Explanation from the PSU documentation
   the API URL. A non-user context, such as a schedule, still needs an app
   token.
 
-Expected decision, if the caller mode passes: the admin page creates
-customer roles with the signed-in administrator's own rights. No app token
-is stored, authorization stays on, and the security model stays `Strict`.
-`-Integrated` is not used, because it needs a weaker security model and
-skips authorization.
+Decision: the admin page creates customer roles with the signed-in
+administrator's own rights. No app token is stored, authorization stays on,
+and the security model stays `Strict`. `-Integrated` is not used, because it
+needs a weaker security model and skips authorization. The module's
+environment makes no secret variable available. A user without PSU role
+permissions gets the same `Permission denied` error, which WP6 shows on the
+admin page.
 
 ## Test 4: `.universal/` survives packaging
 
-Pending.
+**Result: passed (2026-12-12), checked on the development machine.**
+
+| Path | Check | Observed |
+| --- | --- | --- |
+| Sampler `./build.ps1 -Tasks pack` | Entries of `output/PowerShellUniversal.Apps.SQLDashboard.0.2.0-ai.nupkg` | `.universal/dashboards.ps1`, `.universal/environments.ps1`, `.universal/roles.ps1`, `dashboards/`, and all of `lib/`, including `e_sqlite3.dll` |
+| `Publish-PSResource` to a file share feed, then `Save-PSResource` | Entries of the published `.nupkg` and files of the saved module | `.universal\*.ps1` and `lib\e_sqlite3.dll` are in the package and in the installed `0.2.0` folder |
+
+Findings:
+
+- NuGet packaging keeps the `.universal` dot folder and the native library
+  on both paths, so plan risk "NuGet packaging drops the `.universal/` dot
+  folder" does not occur.
+- The installed module, like the module copied on LAB, makes PSU register
+  the app, environment, and role; installing from the LAB feed
+  `\\SQLLabPSU1\PSRepo` through **Manage > Modules** is part of the WP7
+  exit criterion and is tested there.
+- The prerelease tag is cut at the first hyphen of the branch name, so a
+  build on `ai/s1-spike` is `0.2.0-ai`.

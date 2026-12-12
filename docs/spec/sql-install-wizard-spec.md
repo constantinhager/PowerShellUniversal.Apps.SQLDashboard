@@ -112,7 +112,7 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | Q30 | PSU roles per customer | Yes; every customer gets its own roles (see [Users and roles](#users-and-roles)) |
 | Q31 | Who operates agents and relays | Normally the MSP, but the customer can; setup works for both (see [Channel operators](#channel-operators)) |
 | Q32 | Where the package runs | On one run host in the target network that reaches the nodes over WinRM; a pipeline agent takes this place in phase 4 |
-| Q33 | Who creates the PSU roles | The app creates the per-customer roles inside PSU (see [Users and roles](#users-and-roles)) |
+| Q33 | Who creates the PSU roles | The app creates the per-customer roles inside PSU, with the signed-in administrator's own rights under PSU's default `Strict` API security model; no app token is stored (see [Users and roles](#users-and-roles)) |
 | Q34 | Meaning of deterministic output | Same content hash over all package files, not byte-identical zips (see G2 and N1) |
 | Q35 | PowerShell runtime of the app | PowerShell 7 only, in the app's own PSU PowerShell 7 environment `SqlInstallWizard`; neither the PSU integrated environment nor Windows PowerShell 5.1 (see A7) |
 

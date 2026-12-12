@@ -90,3 +90,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. PSU API security model `Strict` (default): Universal cmdlets in an app
    without connection parameters run as the signed-in user; `-Integrated` is
    refused (works only under Permissive/Integrated and bypasses authorization).
+1. Customer roles: the admin page calls `New-PSURole` without connection
+   parameters (signed-in admin's rights, Strict model); no app token, no
+   secret variable in the `SqlInstallWizard` environment (S1 test 3).

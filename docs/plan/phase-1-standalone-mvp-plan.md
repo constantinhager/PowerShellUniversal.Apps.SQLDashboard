@@ -231,8 +231,10 @@ The app creates its roles inside PSU (P9).
   `<Customer>-Author`. `<Customer>-StepMaintainer` and
   `<Customer>-OwnerTeam-<Team>` follow in phase 2, `<Customer>-Publisher` in
   phase 4.
-- Role creation runs only from the admin page, through the PSU management API
-  with an app token stored in the PSU secret vault by secret name.
+- Role creation runs only from the admin page. The page calls `New-PSURole`
+  without connection parameters, so under PSU's default API security model
+  `Strict` the call runs with the signed-in administrator's own rights. No
+  app token is stored, and `-Integrated` is not used (spike S1 test 3).
 - The `CustomerRole` table maps every created role to its customer and
   permission. A member of a customer role also needs `SqlWizard-User`; the
   admin page shows both groups.
@@ -424,9 +426,9 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| SQLite native library fails to load, or clashes with PSU's own SQLite assemblies | WP1 blocked | Spike S1 in the separate PowerShell 7 environment on LAB; fall back to another library behind the same data access layer |
-| NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Spike S1 tests both packaging paths; a QA test asserts the folder in the `.nupkg` |
-| `New-PSURole` cannot be called from an app, or needs more rights than an app token should hold | Customer roles must be created by hand | Spike S1; fall back to an admin script that the admin page generates |
+| SQLite native library fails to load, or clashes with PSU's own SQLite assemblies | WP1 blocked | Resolved by spike S1 test 1: the bundled library loads in the app's own environment with no other SQLite assembly in the process; fall back to another library behind the same data access layer if a PSU release breaks it |
+| NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Resolved by spike S1 test 4: both packaging paths keep `.universal/` and `lib/`; WP7 adds a QA test that asserts the folder in the `.nupkg` |
+| `New-PSURole` cannot be called from an app, or needs more rights than an app token should hold | Customer roles must be created by hand | Resolved by spike S1 test 3: the admin page calls it with the signed-in administrator's rights and needs no token; it requires the `Strict` API security model, which is the PSU default |
 | `New-UDStepper` cannot jump back or save per step as specified | The draft and jump-back rules of the spec's Wizard experience are only partly met | Spike S1 test 2: jump back, skip, and validation work; a label click with `-NonLinear` skips step validation, so WP6 validates the whole definition on **Finish** and before every save; fall back to one page per step with a shared draft |
 | dbatools changes `Install-DbaInstance` parameters | Generated packages break | Pin dbatools in `RequiredModules.psd1`; golden-file tests catch drift |
 | Typed node facts differ from the real hardware | Wrong computed defaults | The orchestrator recomputes at run time and logs the difference |

@@ -67,6 +67,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   stops PSU with a time limit, and reports each step.
 - 2026-12-12: S1 test 3: -Integrated refused under Strict, app token works;
   caller mode (signed-in user's rights) added per PSU docs.
+- 2026-12-12: S1 done: caller mode creates roles without token; both
+  packaging paths keep .universal and lib; plan P9, spec Q33 updated.
 
 ## Stable capabilities
 
