@@ -22,4 +22,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundled `Microsoft.Data.Sqlite` 10.0.10 and SQLitePCLRaw 2.1.11 in `lib/`,
   the same managed assemblies PowerShell Universal 2027.1.1 ships, with a
   loader that refuses a different version already loaded in the process.
-- Spike S1 page and `Test-SqlWizardSqlite`, to be removed after the spike.
+- Spike S1 pages for SQLite, the wizard stepper, and role creation, and
+  `Test-SqlWizardSqlite`, to be removed after the spike.

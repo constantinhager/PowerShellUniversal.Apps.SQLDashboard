@@ -6,7 +6,7 @@ records each answer as it is found.
 
 | Field | Value |
 | --- | --- |
-| Status | In progress: tests 1 and 2 done, except the test 2 draft restore |
+| Status | In progress: tests 1 and 2 done |
 | PSU | 2027.1.1 on `SQLLabPSU1`, Devolutions developer license |
 | Branch | `ai/s1-spike` |
 
@@ -57,7 +57,8 @@ Findings:
 
 ## Test 2: Wizard stepper
 
-**Result: passed except draft restore, which is still open (2026-12-12).**
+**Result: passed (2026-12-12).** The stepper meets the specification's
+draft, validation, and jump-back rules, with one limit described below.
 Tested on `/spike-s1-stepper` with three steps: Topology, Cluster (not for
 standalone), and Instance.
 
@@ -67,7 +68,7 @@ standalone), and Instance.
 | 2 | Standalone skips Cluster with `New-UDValidationResult -ActiveStep 2` | Passed. **Back** from Instance returns to Topology, not to the skipped Cluster step |
 | 3 | Jump back to a completed step by its label (`-NonLinear`) | Passed. The entered values are kept |
 | 4 | A label click skips the validation of the step it leaves | Confirmed limit: with `-NonLinear` the engineer can click a later label and skip `-OnValidateStep` |
-| 5 | Draft saved after every step and restored after a page reload | Open: the first run was not conclusive |
+| 5 | Draft saved after every step and restored after a page reload | Passed on the second run: after a reload the stepper opens at the saved step, and a jump back shows the saved values |
 | 6 | **Finish** shows the submitted state and removes the draft | Passed |
 
 Server-side validation took 0.058 ms. Rule N3 is about the full round trip,
@@ -88,7 +89,15 @@ Consequences for WP6:
 
 ## Test 3: Role creation from the app
 
-Pending.
+Pending. The spike page `/spike-s1-roles` creates the role
+`SpikeS1-TestRole`, mapped to the builtin Users group SID, finds it with
+`Get-PSURole`, and removes it again, in two connection modes:
+
+- **Integrated:** `-Integrated`, which runs the command inside PSU without
+  a token. The help says it works only from within PowerShell Universal.
+- **App token:** `-ComputerName http://localhost:5000 -AppToken` with the
+  secret variable `SqlWizardAppToken`. The module's environment
+  `SqlInstallWizard` makes only that variable available.
 
 ## Test 4: `.universal/` survives packaging
 

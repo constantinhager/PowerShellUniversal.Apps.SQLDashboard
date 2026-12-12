@@ -62,7 +62,7 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
 - 2026-12-12: S1 test 1 passed on LAB (PSU host process, PS 7.6.10, .NET 10,
   SQLite 3.49.1, no foreign SQLite assemblies); test 2 stepper page built.
 - 2026-12-12: S1 test 2 on LAB: validation, skip, jump back, finish pass;
-  -NonLinear label clicks skip validation; draft restore check open.
+  -NonLinear label clicks skip validation; draft restore passed on rerun; test 3 roles page built.
 
 ## Stable capabilities
 
