@@ -63,6 +63,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   SQLite 3.49.1, no foreign SQLite assemblies); test 2 stepper page built.
 - 2026-12-12: S1 test 2 on LAB: validation, skip, jump back, finish pass;
   -NonLinear label clicks skip validation; draft restore passed on rerun; test 3 roles page built.
+- 2026-12-12: Copy script hung after Import-Lab; it now starts SQLLabPSU1,
+  stops PSU with a time limit, and reports each step.
 
 ## Stable capabilities
 

@@ -76,17 +76,27 @@ if ((Get-LabVM).Name -notcontains $psuHost) {
     throw "Lab '$LabName' has no machine $psuHost."
 }
 
+Write-Information -MessageData "Starting $psuHost if needed and waiting until it is reachable." -InformationAction Continue
+Start-LabVM -ComputerName $psuHost -Wait
+Wait-LabVM -ComputerName $psuHost -TimeoutInMinutes 10
+
+Write-Information -MessageData 'Stopping PowerShell Universal and removing the old module folder.' -InformationAction Continue
 # AutomatedLab calls Invoke-Command from its own module scope, so $using: cannot see this script's variables.
 # PSU host processes keep the module's DLLs loaded, so PSU must stop before the old folder can be removed.
 Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universal and remove $moduleName $version" -ArgumentList $destinationFolder, $version -ScriptBlock {
     param ($DestinationFolder, $Version)
 
-    Stop-Service -Name PowerShellUniversal
+    # Stop-Service waits forever on a service that hangs in StopPending; wait with a limit instead.
+    Stop-Service -Name PowerShellUniversal -NoWait
+    $deadline = (Get-Date).AddMinutes(2)
+    while ((Get-Service -Name PowerShellUniversal).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 2
+    }
 
     $deadline = (Get-Date).AddMinutes(1)
-    while ($hostProcesses = Get-Process -Name 'PowerShellUniversal.Host' -ErrorAction SilentlyContinue) {
+    while ($universalProcesses = Get-Process -Name 'Universal.Server', 'PowerShellUniversal.Host' -ErrorAction SilentlyContinue) {
         if ((Get-Date) -gt $deadline) {
-            $hostProcesses | ForEach-Object -Process { Stop-Process -Id $_.Id -Force }
+            $universalProcesses | ForEach-Object -Process { Stop-Process -Id $_.Id -Force }
             break
         }
         Start-Sleep -Seconds 2
@@ -99,6 +109,7 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universa
     $null = New-Item -Path $DestinationFolder -ItemType Directory -Force
 }
 
+Write-Information -MessageData "Copying $ModuleVersionPath to $psuHost." -InformationAction Continue
 Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
 
 Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ArgumentList $destinationFolder, $version, $moduleName -ScriptBlock {
@@ -112,6 +123,7 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -P
 }
 
 # PSU picks up a module copied into Repository\Modules only when it starts.
+Write-Information -MessageData 'Starting PowerShell Universal and waiting for port 5000.' -InformationAction Continue
 Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Start PowerShell Universal' -ScriptBlock {
     Start-Service -Name PowerShellUniversal
     $deadline = (Get-Date).AddMinutes(3)
