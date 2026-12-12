@@ -27,8 +27,8 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 - `.universal/dashboards.ps1` names the PSU environment `PowerShell 7`; S1
   confirms the name on LAB.
-- LAB network now uses NAT (internet for all machines); the existing lab was
-  built without it and must be removed and redeployed once. Lab PSU uses the
+- LAB network uses NAT; verified 2026-12-12: VMs reach the internet once
+  `Install-Lab` finishes (DC DNS forwarders are set after the root DC). Lab PSU uses the
   Devolutions developer license, requested in the first-run wizard on
   SQLLabPSU1 (localhost callback).
 - On `ai/*` branches GitVersion uses default config: version `0.2.0`,

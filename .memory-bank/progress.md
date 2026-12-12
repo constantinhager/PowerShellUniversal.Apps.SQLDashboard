@@ -50,6 +50,7 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   script now resumes an existing lab, waits for Windows Installer, retries.
 - 2026-12-12: LAB network uses `-UseNat` for internet; lab PSU uses the
   Devolutions developer license.
+- 2026-12-12: LAB redeployed with NAT; internet access verified.
 
 ## Stable capabilities
 
