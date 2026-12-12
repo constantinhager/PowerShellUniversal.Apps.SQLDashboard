@@ -25,8 +25,8 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 ## Open points
 
-- `.universal/dashboards.ps1` names the PSU environment `PowerShell 7`; S1
-  confirms the name on LAB.
+- PSU environment name `PowerShell 7` confirmed on LAB. Open: the copied
+  module's app does not appear in PSU yet (diagnosis pending).
 - LAB network uses NAT; verified 2026-12-12: VMs reach the internet once
   `Install-Lab` finishes (DC DNS forwarders are set after the root DC). Lab PSU uses the
   Devolutions developer license, requested in the first-run wizard on
