@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
+Implementation phase. WP0, LAB, and spike S1 done and on `main`; WP1 next.
 
 ## Recent milestones
 
@@ -69,6 +69,7 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   caller mode (signed-in user's rights) added per PSU docs.
 - 2026-12-12: S1 done: caller mode creates roles without token; both
   packaging paths keep .universal and lib; plan P9, spec Q33 updated.
+- 2026-12-12: Spike code removed; `ai/s1-spike` merged into `main`.
 
 ## Stable capabilities
 
@@ -76,5 +77,5 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
 
 ## Open work
 
-- Deploy LAB, then spike S1 on it.
+- WP1 data access layer.
 - Create a remote.

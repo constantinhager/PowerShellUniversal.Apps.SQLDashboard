@@ -8,7 +8,11 @@ records each answer as it is found.
 | --- | --- |
 | Status | Done: tests 1 to 4 passed on 2026-12-12 |
 | PSU | 2027.1.1 on `SQLLabPSU1`, Devolutions developer license |
-| Branch | `ai/s1-spike` |
+| Branch | `ai/s1-spike`, merged into `main` |
+
+The spike pages under `dashboards/pages/9*` and `Test-SqlWizardSqlite` were
+removed after the spike; commit `ad5dc30` still contains them. The SQLite
+loader `Import-SqliteLibrary` and the bundled libraries stay for WP1.
 
 ## Test 1: SQLite in the PowerShell 7 environment
 
