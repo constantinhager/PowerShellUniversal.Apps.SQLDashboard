@@ -3,14 +3,18 @@
         Deploys or removes the SQL Server install wizard lab with AutomatedLab on Hyper-V.
 
     .DESCRIPTION
-        Builds the LAB environment of the phase 1 plan:
+        Builds the LAB environment of the phase 1 plan. Every machine name has
+        the prefix SQLLab:
 
-        - DC1: root domain controller with a KDS root key, so gMSAs work at once.
-        - PSU1: PowerShell Universal host with PowerShell 7, the media share
-          (\\PSU1\Media), and a file share module feed (\\PSU1\PSRepo).
-        - RUN1: run host with PowerShell 7 that reaches the SQL nodes over WinRM.
-        - SQL1, SQL2: SQL nodes with data, log, and TempDB disks. SQL Server is
-          not installed; the wizard's packages install it.
+        - SQLLabDC1: root domain controller with a KDS root key, so gMSAs work
+          at once.
+        - SQLLabPSU1: PowerShell Universal host with PowerShell 7, the media
+          share (\\SQLLabPSU1\Media), and a file share module feed
+          (\\SQLLabPSU1\PSRepo).
+        - SQLLabRUN1: run host with PowerShell 7 that reaches the SQL nodes over
+          WinRM.
+        - SQLLabSQL1, SQLLabSQL2: SQL nodes with data, log, and TempDB disks.
+          SQL Server is not installed; the wizard's packages install it.
 
         All installers come from the LabSources folder, so the lab needs no
         internet access. Put the PowerShell 7 and PowerShell Universal MSI files
@@ -141,21 +145,10 @@ if ($availableSystems -notcontains $OperatingSystem) {
     throw "Operating system '$OperatingSystem' not found in $labSources\ISOs. Available: $($availableSystems -join '; ')"
 }
 
-$plannedNames = @('DC1', 'PSU1', 'RUN1', 'SQL1', 'SQL2')
-$existingNames = [System.Collections.Generic.List[string]]::new()
-foreach ($existingLab in (Get-Lab -List)) {
-    Import-Lab -Name $existingLab -NoValidation -ErrorAction SilentlyContinue
-    (Get-LabVM).Name | ForEach-Object -Process { $existingNames.Add($_) }
-}
-
-$namePrefix = ''
-if ($plannedNames | Where-Object -FilterScript { $_ -in $existingNames }) {
-    do {
-        $namePrefix = -join ((65..90) | Get-Random -Count 2 | ForEach-Object -Process { [char]$_ })
-        $stillCollides = $plannedNames | Where-Object -FilterScript { "$namePrefix$_" -in $existingNames }
-    } while ($stillCollides)
-
-    Write-Warning -Message "VM names collide with another lab; using name prefix '$namePrefix'."
+$namePrefix = 'SQLLab'
+$vmNames = @{}
+foreach ($role in 'DC1', 'PSU1', 'RUN1', 'SQL1', 'SQL2') {
+    $vmNames[$role] = "$namePrefix$role"
 }
 
 $existingVmPath = Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType = 3' |
@@ -178,10 +171,6 @@ if ($existingVmPath) {
 }
 New-LabDefinition @labDefinitionParameters
 
-if ($namePrefix) {
-    Set-LabGlobalNamePrefix -Name $namePrefix
-}
-
 $plainPassword = [System.Net.NetworkCredential]::new('', $AdminPassword).Password
 Set-LabInstallationCredential -Username 'Install' -Password $plainPassword
 Add-LabDomainDefinition -Name $DomainName -AdminUser 'Install' -AdminPassword $plainPassword
@@ -195,17 +184,17 @@ $machineDefaults = @{
     Processors      = 2
 }
 
-Add-LabMachineDefinition @machineDefaults -Name 'DC1' -Memory 2GB -Roles RootDC
-Add-LabMachineDefinition @machineDefaults -Name 'PSU1' -Memory 4GB -Roles FileServer
-Add-LabMachineDefinition @machineDefaults -Name 'RUN1' -Memory 2GB
+Add-LabMachineDefinition @machineDefaults -Name $vmNames.DC1 -Memory 2GB -Roles RootDC
+Add-LabMachineDefinition @machineDefaults -Name $vmNames.PSU1 -Memory 4GB -Roles FileServer
+Add-LabMachineDefinition @machineDefaults -Name $vmNames.RUN1 -Memory 2GB
 
-foreach ($sqlNode in 'SQL1', 'SQL2') {
+foreach ($sqlNode in $vmNames.SQL1, $vmNames.SQL2) {
     $diskNames = foreach ($disk in @(
             @{ Suffix = 'Data'; Label = 'SQLData'; DriveLetter = 'S'; Size = 40 }
             @{ Suffix = 'Log'; Label = 'SQLLog'; DriveLetter = 'L'; Size = 20 }
             @{ Suffix = 'TempDB'; Label = 'TempDB'; DriveLetter = 'T'; Size = 20 }
         )) {
-        $diskName = "$LabName-$namePrefix$sqlNode-$($disk.Suffix)"
+        $diskName = "$LabName-$sqlNode-$($disk.Suffix)"
         Add-LabDiskDefinition -Name $diskName -DiskSizeInGb $disk.Size -Label $disk.Label -DriveLetter $disk.DriveLetter -AllocationUnitSize 64KB
         $diskName
     }
@@ -217,11 +206,6 @@ foreach ($sqlNode in 'SQL1', 'SQL2') {
 Install-Lab -NoValidation
 
 #region Post-deployment configuration
-$vmNames = @{}
-foreach ($plannedName in $plannedNames) {
-    $vmNames[$plannedName] = "$namePrefix$plannedName"
-}
-
 Invoke-LabCommand -ComputerName $vmNames.DC1 -ActivityName 'Add KDS root key for gMSAs' -ScriptBlock {
     if (-not (Get-KdsRootKey)) {
         # Back-dated so gMSAs work without the default 10-hour wait; lab only.

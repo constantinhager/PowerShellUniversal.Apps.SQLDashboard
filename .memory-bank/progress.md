@@ -44,6 +44,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   Q35), S1 on LAB (P12); LAB scripts written, not run.
 - 2026-12-12: Restored lost `plannedNames` lines in the LAB deploy script;
   both LAB scripts use `Set-StrictMode -Version 1.0`.
+- 2026-12-12: LAB machines use the fixed prefix `SQLLab`; the deploy script
+  no longer imports other labs for a collision check.
 
 ## Stable capabilities
 

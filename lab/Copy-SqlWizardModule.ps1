@@ -22,7 +22,7 @@
     .EXAMPLE
         .\lab\Copy-SqlWizardModule.ps1
 
-        Copies the newest built module to PSU1 of the lab SqlWizardLab.
+        Copies the newest built module to SQLLabPSU1 of the lab SqlWizardLab.
 #>
 [CmdletBinding()]
 param (
@@ -68,9 +68,9 @@ $destinationFolder = "C:\ProgramData\UniversalAutomation\Repository\Modules\$mod
 Import-Module -Name AutomatedLab
 Import-Lab -Name $LabName -NoValidation
 
-$psuHost = (Get-LabVM | Where-Object -FilterScript { $_.Name -like '*PSU1' }).Name
-if (-not $psuHost) {
-    throw "Lab '$LabName' has no PSU1 machine."
+$psuHost = 'SQLLabPSU1'
+if ((Get-LabVM).Name -notcontains $psuHost) {
+    throw "Lab '$LabName' has no machine $psuHost."
 }
 
 Invoke-LabCommand -ComputerName $psuHost -ActivityName "Remove $moduleName $version" -ScriptBlock {

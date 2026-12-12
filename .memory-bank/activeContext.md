@@ -18,7 +18,8 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 - `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on
   LAB.
 - `lab/Deploy-SqlWizardLab.ps1` (deploy, `-Remove` tears down) and
-  `lab/Copy-SqlWizardModule.ps1` (copies the built module to PSU1).
+  `lab/Copy-SqlWizardModule.ps1` (copies the built module to SQLLabPSU1).
+  Machine names use the fixed prefix `SQLLab`; no other labs are imported.
 - Manifest: `PowerShellVersion = '7.4'`, `CompatiblePSEditions = 'Core'`;
   pipeline matrix without Windows PowerShell 5.1.
 
