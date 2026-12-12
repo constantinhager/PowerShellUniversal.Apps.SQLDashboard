@@ -22,3 +22,6 @@
 # Package content is hashed: keep bytes stable across checkouts
 source/PackageTemplate/**  text eol=crlf
 tests/Golden/**            binary
+
+# Bundled assemblies
+*.dll    binary

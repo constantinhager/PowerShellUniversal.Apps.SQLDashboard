@@ -57,6 +57,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   copy script restarts PSU; spec Git option updated.
 - 2026-12-12: `ai/wp0-scaffold` fast-forwarded into `main` and deleted;
   build on `main` green (0.2.0-preview0001, 26 tests).
+- 2026-12-12: S1 test 1 prepared: SQLite libs pinned to PSU 2027.1.1 versions,
+  loader, spike page; local run green (43 tests); pooling keeps file locked.
 
 ## Stable capabilities
 

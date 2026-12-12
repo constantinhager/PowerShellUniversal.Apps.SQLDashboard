@@ -81,3 +81,7 @@ Delivered as a Universal module. Full rationale lives in the spec.
    existing lab; MSI installs wait for the `Global\_MSIExecute` mutex (1618).
 1. PSU picks up a module copied into `Repository\Modules` only after a
    service restart (verified on LAB); every copy-based install restarts PSU.
+1. SQLite: bundle `Microsoft.Data.Sqlite` and SQLitePCLRaw in `lib/`, pinned
+   to the versions the current PSU release ships; never load from the PSU
+   install folder. `Import-SqliteLibrary` loads `e_sqlite3.dll` by path and
+   refuses a different loaded version. Connections use `Pooling = false`.
