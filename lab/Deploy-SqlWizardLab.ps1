@@ -197,6 +197,10 @@ function Install-SqlLabMsi {
                 Write-Warning -Message "Installing $packageName on $computer failed (attempt $attempt of $maxAttempts): $($_.Exception.Message)"
             }
 
+            # An installer can restart WinRM and break the cached session; reconnect before checking.
+            Remove-LabPSSession -ComputerName $computer
+            Wait-LabVM -ComputerName $computer -TimeoutInMinutes 10
+
             if (Invoke-LabCommand -ComputerName $computer -ActivityName "Check $packageName" -ScriptBlock $testInstalled -ArgumentList $DisplayNamePattern -PassThru -NoDisplay) {
                 break
             }
@@ -310,7 +314,8 @@ if (-not (Test-LabMachineInternetConnectivity -ComputerName $vmNames.PSU1)) {
     throw "$($vmNames.PSU1) has no internet access. A lab created before the network used NAT cannot be changed in place: remove it with -Remove and deploy it again."
 }
 
-Install-SqlLabMsi -ComputerName $vmNames.PSU1, $vmNames.RUN1 -Path $powerShellMsiPath -CommandLine '/quiet ADD_PATH=1 ENABLE_PSREMOTING=1' -DisplayNamePattern 'PowerShell 7*'
+# No ENABLE_PSREMOTING: it restarts WinRM mid-install, and nothing connects to a PowerShell 7 endpoint on these hosts.
+Install-SqlLabMsi -ComputerName $vmNames.PSU1, $vmNames.RUN1 -Path $powerShellMsiPath -CommandLine '/quiet ADD_PATH=1' -DisplayNamePattern 'PowerShell 7*'
 Install-SqlLabMsi -ComputerName $vmNames.PSU1 -Path $universalMsiPath -CommandLine '/quiet' -DisplayNamePattern 'PowerShell Universal*'
 
 Invoke-LabCommand -ComputerName $vmNames.PSU1 -ActivityName 'Create media share and module feed' -ScriptBlock {

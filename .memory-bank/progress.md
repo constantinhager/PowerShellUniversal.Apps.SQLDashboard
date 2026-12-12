@@ -51,6 +51,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
 - 2026-12-12: LAB network uses `-UseNat` for internet; lab PSU uses the
   Devolutions developer license.
 - 2026-12-12: LAB redeployed with NAT; internet access verified.
+- 2026-12-12: PowerShell 7 MSI with ENABLE_PSREMOTING restarted WinRM and
+  aborted the session on SQLLabRUN1; option dropped, sessions reset after MSIs.
 
 ## Stable capabilities
 
