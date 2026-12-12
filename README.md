@@ -20,3 +20,21 @@ Resolve dependencies, build, and test:
 
 The built module lands in `output/module/`. It contains the `.universal/`
 folder that registers the app in PowerShell Universal.
+
+The module and the app need PowerShell 7. In PowerShell Universal the app
+runs in a separate PowerShell 7 environment, not in the integrated one.
+
+## Lab
+
+The [lab](lab/) folder holds the AutomatedLab scripts for the test lab on
+Hyper-V: a domain controller, a PowerShell Universal host, a run host, and
+two SQL nodes. Put the PowerShell 7 and PowerShell Universal MSI files in
+`<LabSources>\SoftwarePackages`, then run in an elevated session:
+
+```powershell
+$password = Read-Host -Prompt 'Lab password' -AsSecureString
+.\lab\Deploy-SqlWizardLab.ps1 -AdminPassword $password -PowerShellMsiName '<PowerShell MSI>' -UniversalMsiName '<PSU MSI>'
+.\lab\Copy-SqlWizardModule.ps1
+```
+
+`.\lab\Deploy-SqlWizardLab.ps1 -Remove` tears the lab down.

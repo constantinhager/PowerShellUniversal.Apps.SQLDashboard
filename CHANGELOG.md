@@ -14,3 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authentication and the `SqlWizard-User` or `Administrator` role, and the
   module ships the `SqlWizard-User` base role.
 - QA tests that check the app files in the built module.
+- AutomatedLab scripts in `lab/` that deploy and remove the test lab and copy
+  the built module to its PowerShell Universal host.
+- The module requires PowerShell 7.4 or later on the Core edition, and the
+  app runs in the PSU environment `PowerShell 7`.

@@ -1,0 +1,92 @@
+<#
+    .SYNOPSIS
+        Copies the built module to the PowerShell Universal host of the lab.
+
+    .DESCRIPTION
+        Copies the newest built version of PowerShellUniversal.Apps.SQLDashboard
+        from output\module into
+        C:\ProgramData\UniversalAutomation\Repository\Modules\<name>\<version>
+        on the lab's PSU host, where PSU loads the .universal folder. An existing
+        folder of the same version is replaced, never edited in place.
+
+        Build the module first with .\build.ps1 -Tasks build. The script must
+        run elevated on the Hyper-V host, with AutomatedLab installed.
+
+    .PARAMETER LabName
+        Name of the AutomatedLab lab that Deploy-SqlWizardLab.ps1 created.
+
+    .PARAMETER ModuleVersionPath
+        Path of the built module's version folder. Defaults to the newest
+        version folder under output\module\PowerShellUniversal.Apps.SQLDashboard.
+
+    .EXAMPLE
+        .\lab\Copy-SqlWizardModule.ps1
+
+        Copies the newest built module to PSU1 of the lab SqlWizardLab.
+#>
+[CmdletBinding()]
+param (
+    [Parameter()]
+    [ValidatePattern('^[A-Za-z0-9]+$')]
+    [string]
+    $LabName = 'SqlWizardLab',
+
+    [Parameter()]
+    [string]
+    $ModuleVersionPath
+)
+
+$ErrorActionPreference = 'Stop'
+
+$currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = [Security.Principal.WindowsPrincipal]$currentIdentity
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'This script must run in an elevated (Run as Administrator) PowerShell session.'
+}
+
+$moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+if (-not $ModuleVersionPath) {
+    $builtModulePath = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath "output\module\$moduleName"
+    $ModuleVersionPath = Get-ChildItem -Path $builtModulePath -Directory -ErrorAction SilentlyContinue |
+        Sort-Object -Property { [version]$_.Name } -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+
+    if (-not $ModuleVersionPath) {
+        throw "No built module found under $builtModulePath. Run .\build.ps1 -Tasks build first."
+    }
+}
+
+if (-not (Test-Path -LiteralPath (Join-Path -Path $ModuleVersionPath -ChildPath '.universal\dashboards.ps1'))) {
+    throw "$ModuleVersionPath has no .universal\dashboards.ps1; it is not a built app module."
+}
+
+$version = Split-Path -Path $ModuleVersionPath -Leaf
+$destinationFolder = "C:\ProgramData\UniversalAutomation\Repository\Modules\$moduleName"
+
+Import-Module -Name AutomatedLab
+Import-Lab -Name $LabName -NoValidation
+
+$psuHost = (Get-LabVM | Where-Object -FilterScript { $_.Name -like '*PSU1' }).Name
+if (-not $psuHost) {
+    throw "Lab '$LabName' has no PSU1 machine."
+}
+
+Invoke-LabCommand -ComputerName $psuHost -ActivityName "Remove $moduleName $version" -ScriptBlock {
+    $versionFolder = Join-Path -Path $using:destinationFolder -ChildPath $using:version
+    if (Test-Path -LiteralPath $versionFolder) {
+        Remove-Item -LiteralPath $versionFolder -Recurse -Force
+    }
+    $null = New-Item -Path $using:destinationFolder -ItemType Directory -Force
+}
+
+Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
+
+Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ScriptBlock {
+    $versionFolder = Join-Path -Path $using:destinationFolder -ChildPath $using:version
+    [pscustomobject]@{
+        Path          = $versionFolder
+        HasManifest   = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath "$($using:moduleName).psd1")
+        HasUniversal  = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath '.universal\dashboards.ps1')
+    }
+}

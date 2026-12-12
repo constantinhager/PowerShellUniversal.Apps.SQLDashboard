@@ -9,9 +9,9 @@ is proven.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.4 |
-| Date | 2026-12-10 |
-| Specification | Draft 0.8 |
+| Status | Draft 0.5 |
+| Date | 2026-12-12 |
+| Specification | Draft 0.9 |
 | Phase | 1, standalone MVP |
 
 ## Contents
@@ -77,8 +77,9 @@ Handoff to the AD team arrives in phase 2.
 
 ## Plan decisions
 
-These decisions are not in the specification. All were confirmed on
-2026-12-10.
+These decisions are not in the specification, except P11, which the
+specification records as Q35. P1 to P10 were confirmed on 2026-12-10, P11 and
+P12 on 2026-12-12.
 
 | # | Decision | Why | Status |
 | --- | --- | --- | --- |
@@ -86,12 +87,14 @@ These decisions are not in the specification. All were confirmed on
 | P2 | Policies wait for phase 2; phase 1 merges layers and computes defaults only | Matches the delivery phases; the merge engine keeps a hook for policies | Confirmed |
 | P3 | A customer table and a `CustomerId` on profiles and definitions exist from the first schema version | Adding tenancy later means migrating every row | Confirmed |
 | P4 | When the package runs by hand, secret references resolve through `Microsoft.PowerShell.SecretManagement` on the run host | Phase 1 has no pipeline to map secret names | Confirmed |
-| P5 | SQLite access through `Microsoft.Data.Sqlite` loaded by the module; spike S1 confirms it loads inside the PSU process | One library on Windows PowerShell and PowerShell 7 | Confirmed |
+| P5 | SQLite access through `Microsoft.Data.Sqlite` loaded by the module; spike S1 confirms it loads in the app's PSU environment | One managed library with its native `e_sqlite3.dll` for PowerShell 7 | Confirmed |
 | P6 | Generated data files are rendered by a deterministic `.psd1` serializer; the orchestrator, steps, and tests are static files | Rule A2 without a template engine dependency | Confirmed |
 | P7 | CI uses Sampler's Azure Pipelines template | Fits publishing to Azure Artifacts; GitHub Actions is a one-file swap | Confirmed |
 | P8 | The package runs on one run host that reaches the nodes over WinRM | Same model as the phase 4 pipeline agent; no second hop for media | Confirmed |
 | P9 | The app creates the per-customer roles inside PSU | No role administration outside PSU; roles follow customers | Confirmed |
 | P10 | Rule N1 means the same content hash, not a byte-identical zip | The zip compressor can change with the .NET runtime of the current PSU release | Confirmed |
+| P11 | The module and the app run on PowerShell 7 only, in a separate PSU PowerShell 7 environment; neither the PSU integrated environment nor Windows PowerShell 5.1 is supported | Windows PowerShell 5.1 gets no new features; a separate process keeps the module's assemblies out of the PSU server process; one runtime halves the test matrix | Confirmed |
+| P12 | Spike S1 and all PSU tests run on the LAB PSU host with the built module copied there, never on a developer's own PSU installation | Results match the target setup, and developer machines stay unchanged | Confirmed |
 
 P8 to P10 resolve review findings F1, F3, and F5 of the engineering review on
 2026-12-10; all other findings F2 to F20 are worked into the sections below.
@@ -156,6 +159,7 @@ PowerShellUniversal.Apps.SQLDashboard/
     Unit/                    # one file per public and private function
     Golden/                  # expected packages, compared by content hash
     Integration/             # generate and run on the lab
+  lab/                       # LAB deployment and module copy scripts (P12)
   docs/
     spec/
     plan/
@@ -255,6 +259,7 @@ flowchart LR
     wp8["WP8 Acceptance<br/>lab install"]
 
     wp0 --> s1
+    lab --> s1
     s1 --> wp1
     s1 --> wp6
     s1 --> wp7
@@ -274,8 +279,8 @@ them in parallel with WP1 to WP3.
 | WP | Content | Size | Exit criterion |
 | --- | --- | --- | --- |
 | WP0 | Scaffold with Sampler `SimpleModule` (P1); add the PSU app files, `GitVersion.yml`, QA tests, `azure-pipelines.yml` (P7), and the `.gitattributes` rules for package files; `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, `lib/`, and `PackageTemplate/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp`; a QA test finds `.universal/dashboards.ps1` in the built module |
-| S1 | Load `Microsoft.Data.Sqlite` from `lib/` in the PSU Integrated environment, an external PowerShell 7 environment, and Windows PowerShell 5.1 (native `e_sqlite3.dll` loaded explicitly on 5.1), and check for a clash with PSU's own SQLite assemblies; build a three-step `New-UDStepper` with `-OnValidateStep`, draft save, and jump back; create and remove a role with `New-PSURole` from an app; publish the scaffold with Sampler's packaging task and with `Publish-PSResource` to a file share feed, then install it | S | Written spike result fixes the app's `Environment`, lists stepper limits, confirms role creation, and proves `.universal/` survives both packaging paths |
-| LAB | AutomatedLab on Hyper-V: domain controller with gMSA support, PSU host, run host, two SQL nodes, media share | S | Lab deploys and tears down from one script; the run host reaches both nodes over WinRM |
+| S1 | On the LAB PSU host (P12): load `Microsoft.Data.Sqlite` from `lib/` in a separate PSU PowerShell 7 environment (P11) and check for a clash with PSU's own SQLite assemblies; build a three-step `New-UDStepper` with `-OnValidateStep`, draft save, and jump back; create and remove a role with `New-PSURole` from an app; publish the scaffold with Sampler's packaging task and with `Publish-PSResource` to the LAB file share feed, then install it | S | Written spike result names the app's PowerShell 7 environment, lists stepper limits, confirms role creation, and proves `.universal/` survives both packaging paths |
+| LAB | `lab/Deploy-SqlWizardLab.ps1` with AutomatedLab on Hyper-V: domain controller with a KDS root key for gMSAs, PSU host with PowerShell 7 and PSU from local installers plus the media share and a file share module feed, run host with PowerShell 7, two SQL nodes with data disks and no SQL Server; `lab/Copy-SqlWizardModule.ps1` copies the built module into `Repository\Modules` on the PSU host | S | Lab deploys and tears down from one script; the run host reaches both nodes over WinRM; the copied module appears in PSU |
 | WP1 | Data access layer: connection per call, WAL mode and busy timeout, parameterized queries only, versioned migrations, seed data, customer checks on every read and write | M | Unit tests create, migrate, and reopen a database; a second migration run changes nothing; cross-customer read, save, clone, generate, and download tests return nothing |
 | WP2 | Definition schema, input validation by type and pattern, standalone topology validator, SQL lifecycle filter, versioning, drafts, and clone | M | Invalid names, paths, ports, and accounts are rejected; names fail outside their patterns (see [Package content rules](#package-content-rules)); virtual accounts refused for non-standalone topologies |
 | WP3 | Merge of baseline, environment, site, definition, and node layers; computed defaults for max memory, MAXDOP, and TempDB files from node facts; layer of origin recorded per value; media mode (copy or CredSSP) as a profile setting | M | Table-driven tests cover every layer winning and every computed default |
@@ -419,7 +424,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| SQLite native library fails to load, or clashes with PSU's own SQLite assemblies | WP1 blocked | Spike S1 in every environment type; pick the app's `Environment` from the result; fall back to another library behind the same data access layer |
+| SQLite native library fails to load, or clashes with PSU's own SQLite assemblies | WP1 blocked | Spike S1 in the separate PowerShell 7 environment on LAB; fall back to another library behind the same data access layer |
 | NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Spike S1 tests both packaging paths; a QA test asserts the folder in the `.nupkg` |
 | `New-PSURole` cannot be called from an app, or needs more rights than an app token should hold | Customer roles must be created by hand | Spike S1; fall back to an admin script that the admin page generates |
 | `New-UDStepper` cannot jump back or save per step as specified | Wizard rules W3 and W4 only partly met | Spike S1; fall back to one page per step with a shared draft |

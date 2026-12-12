@@ -9,29 +9,29 @@ source: repository evidence
 
 ## Current focus
 
-WP0 done on branch `ai/wp0-scaffold`: Sampler `SimpleModule` scaffold,
-`New-UDSQLDashboardApp`, start page, `.universal/dashboards.ps1` and
-`roles.ps1`, `CopyPaths` for all five folders, QA test for the app files.
-Build and test are green with GitVersion (`main` exists).
+Plan Draft 0.5 and spec Draft 0.9: PowerShell 7 only (P11, spec Q35 and A7)
+and S1 on the LAB PSU host (P12). LAB scripts written in `lab/`, not run.
+WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 ## Evidence
 
-- `docs/plan/phase-1-standalone-mvp-plan.md`: decisions P1 to P10, work
-  packages S1, LAB, WP0 to WP8.
-- `build.yaml`, `source/`, `tests/QA/universal.tests.ps1`.
-- Last build: 26 tests passed, 0 skipped.
+- `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on
+  LAB.
+- `lab/Deploy-SqlWizardLab.ps1` (deploy, `-Remove` tears down) and
+  `lab/Copy-SqlWizardModule.ps1` (copies the built module to PSU1).
+- Manifest: `PowerShellVersion = '7.4'`, `CompatiblePSEditions = 'Core'`;
+  pipeline matrix without Windows PowerShell 5.1.
 
 ## Open points
 
-- On `ai/*` branches GitVersion falls back to default config: version
-  `0.2.0`, prerelease tag truncated to `ai`. Add an `ai` branch rule to
-  `GitVersion.yml` if distinct prerelease tags matter.
-- `.universal/dashboards.ps1` uses `Environment = 'Integrated'` until S1.
+- `.universal/dashboards.ps1` names the PSU environment `PowerShell 7`; S1
+  confirms the name on LAB.
+- The lab script was never run; first deployment validates it. It needs the
+  PowerShell 7 and PSU MSI files in `<LabSources>\SoftwarePackages`.
+- On `ai/*` branches GitVersion uses default config: version `0.2.0`,
+  prerelease tag truncated to `ai`.
 - Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.
 
 ## Next step
 
-Spike S1 (SQLite in every PSU environment, `New-UDStepper`, `New-PSURole`
-from an app, `.universal/` surviving both packaging paths), LAB in parallel.
-A local PSU install exists: `C:\Program Files (x86)\Universal\Modules` is on
-`PSModulePath`.
+Deploy LAB, copy the module, then run spike S1 there.

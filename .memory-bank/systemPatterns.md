@@ -70,3 +70,8 @@ Delivered as a Universal module. Full rationale lives in the spec.
    zip bytes may differ. `.psd1` data uses single-quoted strings only, with
    all curly single quotes doubled, read via `Import-PowerShellDataFile`
    (spec Q34).
+1. Runtime: module and app need PowerShell 7.4+ (Core) and run in a separate
+   PSU PowerShell 7 environment; no Windows PowerShell 5.1, no PSU
+   integrated environment (plan P11, spec Q35 and A7).
+1. PSU tests and spike S1 run on the LAB PSU host with the built module
+   copied by `lab/Copy-SqlWizardModule.ps1`, never on a developer PSU (P12).

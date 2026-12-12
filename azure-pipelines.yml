@@ -19,10 +19,6 @@ parameters:
         vmImage: 'windows-latest'
         UsePWSH: true
         PlatformName: 'Windows_PWSH7'
-      Windows_PWSH5:
-        vmImage: 'windows-latest'
-        UsePWSH: false
-        PlatformName: 'Windows_PWSH5'
       Ubuntu_PWSH7:
         vmImage: 'ubuntu-latest'
         UsePWSH: true

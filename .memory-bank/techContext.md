@@ -15,6 +15,8 @@ source: docs/spec/sql-install-wizard-spec.md
   Server).
 - Sampler 0.120.1 `SimpleModule` scaffold; `RequiredModules.psd1` adds
   `Sampler.GitHubTasks`. GitVersion 5.12 is installed locally.
+- Runtime: PowerShell 7.4+ Core only (P11). Lab: AutomatedLab 5.61 on
+  Hyper-V, scripts in `lab/`.
 
 ## Environment
 

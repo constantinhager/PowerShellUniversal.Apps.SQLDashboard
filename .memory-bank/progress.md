@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0 scaffold done; S1 next.
+Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
 
 ## Recent milestones
 
@@ -40,6 +40,8 @@ Implementation phase. WP0 scaffold done; S1 next.
   traversal controls.
 - 2026-12-12: WP0: Sampler scaffold, PSU app files, QA tests; build green
   (26 tests); `main` created, GitVersion versioning works.
+- 2026-12-12: Plan Draft 0.5 and spec Draft 0.9: PowerShell 7 only (P11,
+  Q35), S1 on LAB (P12); LAB scripts written, not run.
 
 ## Stable capabilities
 
@@ -47,5 +49,5 @@ Implementation phase. WP0 scaffold done; S1 next.
 
 ## Open work
 
-- Spike S1 and LAB.
+- Deploy LAB, then spike S1 on it.
 - Create a remote.

@@ -15,7 +15,7 @@ RootModule = 'PowerShellUniversal.Apps.SQLDashboard.psm1'
 ModuleVersion = '0.0.1'
 
 # Supported PSEditions
-# CompatiblePSEditions = @()
+CompatiblePSEditions = @('Core')
 
 # ID used to uniquely identify this module
 GUID = '5dfa979a-442e-422a-873f-7a591891cf62'
@@ -33,7 +33,7 @@ Copyright = '(c) Constantin Hager. All rights reserved.'
 Description = 'SQL Server install wizard for PowerShell Universal'
 
 # Minimum version of the PowerShell engine required by this module
-PowerShellVersion = '5.1'
+PowerShellVersion = '7.4'
 
 # Name of the PowerShell host required by this module
 # PowerShellHostName = ''

@@ -7,14 +7,15 @@ wizard covers standalone instances, failover cluster instances, and Always On
 availability groups. Later phases publish the package to Azure DevOps or
 GitHub so a pipeline can deploy it.
 
-It is written for the people who build, review, and operate the app. No code
-exists yet; every implementation detail below is a design intent, and items
-marked **To confirm** need a decision before implementation starts.
+It is written for the people who build, review, and operate the app. Phase 1
+implementation has started; every detail below that the code does not cover
+yet is a design intent, and items marked **To confirm** need a decision
+before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.8 |
-| Date | 2026-12-10 |
+| Status | Draft 0.9 |
+| Date | 2026-12-12 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
 
@@ -113,6 +114,7 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | Q32 | Where the package runs | On one run host in the target network that reaches the nodes over WinRM; a pipeline agent takes this place in phase 4 |
 | Q33 | Who creates the PSU roles | The app creates the per-customer roles inside PSU (see [Users and roles](#users-and-roles)) |
 | Q34 | Meaning of deterministic output | Same content hash over all package files, not byte-identical zips (see G2 and N1) |
+| Q35 | PowerShell runtime of the app | PowerShell 7 only, in a separate PSU PowerShell 7 environment; neither the PSU integrated environment nor Windows PowerShell 5.1 (see A7) |
 
 ## Glossary
 
@@ -1134,6 +1136,11 @@ Design rules:
 - **A6:** The data access layer checks the caller's customer on every read
   and every write, including access by ID, so a guessed ID of another
   customer returns nothing.
+- **A7:** The module and the app need PowerShell 7. The app's `New-PSUApp`
+  registration names a separate PSU PowerShell 7 environment, so the module's
+  assemblies, such as `Microsoft.Data.Sqlite`, load outside the PSU server
+  process. Windows PowerShell 5.1 and the PSU integrated environment are not
+  supported.
 
 ## Data model
 
@@ -1571,7 +1578,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.8. All answers are recorded in
+No open questions remain as of Draft 0.9. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).
