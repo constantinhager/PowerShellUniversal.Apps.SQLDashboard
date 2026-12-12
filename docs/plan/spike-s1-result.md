@@ -6,7 +6,7 @@ records each answer as it is found.
 
 | Field | Value |
 | --- | --- |
-| Status | In progress: test 1 done |
+| Status | In progress: tests 1 and 2 done, except the test 2 draft restore |
 | PSU | 2027.1.1 on `SQLLabPSU1`, Devolutions developer license |
 | Branch | `ai/s1-spike` |
 
@@ -57,16 +57,34 @@ Findings:
 
 ## Test 2: Wizard stepper
 
-Pending. The spike page `/spike-s1-stepper` checks the stepper rules of the
-specification's [Wizard experience](../spec/sql-install-wizard-spec.md#wizard-experience):
+**Result: passed except draft restore, which is still open (2026-12-12).**
+Tested on `/spike-s1-stepper` with three steps: Topology, Cluster (not for
+standalone), and Instance.
 
-1. Validation on **Next** blocks an invalid instance name with a message.
-1. A draft is saved after every step and restored after a page reload.
-1. The engineer jumps back to a completed step by clicking its label
-   (`-NonLinear`).
-1. A topology-dependent step is skipped for standalone with
-   `New-UDValidationResult -ActiveStep`.
-1. The server-side validation time is shown for rule N3.
+| # | Check | Observed on LAB |
+| --- | --- | --- |
+| 1 | Validation on **Next** blocks an invalid instance name | Passed. The stepper stays on the step, marks its label red, and shows the `-ValidationError` text below the field |
+| 2 | Standalone skips Cluster with `New-UDValidationResult -ActiveStep 2` | Passed. **Back** from Instance returns to Topology, not to the skipped Cluster step |
+| 3 | Jump back to a completed step by its label (`-NonLinear`) | Passed. The entered values are kept |
+| 4 | A label click skips the validation of the step it leaves | Confirmed limit: with `-NonLinear` the engineer can click a later label and skip `-OnValidateStep` |
+| 5 | Draft saved after every step and restored after a page reload | Open: the first run was not conclusive |
+| 6 | **Finish** shows the submitted state and removes the draft | Passed |
+
+Server-side validation took 0.058 ms. Rule N3 is about the full round trip,
+which the WP6 timing test measures.
+
+Consequences for WP6:
+
+- `-NonLinear` gives the required jump back, but a label click bypasses
+  `-OnValidateStep`. The wizard therefore validates the whole definition
+  again on **Finish** and before every save, not only per step.
+- Topology-dependent steps stay in the stepper and are skipped with
+  `-ActiveStep`; **Back** already skips them correctly.
+- `$Body` in `-OnFinish` is JSON that holds every field twice, at the top
+  level and under `context`, plus a `$type` property with the .NET type
+  name. The wizard reads `context` only and ignores `$type`.
+- Text outside the stepper, such as the draft line, is rendered once at page
+  load and does not refresh by itself; WP6 uses `New-UDDynamic` for it.
 
 ## Test 3: Role creation from the app
 

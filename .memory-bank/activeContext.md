@@ -40,6 +40,6 @@ green as `0.2.0-preview0001`. S1 work runs on `ai/s1-spike`.
 
 ## Next step
 
-S1 test 2 on LAB: copy the module, run the checklist on
-`/sql-install-wizard/spike-s1-stepper`, record results in
-`docs/plan/spike-s1-result.md`. Test 1 passed on LAB.
+S1 test 2: repeat the draft-restore check (reload at a saved step). Then
+test 3 (role creation from the app) and test 4 (packaging). Results go to
+`docs/plan/spike-s1-result.md`.

@@ -61,6 +61,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   loader, spike page; local run green (43 tests); pooling keeps file locked.
 - 2026-12-12: S1 test 1 passed on LAB (PSU host process, PS 7.6.10, .NET 10,
   SQLite 3.49.1, no foreign SQLite assemblies); test 2 stepper page built.
+- 2026-12-12: S1 test 2 on LAB: validation, skip, jump back, finish pass;
+  -NonLinear label clicks skip validation; draft restore check open.
 
 ## Stable capabilities
 
