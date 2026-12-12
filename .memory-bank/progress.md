@@ -42,6 +42,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   (26 tests); `main` created, GitVersion versioning works.
 - 2026-12-12: Plan Draft 0.5 and spec Draft 0.9: PowerShell 7 only (P11,
   Q35), S1 on LAB (P12); LAB scripts written, not run.
+- 2026-12-12: Restored lost `plannedNames` lines in the LAB deploy script;
+  both LAB scripts use `Set-StrictMode -Version 1.0`.
 
 ## Stable capabilities
 

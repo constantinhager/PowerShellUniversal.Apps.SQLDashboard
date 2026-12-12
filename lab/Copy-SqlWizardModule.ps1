@@ -37,6 +37,7 @@ param (
 )
 
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 1.0
 
 $currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]$currentIdentity
