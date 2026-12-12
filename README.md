@@ -37,4 +37,6 @@ $password = Read-Host -Prompt 'Lab password' -AsSecureString
 .\lab\Copy-SqlWizardModule.ps1
 ```
 
-`.\lab\Deploy-SqlWizardLab.ps1 -Remove` tears the lab down.
+`.\lab\Deploy-SqlWizardLab.ps1 -Remove` tears the lab down. Running the
+deploy script again on an existing lab, without `-AdminPassword`, repeats only
+the post-deployment steps; each skips work that is already done.

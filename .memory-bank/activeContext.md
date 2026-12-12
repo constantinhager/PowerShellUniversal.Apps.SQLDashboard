@@ -27,8 +27,8 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 - `.universal/dashboards.ps1` names the PSU environment `PowerShell 7`; S1
   confirms the name on LAB.
-- The lab script was never run; first deployment validates it. It needs the
-  PowerShell 7 and PSU MSI files in `<LabSources>\SoftwarePackages`.
+- First LAB run reached the WinRM check, then failed on `$using:`. Rerun
+  the deploy script without `-AdminPassword` to finish the existing lab.
 - On `ai/*` branches GitVersion uses default config: version `0.2.0`,
   prerelease tag truncated to `ai`.
 - Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.

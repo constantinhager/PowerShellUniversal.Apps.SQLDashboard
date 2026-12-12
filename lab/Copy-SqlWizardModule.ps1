@@ -73,21 +73,24 @@ if ((Get-LabVM).Name -notcontains $psuHost) {
     throw "Lab '$LabName' has no machine $psuHost."
 }
 
-Invoke-LabCommand -ComputerName $psuHost -ActivityName "Remove $moduleName $version" -ScriptBlock {
-    $versionFolder = Join-Path -Path $using:destinationFolder -ChildPath $using:version
+# AutomatedLab calls Invoke-Command from its own module scope, so $using: cannot see this script's variables.
+Invoke-LabCommand -ComputerName $psuHost -ActivityName "Remove $moduleName $version" -ArgumentList $destinationFolder, $version -ScriptBlock {
+    param ($DestinationFolder, $Version)
+    $versionFolder = Join-Path -Path $DestinationFolder -ChildPath $Version
     if (Test-Path -LiteralPath $versionFolder) {
         Remove-Item -LiteralPath $versionFolder -Recurse -Force
     }
-    $null = New-Item -Path $using:destinationFolder -ItemType Directory -Force
+    $null = New-Item -Path $DestinationFolder -ItemType Directory -Force
 }
 
 Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
 
-Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ScriptBlock {
-    $versionFolder = Join-Path -Path $using:destinationFolder -ChildPath $using:version
+Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ArgumentList $destinationFolder, $version, $moduleName -ScriptBlock {
+    param ($DestinationFolder, $Version, $ModuleName)
+    $versionFolder = Join-Path -Path $DestinationFolder -ChildPath $Version
     [pscustomobject]@{
-        Path          = $versionFolder
-        HasManifest   = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath "$($using:moduleName).psd1")
-        HasUniversal  = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath '.universal\dashboards.ps1')
+        Path         = $versionFolder
+        HasManifest  = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath "$ModuleName.psd1")
+        HasUniversal = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath '.universal\dashboards.ps1')
     }
 }

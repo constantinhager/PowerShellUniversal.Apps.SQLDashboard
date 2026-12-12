@@ -46,6 +46,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   both LAB scripts use `Set-StrictMode -Version 1.0`.
 - 2026-12-12: LAB machines use the fixed prefix `SQLLab`; the deploy script
   no longer imports other labs for a collision check.
+- 2026-12-12: First LAB run failed on `$using:` and MSI error 1618; deploy
+  script now resumes an existing lab, waits for Windows Installer, retries.
 
 ## Stable capabilities
 

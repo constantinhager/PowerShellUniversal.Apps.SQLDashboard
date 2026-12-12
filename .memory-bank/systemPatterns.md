@@ -75,3 +75,7 @@ Delivered as a Universal module. Full rationale lives in the spec.
    integrated environment (plan P11, spec Q35 and A7).
 1. PSU tests and spike S1 run on the LAB PSU host with the built module
    copied by `lab/Copy-SqlWizardModule.ps1`, never on a developer PSU (P12).
+1. LAB scripts: pass values to `Invoke-LabCommand` with `-ArgumentList` and a
+   `param ()` block, never `$using:` (AutomatedLab invokes from its own module
+   scope). Post-deployment steps are idempotent, so a rerun completes an
+   existing lab; MSI installs wait for the `Global\_MSIExecute` mutex (1618).
