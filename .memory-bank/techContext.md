@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-10
+last-verified: 2026-12-12
 owner: active-agent
 source: docs/spec/sql-install-wizard-spec.md
 ---
@@ -13,7 +13,8 @@ source: docs/spec/sql-install-wizard-spec.md
   Universal module (`.universal` folder), PowerShell core module, dbatools,
   FailoverClusters module, Pester, PSScriptAnalyzer, SQLite (later SQL
   Server).
-- No code exists yet; the repository holds only the spec and Memory Bank.
+- Sampler 0.120.1 `SimpleModule` scaffold; `RequiredModules.psd1` adds
+  `Sampler.GitHubTasks`. GitVersion 5.12 is installed locally.
 
 ## Environment
 
@@ -40,3 +41,6 @@ source: docs/spec/sql-install-wizard-spec.md
 
 - `npx -y markdownlint-cli2 "docs/spec/*.md"` with `.markdownlint.jsonc`.
 - Mermaid blocks rendered with `@mermaid-js/mermaid-cli` and local Edge.
+- Build and test (detached, see execution-safety rules):
+  `./build.ps1 -ResolveDependency`. Without a `main` branch set
+  `$env:ModuleVersion = '0.0.1'` first, or GitVersion fails.

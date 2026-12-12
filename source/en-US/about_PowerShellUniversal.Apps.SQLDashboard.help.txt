@@ -1,0 +1,18 @@
+TOPIC
+    about_PowerShellUniversal.Apps.SQLDashboard
+
+SHORT DESCRIPTION
+    SQL Server install wizard for PowerShell Universal.
+
+LONG DESCRIPTION
+    The module ships a PowerShell Universal app that collects SQL Server
+    install definitions and generates install packages. PowerShell Universal
+    registers the app from the .universal folder of the installed module.
+
+EXAMPLES
+    PS C:\> New-UDSQLDashboardApp
+
+    Returns the app definition. PowerShell Universal calls this command.
+
+KEYWORDS
+    PowerShellUniversal, SQLServer, Install, Wizard

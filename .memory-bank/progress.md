@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Specification phase. Draft 0.6 written; no open questions.
+Implementation phase. WP0 scaffold done; S1 next.
 
 ## Recent milestones
 
@@ -38,12 +38,15 @@ Specification phase. Draft 0.6 written; no open questions.
 - 2026-12-10: Spec Draft 0.8 aligned with plan Draft 0.4: glossary, run host
   orchestrator behavior, rule A6, data model entities, injection and path
   traversal controls.
+- 2026-12-12: WP0: Sampler scaffold, PSU app files, QA tests; build green
+  (26 tests) with a fixed ModuleVersion.
 
 ## Stable capabilities
 
-- None yet; no implementation.
+- Module builds; built module carries `.universal/` and `dashboards/`.
 
 ## Open work
 
-- WP0 Sampler scaffold plus PSU app files, then spike S1 and LAB.
+- Spike S1 and LAB.
+- Create a `main` branch so GitVersion works.
 - Create a remote.

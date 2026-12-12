@@ -1,0 +1,58 @@
+BeforeDiscovery {
+    $script:appFileCases = @(
+        @{ RelativePath = '.universal/dashboards.ps1' }
+        @{ RelativePath = '.universal/roles.ps1' }
+        @{ RelativePath = 'dashboards/App.ps1' }
+        @{ RelativePath = 'dashboards/pages/00-Start.ps1' }
+    )
+
+    $script:copiedFolderCases = @(
+        @{ Folder = 'Data' }
+        @{ Folder = 'lib' }
+        @{ Folder = 'PackageTemplate' }
+    )
+}
+
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    $script:builtModule = Get-Module -Name $script:moduleName -ListAvailable |
+        Sort-Object -Property Version -Descending |
+            Select-Object -First 1
+
+    $script:moduleBase = $script:builtModule.ModuleBase
+}
+
+Describe 'PowerShell Universal app files in the built module' -Tag 'UniversalApp' {
+    It 'Finds the built module' {
+        $script:builtModule | Should -Not -BeNullOrEmpty
+    }
+
+    It 'Contains <RelativePath>' -ForEach $script:appFileCases {
+        Join-Path -Path $script:moduleBase -ChildPath $RelativePath | Should -Exist
+    }
+
+    It 'Contains the <Folder> folder' -ForEach $script:copiedFolderCases {
+        Join-Path -Path $script:moduleBase -ChildPath $Folder | Should -Exist
+    }
+
+    It 'Parses <RelativePath> without errors' -ForEach $script:appFileCases {
+        $parseErrors = $null
+        $path = Join-Path -Path $script:moduleBase -ChildPath $RelativePath
+        $null = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref] $null, [ref] $parseErrors)
+
+        $parseErrors | Should -BeNullOrEmpty
+    }
+
+    It 'Registers the app with a command the module exports' {
+        $path = Join-Path -Path $script:moduleBase -ChildPath '.universal/dashboards.ps1'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref] $null, [ref] $null)
+
+        $commandPair = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.HashtableAst] }, $true).KeyValuePairs |
+            Where-Object -FilterScript { $_.Item1.Value -eq 'Command' }
+        $commandName = $commandPair.Item2.PipelineElements[0].Expression.Value
+
+        $commandName | Should -Be 'New-UDSQLDashboardApp'
+        $script:builtModule.ExportedFunctions.Keys | Should -Contain $commandName
+    }
+}

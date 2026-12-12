@@ -1,0 +1,52 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    # PowerShell Universal is not installed on build agents; stub its commands so they can be mocked.
+    $script:stubbedCommands = foreach ($commandName in 'New-UDApp', 'New-UDPage', 'New-UDTypography') {
+        if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
+            $null = New-Item -Path "Function:\global:$commandName" -Value {
+                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant)
+            }
+            $commandName
+        }
+    }
+}
+
+AfterAll {
+    foreach ($commandName in $script:stubbedCommands) {
+        Remove-Item -Path "Function:\global:$commandName" -ErrorAction SilentlyContinue
+    }
+
+    Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
+    BeforeAll {
+        Mock -ModuleName $script:moduleName -CommandName New-UDPage -MockWith {
+            "page:$Name"
+        }
+
+        Mock -ModuleName $script:moduleName -CommandName New-UDApp -MockWith {
+            [pscustomobject]@{
+                Title = $Title
+                Pages = $Pages
+            }
+        }
+    }
+
+    It 'Returns the app built by dashboards/App.ps1' {
+        $app = New-UDSQLDashboardApp
+
+        $app.Title | Should -Be 'SQL Server Install Wizard'
+        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDApp -Times 1 -Exactly
+    }
+
+    It 'Passes every page under dashboards/pages to the app' {
+        $app = New-UDSQLDashboardApp
+
+        $app.Pages | Should -Contain 'page:Start'
+    }
+}

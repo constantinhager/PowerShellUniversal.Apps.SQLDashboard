@@ -1,0 +1,16 @@
+# Changelog for PowerShellUniversal.Apps.SQLDashboard
+
+The format is based on and uses the types of changes according to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Sampler module scaffold with build, test, GitVersion, and Azure Pipelines
+  configuration.
+- `New-UDSQLDashboardApp` returns the app with a start page.
+- PowerShell Universal registration in `.universal/`: the app requires
+  authentication and the `SqlWizard-User` or `Administrator` role, and the
+  module ships the `SqlWizard-User` base role.
+- QA tests that check the app files in the built module.
