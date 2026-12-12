@@ -27,8 +27,10 @@ WP0 done on branch `ai/wp0-scaffold`; build green with GitVersion.
 
 - `.universal/dashboards.ps1` names the PSU environment `PowerShell 7`; S1
   confirms the name on LAB.
-- First LAB run reached the WinRM check, then failed on `$using:`. Rerun
-  the deploy script without `-AdminPassword` to finish the existing lab.
+- LAB network now uses NAT (internet for all machines); the existing lab was
+  built without it and must be removed and redeployed once. Lab PSU uses the
+  Devolutions developer license, requested in the first-run wizard on
+  SQLLabPSU1 (localhost callback).
 - On `ai/*` branches GitVersion uses default config: version `0.2.0`,
   prerelease tag truncated to `ai`.
 - Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.

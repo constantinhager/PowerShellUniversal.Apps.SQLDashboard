@@ -16,9 +16,12 @@
         - SQLLabSQL1, SQLLabSQL2: SQL nodes with data, log, and TempDB disks.
           SQL Server is not installed; the wizard's packages install it.
 
-        All installers come from the LabSources folder, so the lab needs no
-        internet access. Put the PowerShell 7 and PowerShell Universal MSI files
-        in <LabSources>\SoftwarePackages before running the script.
+        The installers come from the LabSources folder. Put the PowerShell 7
+        and PowerShell Universal MSI files in <LabSources>\SoftwarePackages
+        before running the script. The lab network uses NAT, so every machine
+        has outbound internet access through the Hyper-V host. PowerShell
+        Universal needs it for the free Devolutions developer license, which
+        is requested in the PSU first-run wizard on SQLLabPSU1 itself.
 
         When the lab already exists, the script imports it and runs only the
         post-deployment steps again. Every step skips work that is already
@@ -263,7 +266,7 @@ else {
     Set-LabInstallationCredential -Username 'Install' -Password $plainPassword
     Add-LabDomainDefinition -Name $DomainName -AdminUser 'Install' -AdminPassword $plainPassword
 
-    Add-LabVirtualNetworkDefinition -Name $LabName -AddressSpace $AddressSpace
+    Add-LabVirtualNetworkDefinition -Name $LabName -AddressSpace $AddressSpace -UseNat
 
     $machineDefaults = @{
         OperatingSystem = $OperatingSystem
@@ -300,6 +303,11 @@ Invoke-LabCommand -ComputerName $vmNames.DC1 -ActivityName 'Add KDS root key for
         # Back-dated so gMSAs work without the default 10-hour wait; lab only.
         $null = Add-KdsRootKey -EffectiveTime ((Get-Date).AddHours(-10))
     }
+}
+
+# The Devolutions developer license is requested online from the PSU host.
+if (-not (Test-LabMachineInternetConnectivity -ComputerName $vmNames.PSU1)) {
+    throw "$($vmNames.PSU1) has no internet access. A lab created before the network used NAT cannot be changed in place: remove it with -Remove and deploy it again."
 }
 
 Install-SqlLabMsi -ComputerName $vmNames.PSU1, $vmNames.RUN1 -Path $powerShellMsiPath -CommandLine '/quiet ADD_PATH=1 ENABLE_PSREMOTING=1' -DisplayNamePattern 'PowerShell 7*'

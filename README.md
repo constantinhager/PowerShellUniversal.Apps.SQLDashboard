@@ -40,3 +40,15 @@ $password = Read-Host -Prompt 'Lab password' -AsSecureString
 `.\lab\Deploy-SqlWizardLab.ps1 -Remove` tears the lab down. Running the
 deploy script again on an existing lab, without `-AdminPassword`, repeats only
 the post-deployment steps; each skips work that is already done.
+
+The lab network uses NAT, so the lab machines reach the internet through the
+Hyper-V host. The lab PSU instance runs with the free Devolutions developer
+license, which allows non-production use only. To install it:
+
+1. Open a console on the PSU host with `Connect-LabVM -ComputerName SQLLabPSU1`.
+1. In a browser on that host, open `http://localhost:5000`.
+1. In the first-run wizard, select **Login with Devolutions Account** and
+   sign in. PSU installs the developer license.
+
+The sign-in returns to a `localhost` port on the PSU host, so it works only
+from a browser on that host, not from the Hyper-V host.

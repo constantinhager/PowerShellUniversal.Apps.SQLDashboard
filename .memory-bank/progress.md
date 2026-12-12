@@ -48,6 +48,8 @@ Implementation phase. WP0 done; LAB scripts written; S1 waits for LAB.
   no longer imports other labs for a collision check.
 - 2026-12-12: First LAB run failed on `$using:` and MSI error 1618; deploy
   script now resumes an existing lab, waits for Windows Installer, retries.
+- 2026-12-12: LAB network uses `-UseNat` for internet; lab PSU uses the
+  Devolutions developer license.
 
 ## Stable capabilities
 
