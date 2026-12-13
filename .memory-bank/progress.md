@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on its branch.
+Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 done and LAB-accepted on its branch.
 
 ## Recent milestones
 
@@ -94,6 +94,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
   connection only without tlsThumbprint; 596 tests.
 - 2026-12-13: Third LAB run: Connect-DbaInstance has no -EnableException. QA test
   now checks all template dbatools calls against dbatools 2.9.3; 597 tests.
+- 2026-12-13: WP5 LAB accepted: SQLLabSQL1 installed (SQL 2022, gMSA), 7/7
+  end-state tests; second run 0 changed; forced restart resumed at the next
+  step (first LAB run).
 
 ## Stable capabilities
 
@@ -101,5 +104,5 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
 
 ## Open work
 
-- WP5 LAB run (second run no change, forced reboot resumes), then merge.
+- Merge WP5, then WP6 (PSU app pages).
 - Create a remote.

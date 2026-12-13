@@ -52,11 +52,7 @@ orchestrator (plan P13, Proposed); build green with 587 tests.
 
 ## Next step
 
-User runs `lab/Initialize-SqlWizardRunTest.ps1`, then on SQLLabRUN1:
-`-WhatIf`, install, second run (expect 0 changed), forced-reboot run. Fix
-what the LAB run finds; known risks: SQL setup validating the gMSA inside a
-WinRM session, dbatools output property names (`Get-DbaSpConfigure.Name`,
-`Test-DbaMaxDop.RecommendedMaxDop`), and optional tools needing internet.
-Then merge WP5 and start WP6 (PSU app pages).
-Open: no admin functions yet to create environment and site profiles or edit
-the baseline; tests insert them with SQL.
+WP5 accepted on LAB (2026-12-13): install, second run with 0 changes, 7/7
+ end-state tests, forced restart resumed. Merge `ai/wp5-orchestrator` into
+`main` after user approval, then WP6 (PSU app pages). The assumption above
+(setup as SYSTEM) still needs the user's confirmation.
