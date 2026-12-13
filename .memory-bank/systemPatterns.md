@@ -138,4 +138,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
    and groups, Test-ADServiceAccount) runs as SYSTEM in a short-lived scheduled
    task: a WinRM session cannot pass credentials on (double hop, setup says
    "Access is denied"). No CredSSP. Setup's configuration file lives in an
-   ACL'd folder (SYSTEM, Administrators) and is deleted after setup.
+   ACL'd folder (SYSTEM, Administrators) and is deleted after setup.. SQL-level dbatools calls in steps go through `Connect-SqlInstallInstance`:
+   encrypted, trusting the self-signed certificate only when no tlsThumbprint
+   is set; never change the process-wide dbatools trustcert default.

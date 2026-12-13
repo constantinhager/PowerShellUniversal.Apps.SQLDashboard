@@ -89,6 +89,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
 - 2026-12-13: First LAB run: restart, AD module, gMSA check, media copy pass;
   setup over WinRM failed (Access is denied, double hop). Setup now runs as
   SYSTEM via scheduled task (assumption A, user unavailable); 594 tests.
+- 2026-12-13: Second LAB run: SQL 2022 installed as SYSTEM, Network and SPN
+  changed; ResourceSetting failed on the self-signed certificate. Trust it per
+  connection only without tlsThumbprint; 596 tests.
 
 ## Stable capabilities
 

@@ -23,7 +23,7 @@ function Get-SqlStepOptionalToolMissing {
         FirstResponderKit   = 'dbo.sp_Blitz'
     }
     foreach ($tool in @($Context.Settings['optionalTools'] | Where-Object -FilterScript { $null -ne $_ })) {
-        $objectId = Invoke-DbaQuery -SqlInstance $Context.SqlConnection -Database master -Query 'SELECT OBJECT_ID(@Name) AS Id;' -SqlParameter @{ Name = $marker[$tool] } -As SingleValue -EnableException
+        $objectId = Invoke-DbaQuery -SqlInstance (Connect-SqlInstallInstance -Context $Context) -Database master -Query 'SELECT OBJECT_ID(@Name) AS Id;' -SqlParameter @{ Name = $marker[$tool] } -As SingleValue -EnableException
         if ($null -eq $objectId -or $objectId -is [System.DBNull]) {
             $tool
         }
@@ -97,7 +97,7 @@ function Set-SqlStepOptionalTool {
         if (-not $PSCmdlet.ShouldProcess($Context.SqlConnection, "Install $tool")) {
             continue
         }
-        $toolParameters = @{ SqlInstance = $Context.SqlConnection; Database = 'master'; EnableException = $true; Confirm = $false }
+        $toolParameters = @{ SqlInstance = (Connect-SqlInstallInstance -Context $Context); Database = 'master'; EnableException = $true; Confirm = $false }
         switch ($tool) {
             'MaintenanceSolution' { $null = Install-DbaMaintenanceSolution @toolParameters }
             'WhoIsActive' { $null = Install-DbaWhoIsActive @toolParameters }

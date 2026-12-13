@@ -30,7 +30,7 @@ function Get-SqlStepResourceSettingTarget {
 
     $target = [ordered]@{}
     $target['MaxServerMemory'] = if (& $isRunTime 'maxMemoryMB') {
-        [long](Test-DbaMaxMemory -SqlInstance $Context.SqlConnection -EnableException).RecommendedValue
+        [long](Test-DbaMaxMemory -SqlInstance (Connect-SqlInstallInstance -Context $Context) -EnableException).RecommendedValue
     }
     else {
         [long]$settings['maxMemoryMB']
@@ -40,7 +40,7 @@ function Get-SqlStepResourceSettingTarget {
     }
 
     $target['MaxDegreeOfParallelism'] = if (& $isRunTime 'maxDop') {
-        [long](Test-DbaMaxDop -SqlInstance $Context.SqlConnection -EnableException | Select-Object -First 1).RecommendedMaxDop
+        [long](Test-DbaMaxDop -SqlInstance (Connect-SqlInstallInstance -Context $Context) -EnableException | Select-Object -First 1).RecommendedMaxDop
     }
     else {
         [long]$settings['maxDop']
@@ -79,7 +79,7 @@ function Get-SqlStepResourceSettingDifference {
     )
 
     $current = @{}
-    foreach ($configuration in Get-DbaSpConfigure -SqlInstance $Context.SqlConnection -Name ([string[]]@($Target.Keys)) -EnableException) {
+    foreach ($configuration in Get-DbaSpConfigure -SqlInstance (Connect-SqlInstallInstance -Context $Context) -Name ([string[]]@($Target.Keys)) -EnableException) {
         $current[$configuration.Name] = [long]$configuration.ConfiguredValue
     }
     foreach ($name in $Target.Keys) {
@@ -138,13 +138,13 @@ function Set-SqlStepResourceSetting {
         }
         switch ($name) {
             'MaxServerMemory' {
-                $null = Set-DbaMaxMemory -SqlInstance $Context.SqlConnection -Max $target[$name] -EnableException -Confirm:$false
+                $null = Set-DbaMaxMemory -SqlInstance (Connect-SqlInstallInstance -Context $Context) -Max $target[$name] -EnableException -Confirm:$false
             }
             'MaxDegreeOfParallelism' {
-                $null = Set-DbaMaxDop -SqlInstance $Context.SqlConnection -MaxDop ([int]$target[$name]) -EnableException -Confirm:$false
+                $null = Set-DbaMaxDop -SqlInstance (Connect-SqlInstallInstance -Context $Context) -MaxDop ([int]$target[$name]) -EnableException -Confirm:$false
             }
             default {
-                $null = Set-DbaSpConfigure -SqlInstance $Context.SqlConnection -Name $name -Value $target[$name] -EnableException -Confirm:$false
+                $null = Set-DbaSpConfigure -SqlInstance (Connect-SqlInstallInstance -Context $Context) -Name $name -Value $target[$name] -EnableException -Confirm:$false
             }
         }
         "$name = $($target[$name])"

@@ -24,12 +24,16 @@ param (
 
     [Parameter()]
     [pscredential]
-    $Credential
+    $Credential,
+
+    [Parameter()]
+    [bool]
+    $TrustServerCertificate
 )
 
 Describe "SQL Server on $SqlInstance" {
     BeforeAll {
-        $script:server = Connect-DbaInstance -SqlInstance $SqlConnection -EnableException
+        $script:server = Connect-DbaInstance -SqlInstance $SqlConnection -TrustServerCertificate:$TrustServerCertificate -EnableException
         $script:credentialParameter = @{}
         if ($Credential) {
             $script:credentialParameter['Credential'] = $Credential

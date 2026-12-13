@@ -39,7 +39,7 @@ function Test-SqlStepErrorLog {
         $Context
     )
 
-    [int](Get-DbaErrorLogConfig -SqlInstance $Context.SqlConnection -EnableException).LogCount -eq [int]$Context.Settings['errorLogCount']
+    [int](Get-DbaErrorLogConfig -SqlInstance (Connect-SqlInstallInstance -Context $Context) -EnableException).LogCount -eq [int]$Context.Settings['errorLogCount']
 }
 
 function Set-SqlStepErrorLog {
@@ -62,7 +62,7 @@ function Set-SqlStepErrorLog {
     )
 
     if ($PSCmdlet.ShouldProcess($Context.SqlConnection, "Keep $($Context.Settings['errorLogCount']) error logs")) {
-        $null = Set-DbaErrorLogConfig -SqlInstance $Context.SqlConnection -LogCount ([int]$Context.Settings['errorLogCount']) -EnableException -Confirm:$false
+        $null = Set-DbaErrorLogConfig -SqlInstance (Connect-SqlInstallInstance -Context $Context) -LogCount ([int]$Context.Settings['errorLogCount']) -EnableException -Confirm:$false
     }
     @{}
 }

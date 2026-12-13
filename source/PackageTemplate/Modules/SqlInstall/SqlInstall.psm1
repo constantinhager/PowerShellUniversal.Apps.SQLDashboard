@@ -945,6 +945,38 @@ Set-Content -LiteralPath '$resultPath' -Value `$result
     }
 }
 
+function Connect-SqlInstallInstance {
+    <#
+    .SYNOPSIS
+        Opens an encrypted SMO connection to the instance for SQL-level commands.
+
+    .DESCRIPTION
+        Connects to SqlConnection (NODE,port). dbatools encrypts connections
+        and validates the server certificate by default. Without a configured
+        TLS certificate (tlsThumbprint), SQL Server only has its self-signed
+        certificate, which no client can validate, so this connection trusts
+        it while staying encrypted. With a tlsThumbprint the certificate is
+        validated. The trust applies to this connection only, never to the
+        dbatools defaults of the process.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-DbaSpConfigure -SqlInstance (Connect-SqlInstallInstance -Context $Context)
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Object])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $trustCertificate = [string]::IsNullOrEmpty([string]$Context.Settings['tlsThumbprint'])
+    Connect-DbaInstance -SqlInstance $Context.SqlConnection -TrustServerCertificate:$trustCertificate -EnableException
+}
+
 function Get-SqlInstallSourceFileHash {
     <#
     .SYNOPSIS
@@ -1706,6 +1738,8 @@ function Invoke-SqlInstallValidation {
         SqlVersion    = [string]$Package.Definition['SqlVersion']
         Settings      = $Node['Settings']
         Credential    = $Credential
+        # Same rule as Connect-SqlInstallInstance: only an instance without its own TLS certificate is trusted.
+        TrustServerCertificate = [string]::IsNullOrEmpty([string]$Node['Settings']['tlsThumbprint'])
     }
 
     $resultPath = Join-Path -Path $RunRoot -ChildPath "tests\$computerName.xml"

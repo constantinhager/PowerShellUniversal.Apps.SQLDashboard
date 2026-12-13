@@ -220,6 +220,13 @@ flowchart LR
   Directory and retrieve the gMSA password; no credential is delegated.
   Passwords of domain-user accounts and sa exist on the node only in that
   file during setup.
+- **SQL connections (WP5 LAB finding):** dbatools encrypts connections and
+  validates the server certificate. Without `tlsThumbprint` the instance has
+  only its self-signed certificate, so the orchestrator trusts it for its own
+  connections, still encrypted; with `tlsThumbprint` it validates the
+  certificate, and the TLS step restarts the engine at once so the later
+  steps see it. The trust is set per connection, never in the dbatools
+  defaults of the run host.
 - **Secrets:** the run host resolves secret reference names through
   SecretManagement (P4) into `PSCredential` objects in memory; nothing is
   written to disk or logs.

@@ -47,7 +47,7 @@ function Test-SqlStepTlsCertificate {
 function Set-SqlStepTlsCertificate {
     <#
     .SYNOPSIS
-        Binds the certificate to the instance.
+        Binds the certificate to the instance and restarts the engine.
 
     .PARAMETER Context
         Run context of the node.
@@ -68,5 +68,7 @@ function Set-SqlStepTlsCertificate {
     }
     $credential = Get-SqlInstallCredentialParameter -Context $Context
     $null = Set-DbaNetworkCertificate -SqlInstance $Context.SqlInstance -Thumbprint ([string]$Context.Settings['tlsThumbprint']) @credential -EnableException -Confirm:$false
-    @{ RestartSqlService = $true }
+    # The later steps validate this certificate, so it must take effect now, not at the end of the run.
+    $null = Restart-DbaService -SqlInstance $Context.SqlInstance -Type Engine @credential -Force -EnableException -Confirm:$false
+    @{}
 }

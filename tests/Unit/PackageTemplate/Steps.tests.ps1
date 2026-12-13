@@ -314,6 +314,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             $context = New-SqlInstallTestContext
             Invoke-InSqlInstall -Parameters @{ Context = $context; Configured = (& $script:configured -Memory 2147483647 -MaxDop 4) } -ScriptBlock {
                 param ($Context, $Configured)
+                Mock -CommandName Connect-SqlInstallInstance -MockWith { 'connection' }
                 Mock -CommandName Test-DbaMaxMemory -MockWith { [pscustomobject]@{ RecommendedValue = 25600 } }
                 Mock -CommandName Test-DbaMaxDop -MockWith { [pscustomobject]@{ RecommendedMaxDop = 4 } }
                 Mock -CommandName Get-DbaSpConfigure -MockWith { $Configured }
@@ -323,7 +324,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 Test-SqlStepResourceSetting -Context $Context | Should -BeFalse
                 $null = Set-SqlStepResourceSetting -Context $Context
 
-                Should -Invoke -CommandName Set-DbaMaxMemory -Times 1 -Exactly -ParameterFilter { $Max -eq 25600 -and $SqlInstance -eq 'SQLN1,14330' }
+                Should -Invoke -CommandName Set-DbaMaxMemory -Times 1 -Exactly -ParameterFilter { $Max -eq 25600 -and $SqlInstance -eq 'connection' }
                 Should -Invoke -CommandName Set-DbaMaxDop -Times 0 -Exactly
             }
         }
@@ -332,6 +333,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             $context = New-SqlInstallTestContext -Settings @{ edition = 'Express'; maxMemoryMB = 4096; maxDop = 2; costThreshold = 50 } -Origin @{ maxMemoryMB = 'Definition'; maxDop = 'Definition' }
             Invoke-InSqlInstall -Parameters @{ Context = $context; Configured = (& $script:configured -Memory 1410 -MaxDop 2 -Cost 50) } -ScriptBlock {
                 param ($Context, $Configured)
+                Mock -CommandName Connect-SqlInstallInstance -MockWith { 'connection' }
                 Mock -CommandName Test-DbaMaxMemory -MockWith { throw 'not expected' }
                 Mock -CommandName Test-DbaMaxDop -MockWith { throw 'not expected' }
                 Mock -CommandName Get-DbaSpConfigure -MockWith { $Configured }
@@ -366,6 +368,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             $context = New-SqlInstallTestContext -Settings @{ optionalTools = @('MaintenanceSolution', 'WhoIsActive') }
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
+                Mock -CommandName Connect-SqlInstallInstance -MockWith { 'connection' }
                 Mock -CommandName Invoke-DbaQuery -ParameterFilter { $SqlParameter.Name -eq 'dbo.CommandExecute' } -MockWith { 1234 }
                 Mock -CommandName Invoke-DbaQuery -ParameterFilter { $SqlParameter.Name -eq 'dbo.sp_WhoIsActive' } -MockWith { [System.DBNull]::Value }
                 Mock -CommandName Install-DbaMaintenanceSolution -MockWith { }
@@ -380,6 +383,19 @@ Describe 'Built-in install steps' -Tag 'Unit' {
     }
 
     Context 'TlsCertificate and ErrorLog' {
+        It 'Trusts the self-signed certificate only without a configured TLS certificate (<Thumbprint>)' -ForEach @(
+            @{ Thumbprint = ''; Trust = $true }
+            @{ Thumbprint = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01'; Trust = $false }
+        ) {
+            $context = New-SqlInstallTestContext -Settings @{ tlsThumbprint = $Thumbprint }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Trust = $Trust } -ScriptBlock {
+                param ($Context, $Trust)
+                Mock -CommandName Connect-DbaInstance -MockWith { 'connection' }
+
+                Connect-SqlInstallInstance -Context $Context | Should -Be 'connection'
+                Should -Invoke -CommandName Connect-DbaInstance -Times 1 -Exactly -ParameterFilter { $SqlInstance -eq 'SQLN1,14330' -and [bool]$TrustServerCertificate -eq $Trust }
+            }
+        }
         It 'Do not apply without a thumbprint or an error log count' {
             $context = New-SqlInstallTestContext
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
@@ -389,15 +405,17 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             }
         }
 
-        It 'Binds the certificate and asks for a service restart' {
+        It 'Binds the certificate and restarts the engine at once' {
             $context = New-SqlInstallTestContext -Settings @{ tlsThumbprint = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01' }
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
                 Mock -CommandName Get-DbaNetworkCertificate -MockWith { [pscustomobject]@{ Thumbprint = $null } }
                 Mock -CommandName Set-DbaNetworkCertificate -MockWith { }
+                Mock -CommandName Restart-DbaService -MockWith { }
 
                 Test-SqlStepTlsCertificate -Context $Context | Should -BeFalse
-                (Set-SqlStepTlsCertificate -Context $Context).RestartSqlService | Should -BeTrue
+                $null = Set-SqlStepTlsCertificate -Context $Context
+                Should -Invoke -CommandName Restart-DbaService -Times 1 -Exactly -ParameterFilter { $Type -eq 'Engine' }
                 Should -Invoke -CommandName Set-DbaNetworkCertificate -Times 1 -Exactly -ParameterFilter { $Thumbprint -eq 'ABCDEF0123456789ABCDEF0123456789ABCDEF01' }
             }
         }
