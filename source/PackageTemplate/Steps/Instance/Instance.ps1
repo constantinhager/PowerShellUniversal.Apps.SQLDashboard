@@ -1,22 +1,27 @@
-function Get-SqlStepInstanceParameter {
+function Get-SqlStepInstanceOption {
     <#
     .SYNOPSIS
-        Builds the Install-DbaInstance parameters from the node settings.
+        Builds the SQL Server setup options from the node settings.
 
     .DESCRIPTION
+        Returns the options of setup's configuration file in a fixed order.
         Recomputes the TempDB file count from the node's real logical
-        processors when the value is computed. Developer and Express get
-        their free product ids; other editions use the product key secret or
-        the key of the media.
+        processors when the value is computed. A gMSA gets no password, a
+        virtual account no account option (setup's default), a domain user
+        its password from the secret. Developer and Express get their free
+        product ids; other editions use the product key secret or the key of
+        the media. Without update media, setup does not search Microsoft
+        Update, so installs work offline (spec N5). The TCP port is set by the
+        Network step.
 
     .PARAMETER Context
         Run context of the node.
 
     .EXAMPLE
-        Get-SqlStepInstanceParameter -Context $Context
+        Get-SqlStepInstanceOption -Context $Context
     #>
     [CmdletBinding()]
-    [OutputType([hashtable])]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param (
         [Parameter(Mandatory)]
         [System.Object]
@@ -25,51 +30,66 @@ function Get-SqlStepInstanceParameter {
 
     $settings = $Context.Settings
     $media = Get-SqlInstallMediaPath -Context $Context
+    $plain = { param ([securestring]$Value) [System.Net.NetworkCredential]::new('', $Value).Password }
 
     $tempDbFileCount = $settings['tempDbFileCount']
     if ($null -eq $tempDbFileCount -or $Context.Origin['tempDbFileCount'] -in 'Computed', 'RunTime') {
         $info = Get-SqlInstallNodeInfo -Context $Context
         $tempDbFileCount = [math]::Min([math]::Max($info.LogicalProcessors, 1), 8)
     }
-    $configuration = @{ SQLTEMPDBFILECOUNT = [int]$tempDbFileCount }
+
+    $featureMap = @{ Engine = 'SQLENGINE'; Replication = 'REPLICATION'; FullText = 'FULLTEXT' }
+    $option = [ordered]@{
+        ACTION                         = 'Install'
+        IACCEPTSQLSERVERLICENSETERMS   = 'True'
+        QUIET                          = 'True'
+        SUPPRESSPRIVACYSTATEMENTNOTICE = 'True'
+        INDICATEPROGRESS               = 'False'
+        ENU                            = 'True'
+        FEATURES                       = (@($settings['features']) | ForEach-Object -Process { $featureMap[$_] }) -join ','
+        INSTANCENAME                   = [string]$settings['instanceName']
+        INSTANCEID                     = [string]$settings['instanceName']
+        SQLCOLLATION                   = [string]$settings['collation']
+        SQLSYSADMINACCOUNTS            = [string[]]@($settings['sysadminGroups'])
+        SQLUSERDBDIR                   = [string]$settings['dataPath']
+        SQLUSERDBLOGDIR                = [string]$settings['logPath']
+        SQLTEMPDBDIR                   = [string]$settings['tempDbPath']
+        SQLBACKUPDIR                   = [string]$settings['backupPath']
+        SQLTEMPDBFILECOUNT             = [string][int]$tempDbFileCount
+        SQLSVCINSTANTFILEINIT          = 'True'
+        SQLSVCSTARTUPTYPE              = 'Automatic'
+        TCPENABLED                     = '1'
+    }
     if ($settings['tempDbFileSizeMB']) {
-        $configuration['SQLTEMPDBFILESIZE'] = [int]$settings['tempDbFileSizeMB']
+        $option['SQLTEMPDBFILESIZE'] = [string][int]$settings['tempDbFileSizeMB']
     }
 
-    $parameters = @{
-        SqlInstance                   = $Context.ComputerName
-        InstanceName                  = [string]$settings['instanceName']
-        Version                       = $Context.SqlVersion
-        Feature                       = [string[]]@($settings['features'])
-        Path                          = $media.Setup
-        DataPath                      = [string]$settings['dataPath']
-        LogPath                       = [string]$settings['logPath']
-        TempPath                      = [string]$settings['tempDbPath']
-        BackupPath                    = [string]$settings['backupPath']
-        AdminAccount                  = [string[]]@($settings['sysadminGroups'])
-        AuthenticationMode            = [string]$settings['authenticationMode']
-        SqlCollation                  = [string]$settings['collation']
-        Port                          = [int]$settings['tcpPort']
-        PerformVolumeMaintenanceTasks = $true
-        Authentication                = if ($settings['mediaMode'] -ceq 'CredSSP') { 'Credssp' } else { 'Default' }
-        Configuration                 = $configuration
-        EnableException               = $true
-        Confirm                       = $false
-    }
     if ($media.Updates) {
-        $parameters['UpdateSourcePath'] = $media.Updates
+        $option['UPDATEENABLED'] = 'True'
+        $option['UPDATESOURCE'] = $media.Updates
     }
-    if ($Context.Credential) {
-        $parameters['Credential'] = $Context.Credential
+    else {
+        $option['UPDATEENABLED'] = 'False'
     }
+
     if ($Context.Secrets.Engine) {
-        $parameters['EngineCredential'] = $Context.Secrets.Engine
+        $option['SQLSVCACCOUNT'] = $Context.Secrets.Engine.UserName
+        if ($Context.Secrets.Engine.Password.Length -gt 0) {
+            $option['SQLSVCPASSWORD'] = & $plain $Context.Secrets.Engine.Password
+        }
     }
-    if ($Context.Secrets.Agent) {
-        $parameters['AgentCredential'] = $Context.Secrets.Agent
+    if ($settings['edition'] -cne 'Express') {
+        $option['AGTSVCSTARTUPTYPE'] = 'Automatic'
+        if ($Context.Secrets.Agent) {
+            $option['AGTSVCACCOUNT'] = $Context.Secrets.Agent.UserName
+            if ($Context.Secrets.Agent.Password.Length -gt 0) {
+                $option['AGTSVCPASSWORD'] = & $plain $Context.Secrets.Agent.Password
+            }
+        }
     }
     if ($Context.Secrets.Sa) {
-        $parameters['SaCredential'] = $Context.Secrets.Sa
+        $option['SECURITYMODE'] = 'SQL'
+        $option['SAPWD'] = & $plain $Context.Secrets.Sa.Password
     }
 
     $productId = switch -CaseSensitive ($settings['edition']) {
@@ -77,14 +97,14 @@ function Get-SqlStepInstanceParameter {
         'Express' { '11111-00000-00000-00000-00000' }
         default {
             if ($Context.Secrets.ProductKey) {
-                [System.Net.NetworkCredential]::new('', $Context.Secrets.ProductKey).Password
+                & $plain $Context.Secrets.ProductKey
             }
         }
     }
     if ($productId) {
-        $parameters['ProductID'] = $productId
+        $option['PID'] = $productId
     }
-    $parameters
+    $option
 }
 
 function Test-SqlStepInstance {
@@ -112,7 +132,7 @@ function Test-SqlStepInstance {
 function Set-SqlStepInstance {
     <#
     .SYNOPSIS
-        Installs the instance with Install-DbaInstance.
+        Installs the instance with SQL Server setup, run as SYSTEM on the node.
 
     .PARAMETER Context
         Run context of the node.
@@ -132,12 +152,14 @@ function Set-SqlStepInstance {
         return @{}
     }
 
-    $parameters = Get-SqlStepInstanceParameter -Context $Context
-    $result = Install-DbaInstance @parameters
-    if (-not $result -or -not $result.Successful) {
-        throw "Install-DbaInstance failed with exit code $($result.ExitCode): $(@($result.Notes) -join ' ') Setup log on the node: $($result.LogFile)"
+    $setup = Invoke-SqlInstallSetup -Context $Context -Option (Get-SqlStepInstanceOption -Context $Context)
+    if ($setup.Result -like 'Error: *') {
+        throw "SQL Server setup could not start: $($setup.Result.Substring(7))"
+    }
+    $exitCode = [long]$setup.Result
+    if ($exitCode -notin 0, 3010) {
+        throw "SQL Server setup failed with exit code $($exitCode): $($setup.ExitMessage) Setup log on the node: $($setup.SummaryPath)"
     }
 
-    $needsReboot = $result.ExitCode -eq 3010 -or @(@($result.Notes) -match 'restart').Count -gt 0
-    @{ RebootRequired = [bool]$needsReboot; Message = "Installed SQL Server $($Context.SqlVersion) instance $($Context.Settings['instanceName'])." }
+    @{ RebootRequired = $exitCode -eq 3010; Message = "Installed SQL Server $($Context.SqlVersion) instance $($Context.Settings['instanceName'])." }
 }

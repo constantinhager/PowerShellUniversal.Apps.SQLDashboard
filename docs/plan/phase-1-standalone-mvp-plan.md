@@ -207,8 +207,19 @@ flowchart LR
   job opens its own `PSSession`.
 - **Media:** the run host copies setup and CU files to the node with
   `Copy-Item -ToSession` and checks their SHA-256 hashes. No second hop is
-  needed, so CredSSP stays off unless a profile allows installing directly
-  from the share.
+  needed, so CredSSP stays off. In media mode CredSSP setup reads the share
+  as the node's computer account (see setup as SYSTEM below), so the share
+  must grant read access to the node computer accounts.
+- **Setup as SYSTEM (WP5 LAB finding):** SQL Server setup started in a WinRM
+  session fails with "Access is denied" while validating gMSAs and groups,
+  because the session cannot pass the user's credentials on to the domain
+  controller. The orchestrator therefore writes setup's configuration file
+  to a folder only SYSTEM and administrators can read, runs `setup.exe` as
+  SYSTEM in a short-lived scheduled task, and deletes the file right after
+  setup. SYSTEM acts as the computer account, which can read Active
+  Directory and retrieve the gMSA password; no credential is delegated.
+  Passwords of domain-user accounts and sa exist on the node only in that
+  file during setup.
 - **Secrets:** the run host resolves secret reference names through
   SecretManagement (P4) into `PSCredential` objects in memory; nothing is
   written to disk or logs.
@@ -372,7 +383,7 @@ is refused on save.
 | `PreInstall` | Test gMSA retrieval (gMSA only) | `Test-ADServiceAccount` |
 | `PreInstall` | Copy media and CU to the node, check hashes | `Copy-Item -ToSession`, `Get-FileHash` |
 | `PreInstall` | Set power plan | `Set-DbaPowerPlan` |
-| `Install` | Install instance with CU; TempDB file count and size set during setup | `Install-DbaInstance` |
+| `Install` | Install instance with CU; TempDB file count and size set during setup | SQL Server `setup.exe` with a generated configuration file, run as SYSTEM in a scheduled task (see Install run model) |
 | `PostInstall` | Port and firewall | `Set-DbaTcpPort`, `New-DbaFirewallRule` |
 | `PostInstall` | TLS certificate | `Set-DbaNetworkCertificate` |
 | `PostInstall` | SPN: `Execute` where the deploy identity has AD rights, otherwise `Verify` and report the missing SPN | `Set-DbaSpn`, `Test-DbaSpn` |
@@ -504,7 +515,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | NuGet packaging drops the `.universal/` dot folder | PSU installs the module but never registers the app | Resolved by spike S1 test 4: both packaging paths keep `.universal/` and `lib/`; WP7 adds a QA test that asserts the folder in the `.nupkg` |
 | `New-PSURole` cannot be called from an app, or needs more rights than an app token should hold | Customer roles must be created by hand | Resolved by spike S1 test 3: the admin page calls it with the signed-in administrator's rights and needs no token; it requires the `Strict` API security model, which is the PSU default |
 | `New-UDStepper` cannot jump back or save per step as specified | The draft and jump-back rules of the spec's Wizard experience are only partly met | Spike S1 test 2: jump back, skip, and validation work; a label click with `-NonLinear` skips step validation, so WP6 validates the whole definition on **Finish** and before every save; fall back to one page per step with a shared draft |
-| dbatools changes `Install-DbaInstance` parameters | Generated packages break | Pin dbatools in `RequiredModules.psd1`; golden-file tests catch drift |
+| SQL Server setup changes its configuration options | Generated packages break | Setup options are built by one function with unit tests; the LAB run catches drift per SQL Server version |
 | Typed node facts differ from the real hardware | Wrong computed defaults | The orchestrator recomputes at run time and logs the difference |
 | Lab media and license availability | LAB delayed | Evaluation media is enough for the Windows machines; the lab PSU instance uses the free Devolutions developer license, which needs internet access from the PSU host and allows non-production use only |
 

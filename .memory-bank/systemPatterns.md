@@ -134,4 +134,8 @@ Delivered as a Universal module. Full rationale lives in the spec.
    versions in one process: AutomatedLab brings its own, so lab scripts
    generate packages in a child `pwsh`. A session that loaded and removed
    PSFramework (the build's tests do) cannot load it again (type data stays):
-   run the build with `pwsh -NoProfile -File .\build.ps1` before lab scripts.
+   run the build with `pwsh -NoProfile -File .\build.ps1` before lab scripts.. Anything on a node that needs Active Directory (SQL setup validating gMSA
+   and groups, Test-ADServiceAccount) runs as SYSTEM in a short-lived scheduled
+   task: a WinRM session cannot pass credentials on (double hop, setup says
+   "Access is denied"). No CredSSP. Setup's configuration file lives in an
+   ACL'd folder (SYSTEM, Administrators) and is deleted after setup.

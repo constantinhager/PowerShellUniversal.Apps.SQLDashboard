@@ -42,6 +42,14 @@ orchestrator (plan P13, Proposed); build green with 587 tests.
   prerelease tag truncated to `ai`.
 - Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.
 
+## Assumption for expert review
+
+- SQL setup runs as SYSTEM in a scheduled task (option A) instead of
+  Install-DbaInstance with CredSSP (option B). Chosen by the agent because the
+  user was unavailable; keeps CredSSP off and delegates no credentials.
+  Domain-user and sa passwords sit in an ACL'd configuration file on the node
+  during setup.
+
 ## Next step
 
 User runs `lab/Initialize-SqlWizardRunTest.ps1`, then on SQLLabRUN1:

@@ -58,8 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interrupted run from a checkpoint, writes a transcript and a JSON log per
   node, runs Pester end-state tests, and fails when a log holds a secret.
 - Built-in standalone steps: prerequisites, Active Directory module and gMSA
-  check, media copy with hash check, power plan, instance install with
-  dbatools, TCP port and firewall, TLS certificate, SPNs (reported for the AD
+  check, media copy with hash check, power plan, instance install with SQL
+  Server setup run as SYSTEM on the node (no CredSSP, no delegated
+  credentials, offline without update media), TCP port and firewall, TLS
+  certificate, SPNs (reported for the AD
   team when they cannot be registered), memory, MAXDOP and cost threshold
   recomputed from the real hardware, error logs, service restart, and the
   optional community tools.

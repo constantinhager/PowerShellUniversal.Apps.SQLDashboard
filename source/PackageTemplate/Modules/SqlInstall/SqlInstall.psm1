@@ -11,6 +11,7 @@ Set-PSFConfig -Module 'SqlInstall' -Name 'RunRoot' -Value (Join-Path -Path ([Sys
 Set-PSFConfig -Module 'SqlInstall' -Name 'ThrottleLimit' -Value 8 -Initialize -Validation 'integerpositive' -Description 'Number of nodes that install at the same time.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'Restart.TimeoutSeconds' -Value 1800 -Initialize -Validation 'integerpositive' -Description 'Seconds to wait for a node to answer over WinRM after a restart.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'Node.MediaRoot' -Value 'C:\SqlInstallWizard\Media' -Initialize -Validation 'string' -Description 'Folder on each node that receives the copied setup and update media.'
+Set-PSFConfig -Module 'SqlInstall' -Name 'Setup.TimeoutMinutes' -Value 90 -Initialize -Validation 'integerpositive' -Description 'Minutes to wait for SQL Server setup on a node before the install step fails.'
 
 # Every step is Steps/<Name>/<Name>.ps1; its functions become private functions of this module.
 foreach ($stepScript in Get-ChildItem -Path (Join-Path -Path $script:PackageRoot -ChildPath 'Steps') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue) {
@@ -720,7 +721,7 @@ function Test-SqlInstallGmsa {
         $null = New-Item -Path (Split-Path -Path $resultPath -Parent) -ItemType Directory -Force
         Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
 
-        $command = "Import-Module ActiveDirectory; [string](Test-ADServiceAccount -Identity '$Identity') | Set-Content -LiteralPath '$resultPath'"
+        $command = "`$result = try { Import-Module ActiveDirectory -ErrorAction Stop; [string](Test-ADServiceAccount -Identity '$Identity' -ErrorAction Stop) } catch { 'Error: ' + `$_.Exception.Message }; Set-Content -LiteralPath '$resultPath' -Value `$result"
         $encoded = [System.Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($command))
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
         $null = Register-ScheduledTask -TaskName $taskName -Action $action -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Force
@@ -739,6 +740,9 @@ function Test-SqlInstallGmsa {
             Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
             Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
         }
+    }
+    if ($result -like 'Error: *') {
+        throw "The gMSA test on $($Context.ComputerName) failed: $($result.Substring(7))"
     }
     $result -eq 'True'
 }
@@ -778,6 +782,165 @@ function Get-SqlInstallMediaPath {
         @{
             Setup   = [string]$settings['mediaPath']
             Updates = if ($settings['updatePath']) { [string]$settings['updatePath'] } else { $null }
+        }
+    }
+}
+
+function ConvertTo-SqlInstallSetupIni {
+    <#
+    .SYNOPSIS
+        Renders SQL Server setup options as the text of a configuration file.
+
+    .DESCRIPTION
+        Writes the [OPTIONS] section with one KEY="value" line per option, in
+        the given order. A list becomes space-separated quoted values, as
+        SQLSYSADMINACCOUNTS expects. Setup's file format has no escape for a
+        double quote, so a value with a double quote or a control character
+        is refused.
+
+    .PARAMETER Option
+        Ordered setup options, for example ACTION = 'Install'.
+
+    .EXAMPLE
+        ConvertTo-SqlInstallSetupIni -Option ([ordered]@{ ACTION = 'Install'; FEATURES = 'SQLENGINE' })
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Option
+    )
+
+    $quote = {
+        param ([string]$Key, [string]$Value)
+        if ($Value -match '["\x00-\x1F]') {
+            throw "The setup option $Key contains a double quote or a control character, which SQL Server setup's configuration file cannot hold."
+        }
+        '"' + $Value + '"'
+    }
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add('[OPTIONS]')
+    foreach ($key in $Option.Keys) {
+        $value = $Option[$key]
+        $text = if ($value -is [System.Collections.IEnumerable] -and $value -isnot [string]) {
+            (@($value) | ForEach-Object -Process { & $quote $key ([string]$_) }) -join ' '
+        }
+        else {
+            & $quote $key ([string]$value)
+        }
+        $lines.Add("$key=$text")
+    }
+    ($lines -join "`r`n") + "`r`n"
+}
+
+function Invoke-SqlInstallSetup {
+    <#
+    .SYNOPSIS
+        Runs SQL Server setup on the node as SYSTEM and returns its exit code.
+
+    .DESCRIPTION
+        Setup started in a WinRM session cannot reach Active Directory with
+        the user's credentials (double hop), so it fails to validate gMSAs and
+        groups with "Access is denied". This function writes the
+        configuration file to a folder only SYSTEM and administrators can
+        read, runs setup.exe as SYSTEM in a scheduled task, which acts as the
+        computer account in Active Directory and on the media share, deletes
+        the configuration file right after setup, and returns the exit code
+        and the exit message of Summary.txt. No credential is delegated and
+        CredSSP stays off. Waits at most SqlInstall.Setup.TimeoutMinutes.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Option
+        Ordered setup options for the configuration file.
+
+    .EXAMPLE
+        Invoke-SqlInstallSetup -Context $Context -Option $option
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Option
+    )
+
+    $iniText = ConvertTo-SqlInstallSetupIni -Option $Option
+    $setupPath = Join-Path -Path (Get-SqlInstallMediaPath -Context $Context).Setup -ChildPath 'setup.exe'
+    $logFolder = @{ '2017' = '140'; '2019' = '150'; '2022' = '160'; '2025' = '170' }[$Context.SqlVersion]
+    $timeoutMinutes = [int](Get-PSFConfigValue -FullName 'SqlInstall.Setup.TimeoutMinutes')
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $iniText, $setupPath, $logFolder, $timeoutMinutes -ScriptBlock {
+        param ($IniText, $SetupPath, $LogFolder, $TimeoutMinutes)
+        $taskName = 'SqlInstallWizard-Setup'
+        $workPath = Join-Path -Path $env:ProgramData -ChildPath 'SqlInstallWizard\Setup'
+        $iniPath = Join-Path -Path $workPath -ChildPath 'ConfigurationFile.ini'
+        $resultPath = Join-Path -Path $workPath -ChildPath 'setup-result.txt'
+
+        # The configuration file can hold service passwords: only SYSTEM and administrators may read the folder.
+        $null = New-Item -Path $workPath -ItemType Directory -Force
+        $acl = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+        $acl.SetAccessRuleProtection($true, $false)
+        foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+            $identity = New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $sid
+            $acl.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList $identity, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+        }
+        Set-Acl -LiteralPath $workPath -AclObject $acl
+        Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
+        [System.IO.File]::WriteAllText($iniPath, $IniText, [System.Text.Encoding]::Unicode)
+
+        $wrapper = @"
+try {
+    `$process = Start-Process -FilePath '$($SetupPath.Replace("'", "''"))' -ArgumentList '/ConfigurationFile="$iniPath"' -Wait -PassThru -WindowStyle Hidden
+    `$result = [string]`$process.ExitCode
+}
+catch {
+    `$result = 'Error: ' + `$_.Exception.Message
+}
+finally {
+    Remove-Item -LiteralPath '$iniPath' -Force -ErrorAction SilentlyContinue
+}
+Set-Content -LiteralPath '$resultPath' -Value `$result
+"@
+        $encoded = [System.Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($wrapper))
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
+        $taskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes ($TimeoutMinutes + 5))
+        $null = Register-ScheduledTask -TaskName $taskName -Action $action -Settings $taskSettings -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Force
+        try {
+            Start-ScheduledTask -TaskName $taskName
+            $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+            while (-not (Test-Path -LiteralPath $resultPath) -and (Get-Date) -lt $deadline) {
+                Start-Sleep -Seconds 10
+            }
+            if (-not (Test-Path -LiteralPath $resultPath)) {
+                Stop-ScheduledTask -TaskName $taskName
+                throw "SQL Server setup did not finish within $TimeoutMinutes minutes."
+            }
+
+            $summaryPath = "C:\Program Files\Microsoft SQL Server\$LogFolder\Setup Bootstrap\Log\Summary.txt"
+            $exitMessage = $null
+            if (Test-Path -LiteralPath $summaryPath) {
+                $match = Select-String -LiteralPath $summaryPath -Pattern '^\s*Exit message:\s*(.+)$' | Select-Object -First 1
+                if ($match) {
+                    $exitMessage = $match.Matches[0].Groups[1].Value.Trim()
+                }
+            }
+            [pscustomobject]@{
+                Result      = (Get-Content -LiteralPath $resultPath -Raw).Trim()
+                ExitMessage = $exitMessage
+                SummaryPath = $summaryPath
+            }
+        }
+        finally {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+            Remove-Item -LiteralPath $iniPath, $resultPath -Force -ErrorAction SilentlyContinue
         }
     }
 }
@@ -1707,7 +1870,7 @@ function Invoke-SqlInstall {
     }
     finally {
         Write-PSFMessage -Level Verbose -Message 'Run finished; closing the logs.' -Tag 'Run' -Data @{ Event = 'RunEnd'; Nodes = @($nodeResults | ForEach-Object -Process { '{0}={1}' -f $_.ComputerName, $_.Status }); ValidationFailed = @($validationResults | Where-Object -FilterScript { $_.Failed -gt 0 }).Count; Error = $runError }
-        $null = Stop-Transcript
+        $null = Stop-Transcript -WhatIf:$false
         Close-SqlInstallLog -InstanceName $logInstances -LogRoot $logRoot
     }
 

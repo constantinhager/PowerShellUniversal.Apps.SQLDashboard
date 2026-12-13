@@ -126,66 +126,147 @@ Describe 'Built-in install steps' -Tag 'Unit' {
     }
 
     Context 'Instance' {
-        It 'Installs with the settings, the gMSA without password, and TempDB files from the real cores' {
-            $secrets = [pscustomobject]@{ Engine = [pscredential]::new('CONTOSO\sqldev01$', [securestring]::new()); Agent = $null; Sa = $null; ProductKey = $null }
-            $context = New-SqlInstallTestContext -Settings @{ instanceName = 'PAYROLL'; features = @('Engine', 'FullText') } -Secrets $secrets
+        It 'Builds setup options from the settings, without password for a gMSA, and TempDB files from the real cores' {
+            $gmsa = [pscredential]::new('CONTOSO\sqldev01$', [securestring]::new())
+            $secrets = [pscustomobject]@{ Engine = $gmsa; Agent = $gmsa; Sa = $null; ProductKey = $null }
+            $context = New-SqlInstallTestContext -Settings @{ instanceName = 'PAYROLL'; features = @('Engine', 'FullText'); sysadminGroups = @('CONTOSO\SQL-Admins', 'CONTOSO\DBA') } -Secrets $secrets
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
                 Mock -CommandName Get-SqlInstallNodeInfo -MockWith { [pscustomobject]@{ LogicalProcessors = 16 } }
-                Mock -CommandName Install-DbaInstance -MockWith { [pscustomobject]@{ Successful = $true; ExitCode = 0; Notes = @() } }
 
-                $result = Set-SqlStepInstance -Context $Context
+                $option = Get-SqlStepInstanceOption -Context $Context
 
-                $result.RebootRequired | Should -BeFalse
-                Should -Invoke -CommandName Install-DbaInstance -Times 1 -Exactly -ParameterFilter {
-                    $SqlInstance -eq 'SQLN1' -and $InstanceName -eq 'PAYROLL' -and $Version -eq '2022' -and
-                    ($Feature -join ',') -eq 'Engine,FullText' -and $Path -eq 'C:\SqlInstallWizard\Media\SQL2022\Setup' -and
-                    $Port -eq 14330 -and $Authentication -eq 'Default' -and ($AdminAccount -join ',') -eq 'CONTOSO\SQL-Admins' -and
-                    $Configuration.SQLTEMPDBFILECOUNT -eq 8 -and $ProductID -eq '22222-00000-00000-00000-00000' -and
-                    $EngineCredential.UserName -eq 'CONTOSO\sqldev01$' -and $EngineCredential.Password.Length -eq 0 -and
-                    -not $PesterBoundParameters.ContainsKey('UpdateSourcePath') -and -not $PesterBoundParameters.ContainsKey('SaCredential')
-                }
+                $option.FEATURES | Should -Be 'SQLENGINE,FULLTEXT'
+                $option.INSTANCENAME | Should -Be 'PAYROLL'
+                $option.SQLSYSADMINACCOUNTS | Should -Be @('CONTOSO\SQL-Admins', 'CONTOSO\DBA')
+                $option.SQLTEMPDBFILECOUNT | Should -Be '8'
+                $option.SQLSVCACCOUNT | Should -Be 'CONTOSO\sqldev01$'
+                $option.AGTSVCACCOUNT | Should -Be 'CONTOSO\sqldev01$'
+                $option.Contains('SQLSVCPASSWORD') | Should -BeFalse
+                $option.Contains('SAPWD') | Should -BeFalse
+                $option.PID | Should -Be '22222-00000-00000-00000-00000'
+                $option.UPDATEENABLED | Should -Be 'False'
+                $option.SQLUSERDBDIR | Should -Be 'S:\MSSQL\Data'
             }
         }
 
-        It 'Keeps an explicit TempDB file count and passes the product key secret' {
-            $secrets = [pscustomobject]@{ Engine = $null; Agent = $null; Sa = $null; ProductKey = [System.Net.NetworkCredential]::new('', 'AAAAA-BBBBB').SecurePassword }
-            $context = New-SqlInstallTestContext -Settings @{ edition = 'Standard'; tempDbFileCount = 4 } -Origin @{ tempDbFileCount = 'Definition' } -Secrets $secrets
+        It 'Passes domain user and sa passwords, the product key, updates, and an explicit TempDB file count' {
+            $secure = { param ($Text) [System.Net.NetworkCredential]::new('', $Text).SecurePassword }
+            $secrets = [pscustomobject]@{
+                Engine     = [pscredential]::new('CONTOSO\svc-sql', (& $secure 'engine-secret'))
+                Agent      = [pscredential]::new('CONTOSO\svc-agent', (& $secure 'agent-secret'))
+                Sa         = [pscredential]::new('sa', (& $secure 'sa-secret'))
+                ProductKey = & $secure 'AAAAA-BBBBB'
+            }
+            $context = New-SqlInstallTestContext -Settings @{ edition = 'Standard'; tempDbFileCount = 4; updatePath = '\\fileserver\media\SQL2022-CU' } -Origin @{ tempDbFileCount = 'Definition' } -Secrets $secrets
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
                 Mock -CommandName Get-SqlInstallNodeInfo -MockWith { throw 'not expected' }
-                Mock -CommandName Install-DbaInstance -MockWith { [pscustomobject]@{ Successful = $true; ExitCode = 3010; Notes = @() } }
 
-                (Set-SqlStepInstance -Context $Context).RebootRequired | Should -BeTrue
-                Should -Invoke -CommandName Install-DbaInstance -Times 1 -Exactly -ParameterFilter { $Configuration.SQLTEMPDBFILECOUNT -eq 4 -and $ProductID -eq 'AAAAA-BBBBB' }
+                $option = Get-SqlStepInstanceOption -Context $Context
+
+                $option.SQLSVCPASSWORD | Should -BeExactly 'engine-secret'
+                $option.AGTSVCPASSWORD | Should -BeExactly 'agent-secret'
+                $option.SECURITYMODE | Should -Be 'SQL'
+                $option.SAPWD | Should -BeExactly 'sa-secret'
+                $option.PID | Should -Be 'AAAAA-BBBBB'
+                $option.SQLTEMPDBFILECOUNT | Should -Be '4'
+                $option.UPDATEENABLED | Should -Be 'True'
+                $option.UPDATESOURCE | Should -Be 'C:\SqlInstallWizard\Media\SQL2022\Updates'
             }
         }
 
-        It 'Stops with the setup exit code when the install fails' {
+        It 'Gives Express no agent options' {
+            $context = New-SqlInstallTestContext -Settings @{ edition = 'Express' }
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { [pscustomobject]@{ LogicalProcessors = 2 } }
+
+                $option = Get-SqlStepInstanceOption -Context $Context
+
+                @($option.Keys | Where-Object -FilterScript { $_ -like 'AGT*' }) | Should -BeNullOrEmpty
+                $option.PID | Should -Be '11111-00000-00000-00000-00000'
+            }
+        }
+
+        It 'Asks for a restart when setup returns <ExitCode>' -ForEach @(
+            @{ ExitCode = '0'; Reboot = $false }
+            @{ ExitCode = '3010'; Reboot = $true }
+        ) {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context; ExitCode = $ExitCode; Reboot = $Reboot } -ScriptBlock {
+                param ($Context, $ExitCode, $Reboot)
+                Mock -CommandName Get-SqlStepInstanceOption -MockWith { [ordered]@{ ACTION = 'Install' } }
+                Mock -CommandName Invoke-SqlInstallSetup -MockWith { [pscustomobject]@{ Result = $ExitCode; ExitMessage = 'Passed'; SummaryPath = 'C:\Summary.txt' } }
+
+                (Set-SqlStepInstance -Context $Context).RebootRequired | Should -Be $Reboot
+                Should -Invoke -CommandName Invoke-SqlInstallSetup -Times 1 -Exactly -ParameterFilter { $Option.ACTION -eq 'Install' }
+            }
+        }
+
+        It 'Stops with the exit code and message of a failed setup' {
             $context = New-SqlInstallTestContext
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
-                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { [pscustomobject]@{ LogicalProcessors = 4 } }
-                Mock -CommandName Install-DbaInstance -MockWith { [pscustomobject]@{ Successful = $false; ExitCode = -2068643839; Notes = @('Setup failed.'); LogFile = 'C:\Summary.txt' } }
+                Mock -CommandName Get-SqlStepInstanceOption -MockWith { [ordered]@{ ACTION = 'Install' } }
+                Mock -CommandName Invoke-SqlInstallSetup -MockWith { [pscustomobject]@{ Result = '-2061762559'; ExitMessage = 'Access is denied.'; SummaryPath = 'C:\Summary.txt' } }
 
-                { Set-SqlStepInstance -Context $Context } | Should -Throw '*exit code -2068643839*Setup failed.*C:\Summary.txt*'
+                { Set-SqlStepInstance -Context $Context } | Should -Throw '*exit code -2061762559: Access is denied.*C:\Summary.txt*'
+            }
+        }
+    }
+
+    Context 'Setup configuration file and runner' {
+        It 'Writes quoted options in order and lists as separate quoted values' {
+            Invoke-InSqlInstall -ScriptBlock {
+                $text = ConvertTo-SqlInstallSetupIni -Option ([ordered]@{ ACTION = 'Install'; SQLSYSADMINACCOUNTS = [string[]]@('CONTOSO\A', 'CONTOSO\B C'); SQLSVCACCOUNT = 'CONTOSO\x$' })
+
+                $text | Should -BeExactly "[OPTIONS]`r`nACTION=`"Install`"`r`nSQLSYSADMINACCOUNTS=`"CONTOSO\A`" `"CONTOSO\B C`"`r`nSQLSVCACCOUNT=`"CONTOSO\x$`"`r`n"
+            }
+        }
+
+        It 'Refuses a value with <Name>' -ForEach @(
+            @{ Name = 'a double quote'; Value = 'pa"ss' }
+            @{ Name = 'a line break'; Value = "pa`nss" }
+        ) {
+            Invoke-InSqlInstall -Parameters @{ Value = $Value } -ScriptBlock {
+                param ($Value)
+                { ConvertTo-SqlInstallSetupIni -Option ([ordered]@{ SAPWD = $Value }) } | Should -Throw '*SAPWD*cannot hold.'
+            }
+        }
+
+        It 'Sends the configuration file and setup.exe of the node media to the node session' {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Invoke-Command -RemoveParameterType Session -MockWith { [pscustomobject]@{ Result = '0'; ExitMessage = 'Passed'; SummaryPath = 'x' } }
+
+                $result = Invoke-SqlInstallSetup -Context $Context -Option ([ordered]@{ ACTION = 'Install' })
+
+                $result.Result | Should -Be '0'
+                Should -Invoke -CommandName Invoke-Command -Times 1 -Exactly -ParameterFilter {
+                    $Session -eq 'session' -and $ArgumentList[0] -eq "[OPTIONS]`r`nACTION=`"Install`"`r`n" -and
+                    $ArgumentList[1] -eq 'C:\SqlInstallWizard\Media\SQL2022\Setup\setup.exe' -and $ArgumentList[2] -eq '160' -and $ArgumentList[3] -eq 90
+                }
             }
         }
     }
 
     Context 'Network' {
-        It 'Sets the port, asks for a service restart, and creates the firewall rule' {
+        It 'Sets the port, restarts the engine at once, and creates the firewall rule' {
             $context = New-SqlInstallTestContext
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
                 Mock -CommandName Get-SqlInstallTcpPort -MockWith { [pscustomobject]@{ TcpPort = ''; TcpDynamicPorts = '0' } }
                 Mock -CommandName Get-DbaFirewallRule -MockWith { }
                 Mock -CommandName Set-DbaTcpPort -MockWith { }
+                Mock -CommandName Restart-DbaService -MockWith { }
                 Mock -CommandName New-DbaFirewallRule -MockWith { }
 
                 Test-SqlStepNetwork -Context $Context | Should -BeFalse
-                (Set-SqlStepNetwork -Context $Context).RestartSqlService | Should -BeTrue
+                $null = Set-SqlStepNetwork -Context $Context
                 Should -Invoke -CommandName Set-DbaTcpPort -Times 1 -Exactly -ParameterFilter { $SqlInstance -eq 'SQLN1' -and $Port -eq 14330 }
+                Should -Invoke -CommandName Restart-DbaService -Times 1 -Exactly -ParameterFilter { $Type -eq 'Engine' }
                 Should -Invoke -CommandName New-DbaFirewallRule -Times 1 -Exactly -ParameterFilter { $Type -eq 'Engine' }
             }
         }
@@ -201,7 +282,6 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             }
         }
     }
-
     Context 'Spn' {
         It 'Reports the setspn commands when the run identity cannot register an SPN' {
             $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }

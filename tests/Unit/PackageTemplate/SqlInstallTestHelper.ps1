@@ -14,7 +14,6 @@ function Import-SqlInstallTestStub {
         'Get-Secret'                   = 'Name, Vault'
         'Test-DbaPowerPlan'            = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
         'Set-DbaPowerPlan'             = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
-        'Install-DbaInstance'          = 'SqlInstance, InstanceName, Version, Feature, Path, UpdateSourcePath, DataPath, LogPath, TempPath, BackupPath, AdminAccount, AuthenticationMode, SqlCollation, Port, [switch]$PerformVolumeMaintenanceTasks, Authentication, Configuration, [pscredential]$Credential, [pscredential]$EngineCredential, [pscredential]$AgentCredential, [pscredential]$SaCredential, ProductID, [switch]$EnableException'
         'Get-DbaFirewallRule'          = 'SqlInstance, Type, [pscredential]$Credential, [switch]$EnableException'
         'New-DbaFirewallRule'          = 'SqlInstance, Type, [pscredential]$Credential, [switch]$EnableException'
         'Set-DbaTcpPort'               = 'SqlInstance, Port, [pscredential]$Credential, [switch]$EnableException'

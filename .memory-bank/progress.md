@@ -86,6 +86,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
   audit log, orchestrator per-node JSON logs and run-host settings; 587 tests.
 - 2026-12-13: Lab SQL media now comes from the SQL 2022 ISO in LabSources; the
   retired SSEI web installer hung on a hidden dialog.
+- 2026-12-13: First LAB run: restart, AD module, gMSA check, media copy pass;
+  setup over WinRM failed (Access is denied, double hop). Setup now runs as
+  SYSTEM via scheduled task (assumption A, user unavailable); 594 tests.
 
 ## Stable capabilities
 
