@@ -75,6 +75,7 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 done on its bra
 - 2026-12-13: `ai/wp1-data-access` fast-forwarded into `main` and deleted.
 - 2026-12-13: WP2 validation and SQL lifecycle filter; save refuses invalid
   definitions; 334 tests green.
+- 2026-12-13: Express edition added; Express needs no agent account.
 
 ## Stable capabilities
 

@@ -196,7 +196,7 @@ function Test-SqlWizardDefinition {
             & $addError 2 'sqlVersion' "SQL Server $SqlVersion is not offered: it is past its extended support, or the pinned dbatools version cannot install it."
         }
 
-        & $checkChoice 2 'edition' $Answers['edition'] @('Developer', 'Evaluation', 'Standard', 'Enterprise')
+        & $checkChoice 2 'edition' $Answers['edition'] @('Express', 'Developer', 'Evaluation', 'Standard', 'Enterprise')
         & $checkValue 2 'mediaPath' 'UncPath' $Answers['mediaPath']
         & $checkValue 2 'updatePath' 'UncPath' $Answers['updatePath'] -Optional
         & $checkValue 2 'productKeySecret' 'SecretName' $Answers['productKeySecret'] -Optional
@@ -214,6 +214,10 @@ function Test-SqlWizardDefinition {
     if (4 -in $Step) {
         foreach ($accountField in 'engineAccount', 'agentAccount') {
             $account = $Answers[$accountField]
+            # SQL Server Express has no SQL Server Agent, so it needs no agent account.
+            if ($accountField -eq 'agentAccount' -and $Answers['edition'] -ceq 'Express' -and $null -eq $account) {
+                continue
+            }
             if ($account -isnot [System.Collections.IDictionary]) {
                 & $addError 4 $accountField 'Choose a gMSA, a domain user, or a virtual account.'
                 continue

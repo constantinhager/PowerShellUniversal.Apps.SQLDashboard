@@ -84,11 +84,16 @@ Describe 'Test-SqlWizardDefinition' -Tag 'Unit' {
         Get-TestDefinitionError -Change $change | Should -BeNullOrEmpty
     }
 
+    It 'Accepts Express without an agent account, but requires one for other editions' {
+        Get-TestDefinitionError -Change @{ edition = 'Express' } -Remove 'agentAccount' | Should -BeNullOrEmpty
+        (Get-TestDefinitionError -Remove 'agentAccount').Field | Should -Be 'agentAccount'
+    }
+
     It 'Reports <Case> as an error of step <ExpectedStep> on <ExpectedField>' -ForEach @(
         @{ Case = 'an invalid node name'; Arguments = @{ Node = @(@{ ComputerName = 'SQL_01' }) }; ExpectedStep = 1; ExpectedField = 'nodes[1].ComputerName' }
         @{ Case = 'node memory given as text'; Arguments = @{ Node = @(@{ ComputerName = 'SQL1'; MemoryGB = '32' }) }; ExpectedStep = 1; ExpectedField = 'nodes[1].MemoryGB' }
         @{ Case = 'a version past extended support'; Arguments = @{ SqlVersion = '2016' }; ExpectedStep = 2; ExpectedField = 'sqlVersion' }
-        @{ Case = 'an unknown edition'; Arguments = @{ Change = @{ edition = 'Express' } }; ExpectedStep = 2; ExpectedField = 'edition' }
+        @{ Case = 'an unknown edition'; Arguments = @{ Change = @{ edition = 'Web' } }; ExpectedStep = 2; ExpectedField = 'edition' }
         @{ Case = 'media on a local path'; Arguments = @{ Change = @{ mediaPath = 'D:\media' } }; ExpectedStep = 2; ExpectedField = 'mediaPath' }
         @{ Case = 'features without the engine'; Arguments = @{ Change = @{ features = @('FullText') } }; ExpectedStep = 3; ExpectedField = 'features' }
         @{ Case = 'an unknown feature'; Arguments = @{ Change = @{ features = @('Engine', 'PolyBase') } }; ExpectedStep = 3; ExpectedField = 'features' }

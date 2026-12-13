@@ -354,9 +354,9 @@ is refused on save.
 | --- | --- | --- |
 | 1 | `domain` | Fully qualified domain name |
 | 1 | nodes: `ComputerName`, `MemoryGB`, `LogicalCores`, `Volumes` | NetBIOS name, unique; optional whole numbers; volumes with a drive letter and size |
-| 2 | `edition`, `mediaPath`, `updatePath`, `productKeySecret` | Developer, Evaluation, Standard, or Enterprise; UNC paths; secret reference name |
+| 2 | `edition`, `mediaPath`, `updatePath`, `productKeySecret` | Express, Developer, Evaluation, Standard, or Enterprise; UNC paths; secret reference name |
 | 3 | `features`, `instanceName`, `collation` | Engine required, plus Replication or FullText; instance name pattern |
-| 4 | `engineAccount`, `agentAccount` | `type` Gmsa (`DOMAIN\name$`), DomainUser (`DOMAIN\user` and `secretName`), or Virtual (standalone only) |
+| 4 | `engineAccount`, `agentAccount` | `type` Gmsa (`DOMAIN\name$`), DomainUser (`DOMAIN\user` and `secretName`), or Virtual (standalone only); Express has no SQL Server Agent and needs no agent account |
 | 4 | `authenticationMode`, `saSecretName`, `sysadminGroups` | Windows or Mixed; Mixed needs the sa secret reference; at least one `DOMAIN\group` |
 | 5 | `dataPath`, `logPath`, `tempDbPath`, `backupPath` | Local paths without `.` or `..`, on a drive the node's volumes list |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |

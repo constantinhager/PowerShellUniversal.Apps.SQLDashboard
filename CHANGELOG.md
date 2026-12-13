@@ -33,4 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   standalone topology rules, which refuse virtual accounts for FCI and
   availability groups; and the SQL Server version filter with a warning
   within 12 months of the end of extended support. Saving a definition
-  version refuses an invalid definition.
+  version refuses an invalid definition. Editions offered: Express,
+  Developer, Evaluation, Standard, and Enterprise; Express needs no agent
+  account.
