@@ -49,6 +49,5 @@ orchestrator (plan P13, Confirmed); build green with 587 tests.
 
 ## Next step
 
-WP5 accepted on LAB (2026-12-13): install, second run with 0 changes, 7/7
- end-state tests, forced restart resumed. Merge `ai/wp5-orchestrator` into
-`main` after user approval, then WP6 (PSU app pages). 
+WP5 merged into `main` (1e54406). Next: WP6, the PSU app pages, on branch
+`ai/wp6-app-pages`. Lab: SQLLabSQL1 holds an installed SQL 2022 (rerun tests), is clean for the next fresh install (WP8).

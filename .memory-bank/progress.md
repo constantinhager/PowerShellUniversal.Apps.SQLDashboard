@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 done and LAB-accepted on its branch.
+Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
 
 ## Recent milestones
 
@@ -97,6 +97,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 done and LAB-accep
 - 2026-12-13: WP5 LAB accepted: SQLLabSQL1 installed (SQL 2022, gMSA), 7/7
   end-state tests; second run 0 changed; forced restart resumed at the next
   step (first LAB run).
+- 2026-12-13: WP5 merged into `main` (1e54406). Lab kept: SQLLabSQL1 has SQL 2022
+  installed (reference for rerun tests), SQLLabSQL2 is still clean.
 
 ## Stable capabilities
 
@@ -104,5 +106,5 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 done and LAB-accep
 
 ## Open work
 
-- Merge WP5, then WP6 (PSU app pages).
+- WP6 (PSU app pages) on `ai/wp6-app-pages`.
 - Create a remote.
