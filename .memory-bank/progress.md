@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 next.
+Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 done on its branch.
 
 ## Recent milestones
 
@@ -73,6 +73,8 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 next.
 - 2026-12-13: WP1 data access layer: schema, migrations, seed, customer
   isolation; 220 tests green; mutation check proves isolation tests bite.
 - 2026-12-13: `ai/wp1-data-access` fast-forwarded into `main` and deleted.
+- 2026-12-13: WP2 validation and SQL lifecycle filter; save refuses invalid
+  definitions; 334 tests green.
 
 ## Stable capabilities
 
@@ -80,5 +82,5 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 next.
 
 ## Open work
 
-- WP2 domain and validation.
+- Merge WP2, then WP3.
 - Create a remote.

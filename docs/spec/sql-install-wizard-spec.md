@@ -392,13 +392,16 @@ version, taken from the
 - A version also needs support in the pinned dbatools version
   (`Install-DbaInstance -Version` accepts 2017, 2019, 2022, and 2025).
 
-| Version | Extended support ends | Shown on 2026-12-10 |
+| Version | Last day of extended support | Shown on 2026-12-10 |
 | --- | --- | --- |
-| SQL Server 2016 | 2026-07-15 | No |
-| SQL Server 2017 | 2027-10-13 | Yes, with warning |
-| SQL Server 2019 | From lifecycle data | Yes |
-| SQL Server 2022 | From lifecycle data | Yes |
-| SQL Server 2025 | From lifecycle data | Yes |
+| SQL Server 2016 | 2026-07-14 | No |
+| SQL Server 2017 | 2027-10-12 | Yes, with warning |
+| SQL Server 2019 | 2030-01-08 | Yes |
+| SQL Server 2022 | 2033-01-11 | Yes |
+| SQL Server 2025 | 2036-01-06 | Yes |
+
+The dates are the last supported day in Pacific Time; the lifecycle pages
+show the end as the following day at 06:59:59 UTC.
 
 ### Service accounts
 

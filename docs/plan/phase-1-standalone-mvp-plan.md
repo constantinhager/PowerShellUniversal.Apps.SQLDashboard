@@ -23,6 +23,7 @@ is proven.
 1. [Roles and customer isolation](#roles-and-customer-isolation)
 1. [Work packages](#work-packages)
 1. [Data schema for phase 1](#data-schema-for-phase-1)
+1. [Definition answers](#definition-answers)
 1. [Built-in steps for standalone](#built-in-steps-for-standalone)
 1. [Package content rules](#package-content-rules)
 1. [Test strategy](#test-strategy)
@@ -341,6 +342,25 @@ Rules for the data access layer:
 - Implementation notes: `Node.NodeOrder` stands for the data model's
   `Order`, a reserved word in SQL. `InstallDefinition.SiteProfileId` may stay
   empty until WP2 makes the site profile a required wizard answer.
+
+## Definition answers
+
+`Test-SqlWizardDefinition` checks these answers; the page converts text input
+to numbers and Boolean values before it validates. Topology, SQL Server
+version, and nodes are separate fields of a definition version. Any other key
+is refused on save.
+
+| Step | Answer | Rule |
+| --- | --- | --- |
+| 1 | `domain` | Fully qualified domain name |
+| 1 | nodes: `ComputerName`, `MemoryGB`, `LogicalCores`, `Volumes` | NetBIOS name, unique; optional whole numbers; volumes with a drive letter and size |
+| 2 | `edition`, `mediaPath`, `updatePath`, `productKeySecret` | Developer, Evaluation, Standard, or Enterprise; UNC paths; secret reference name |
+| 3 | `features`, `instanceName`, `collation` | Engine required, plus Replication or FullText; instance name pattern |
+| 4 | `engineAccount`, `agentAccount` | `type` Gmsa (`DOMAIN\name$`), DomainUser (`DOMAIN\user` and `secretName`), or Virtual (standalone only) |
+| 4 | `authenticationMode`, `saSecretName`, `sysadminGroups` | Windows or Mixed; Mixed needs the sa secret reference; at least one `DOMAIN\group` |
+| 5 | `dataPath`, `logPath`, `tempDbPath`, `backupPath` | Local paths without `.` or `..`, on a drive the node's volumes list |
+| 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
+| 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
 
 ## Built-in steps for standalone
 

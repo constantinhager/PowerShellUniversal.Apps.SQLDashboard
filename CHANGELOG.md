@@ -29,3 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drafts, immutable definition versions, clones, and packages. Every read and
   write checks the caller's customer roles, and an item of another customer
   is reported like a missing one.
+- Definition validation: name, path, port, account, and group patterns; the
+  standalone topology rules, which refuse virtual accounts for FCI and
+  availability groups; and the SQL Server version filter with a warning
+  within 12 months of the end of extended support. Saving a definition
+  version refuses an invalid definition.

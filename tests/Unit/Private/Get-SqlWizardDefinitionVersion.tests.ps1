@@ -16,9 +16,9 @@ Describe 'Get-SqlWizardDefinitionVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
     BeforeAll {
         $script:data = Initialize-SqlWizardTestDatabase -DatabasePath (Join-Path -Path $TestDrive -ChildPath 'get-version.db')
         $script:first = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'SQL-Versions'
-        $null = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:first.DefinitionId } -ScriptBlock {
-            param ($Data, $Id)
-            Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2025' -Answers @{ instanceName = 'SQL2' } -Node @(@{ ComputerName = 'SQL-Versions-N1' })
+        $null = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:first.DefinitionId; Answers = (New-SqlWizardTestAnswers) } -ScriptBlock {
+            param ($Data, $Id, $Answers)
+            Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2025' -Answers $Answers -Node @(@{ ComputerName = 'SQL-Versions-N1' })
         }
     }
 

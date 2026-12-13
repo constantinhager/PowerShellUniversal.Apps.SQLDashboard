@@ -19,13 +19,17 @@ Describe 'Save-SqlWizardDefinitionVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
             param ($Data)
             (New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Save' -Owner 'x').Id
         }
+        $script:answers = New-SqlWizardTestAnswers
+        $script:node = New-SqlWizardTestNode -ComputerName 'SQL1'
     }
 
     It 'Adds a new version on every save and keeps the earlier ones unchanged' {
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId } -ScriptBlock {
-            param ($Data, $Id)
-            $first = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers @{ maxDop = 4 } -Node @(@{ ComputerName = 'SQL1' })
-            $second = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers @{ maxDop = 8 } -Node @(@{ ComputerName = 'SQL1' })
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId; Answers = $script:answers; Node = $script:node } -ScriptBlock {
+            param ($Data, $Id, $Answers, $Node)
+            $Answers['maxDop'] = 4
+            $first = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node)
+            $Answers['maxDop'] = 8
+            $second = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node)
 
             $first.Version | Should -Be 1
             $second.Version | Should -Be 2
@@ -34,19 +38,19 @@ Describe 'Save-SqlWizardDefinitionVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
     }
 
     It 'Removes the caller''s draft of the definition' {
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId } -ScriptBlock {
-            param ($Data, $Id)
-            Set-SqlWizardDefinitionDraft -Context $Data.ContosoAuthor -DefinitionId $Id -CurrentStep 5 -Answers @{ maxDop = 4 }
-            $null = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers @{ maxDop = 4 } -Node @(@{ ComputerName = 'SQL1' })
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId; Answers = $script:answers; Node = $script:node } -ScriptBlock {
+            param ($Data, $Id, $Answers, $Node)
+            Set-SqlWizardDefinitionDraft -Context $Data.ContosoAuthor -DefinitionId $Id -CurrentStep 5 -Answers $Answers
+            $null = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node)
 
             Get-SqlWizardDefinitionDraft -Context $Data.ContosoAuthor -DefinitionId $Id | Should -BeNullOrEmpty
         }
     }
 
-    It 'Stores the nodes in the given order' {
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId } -ScriptBlock {
-            param ($Data, $Id)
-            $version = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology AG -SqlVersion '2022' -Answers @{} -Node @(@{ ComputerName = 'SQL2' }, @{ ComputerName = 'SQL1'; MemoryGB = 64 })
+    It 'Stores several standalone nodes in the given order' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId; Answers = $script:answers } -ScriptBlock {
+            param ($Data, $Id, $Answers)
+            $version = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @(@{ ComputerName = 'SQL2' }, @{ ComputerName = 'SQL1'; MemoryGB = 64 })
 
             $version.Nodes.ComputerName | Should -Be @('SQL2', 'SQL1')
             $version.Nodes[1].NodeOrder | Should -Be 2
@@ -54,25 +58,35 @@ Describe 'Save-SqlWizardDefinitionVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    It 'Refuses a reader' {
+    It 'Refuses a reader before validating' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId } -ScriptBlock {
             param ($Data, $Id)
             { Save-SqlWizardDefinitionVersion -Context $Data.ContosoReader -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers @{} -Node @(@{ ComputerName = 'SQL1' }) } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
         }
     }
 
-    It 'Saves nothing when the SQL Server version is unknown' {
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId } -ScriptBlock {
-            param ($Data, $Id)
-            { Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2008' -Answers @{} -Node @(@{ ComputerName = 'SQL1' }) } | Should -Throw '*FOREIGN KEY constraint failed*'
+    It 'Refuses an invalid definition, lists its errors, and saves nothing' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId; Answers = $script:answers; Node = $script:node } -ScriptBlock {
+            param ($Data, $Id, $Answers, $Node)
+            $Answers['tcpPort'] = 80
+            $caught = $null
+            try {
+                $null = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2008' -Answers $Answers -Node @($Node)
+            }
+            catch {
+                $caught = $_.Exception
+            }
+
+            $caught | Should -BeOfType [System.ArgumentException]
+            $caught.Data['ValidationErrors'].Field | Should -Be @('sqlVersion', 'tcpPort')
         }
         Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table DefinitionVersion | Should -Be 0
     }
 
     It 'Leaves saved versions and their nodes unchangeable in the database' {
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId } -ScriptBlock {
-            param ($Data, $Id)
-            $version = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers @{} -Node @(@{ ComputerName = 'SQL1' })
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:definitionId; Answers = $script:answers; Node = $script:node } -ScriptBlock {
+            param ($Data, $Id, $Answers, $Node)
+            $version = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node)
             $connection = Open-SqlWizardConnection -DatabasePath $Data.DatabasePath
             try {
                 { Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'UPDATE DefinitionVersion SET Answers = ''{}'' WHERE Id = $Id;' -Parameter @{ Id = $version.Id } } | Should -Throw '*immutable*'

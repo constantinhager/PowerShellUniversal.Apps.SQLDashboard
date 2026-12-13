@@ -4,12 +4,15 @@ function Save-SqlWizardDefinitionVersion {
         Saves the wizard answers as a new, immutable definition version.
 
     .DESCRIPTION
-        Inserts the next version of an install definition with its topology,
+        Validates the whole definition with Test-SqlWizardDefinition, then
+        inserts the next version of an install definition with its topology,
         SQL Server version, answers, and nodes, and removes the caller's draft
-        of the definition, all in one transaction. Saved versions are never
-        changed (spec rule W4); every save adds a version. The caller needs the
-        Author permission on the definition's customer; a definition the caller
-        cannot access is reported as not found.
+        of the definition, all in one transaction. An invalid definition is
+        refused with an ArgumentException whose Data['ValidationErrors'] holds
+        the errors. Saved versions are never changed (spec rule W4); every
+        save adds a version. The caller needs the Author permission on the
+        definition's customer; a definition the caller cannot access is
+        reported as not found before any validation runs.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -77,6 +80,21 @@ function Save-SqlWizardDefinitionVersion {
         try {
             if (-not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -Transaction $transaction -ItemType Definition -Id $DefinitionId -Permission Author)) {
                 throw [System.Management.Automation.ItemNotFoundException]::new("Install definition '$DefinitionId' was not found.")
+            }
+
+            $validationParameters = @{
+                Topology            = $Topology
+                SqlVersion          = $SqlVersion
+                Answers             = $Answers
+                Node                = $Node
+                SupportedSqlVersion = @((Get-SqlWizardSqlVersion -Context $Context).Version)
+            }
+            $validationErrors = @(Test-SqlWizardDefinition @validationParameters)
+            if ($validationErrors.Count -gt 0) {
+                $details = ($validationErrors | ForEach-Object -Process { "step $($_.Step) $($_.Field): $($_.Message)" }) -join ' '
+                $exception = [System.ArgumentException]::new("The definition is not valid and was not saved. $details")
+                $exception.Data['ValidationErrors'] = $validationErrors
+                throw $exception
             }
 
             $versionRecordParameters = @{

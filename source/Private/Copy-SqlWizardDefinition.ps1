@@ -17,7 +17,8 @@ function Copy-SqlWizardDefinition {
         ID of the saved definition version to clone.
 
     .PARAMETER Name
-        Name of the new install definition, unique within the customer.
+        Name of the new install definition: 1 to 63 letters, digits, or
+        hyphens, unique within the customer.
 
     .PARAMETER Owner
         Owner of the new definition. Defaults to the owner of the source
@@ -45,7 +46,7 @@ function Copy-SqlWizardDefinition {
         $DefinitionVersionId,
 
         [Parameter(Mandatory)]
-        [ValidateLength(1, 128)]
+        [ValidateScript({ -not (Test-SqlWizardValue -Kind DefinitionName -Value $_) })]
         [string]
         $Name,
 

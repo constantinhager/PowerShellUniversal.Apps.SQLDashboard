@@ -14,8 +14,9 @@ function New-SqlWizardCustomer {
         Administrator.
 
     .PARAMETER Name
-        Unique customer name, for example Contoso. It becomes the prefix of the
-        customer's PSU roles, such as Contoso-Author.
+        Unique customer name of 1 to 32 letters, digits, or hyphens, for
+        example Contoso. It becomes the prefix of the customer's PSU roles,
+        such as Contoso-Author.
 
     .EXAMPLE
         New-SqlWizardCustomer -Context $adminContext -Name 'Contoso'
@@ -34,7 +35,7 @@ function New-SqlWizardCustomer {
         $Context,
 
         [Parameter(Mandatory)]
-        [ValidateLength(1, 64)]
+        [ValidateScript({ -not (Test-SqlWizardValue -Kind CustomerName -Value $_) })]
         [string]
         $Name
     )

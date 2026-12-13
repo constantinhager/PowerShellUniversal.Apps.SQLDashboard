@@ -9,10 +9,10 @@ source: repository evidence
 
 ## Current focus
 
-WP1 data access layer merged into `main` (2026-12-13): migration
-`0001-initial.sql`, seed data, `Update-SqlWizardDatabase` (public), and 16
-private data access functions behind a caller context. Build green with
-220 tests.
+WP2 done on `ai/wp2-domain-validation` (not merged): `Test-SqlWizardValue`,
+`Test-SqlWizardTopology`, `Test-SqlWizardDefinition` (per step or whole),
+`Get-SqlWizardSqlVersion`; saving a version validates first. Answer keys are
+listed in the plan section Definition answers. Build green, 334 tests.
 
 ## Evidence
 
@@ -40,6 +40,5 @@ private data access functions behind a caller context. Build green with
 
 ## Next step
 
-WP2 on `ai/wp2-domain-validation` (definition schema, input
-validation, standalone topology validator, SQL lifecycle filter). WP6 decides
-which data access functions the app pages need exported.
+Merge WP2 into `main`, then WP3 (merge of baseline, environment, site,
+definition, and node layers; computed defaults for max memory, MAXDOP, TempDB).

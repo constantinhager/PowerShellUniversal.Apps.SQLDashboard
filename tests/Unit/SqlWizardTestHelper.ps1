@@ -38,6 +38,44 @@ function Initialize-SqlWizardTestDatabase {
     }
 }
 
+function New-SqlWizardTestAnswers {
+    <#
+        Returns a complete, valid set of standalone answers with every path on
+        drive S, matching the volumes of New-SqlWizardTestNode.
+    #>
+    @{
+        domain             = 'contoso.com'
+        edition            = 'Developer'
+        mediaPath          = '\\fileserver\media\SQL2022'
+        features           = @('Engine')
+        instanceName       = 'MSSQLSERVER'
+        collation          = 'Latin1_General_CI_AS'
+        engineAccount      = @{ type = 'Gmsa'; name = 'CONTOSO\sqldev01$' }
+        agentAccount       = @{ type = 'Gmsa'; name = 'CONTOSO\sqldev01$' }
+        authenticationMode = 'Windows'
+        sysadminGroups     = @('CONTOSO\SQL-Admins')
+        dataPath           = 'S:\MSSQL\Data'
+        logPath            = 'S:\MSSQL\Log'
+        tempDbPath         = 'S:\MSSQL\TempDB'
+        backupPath         = 'S:\MSSQL\Backup'
+        tcpPort            = 1433
+        openFirewall       = $true
+    }
+}
+
+function New-SqlWizardTestNode {
+    <#
+        Returns a valid node with 32 GB, 8 cores, and one 40 GB volume S.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $ComputerName
+    )
+
+    @{ ComputerName = $ComputerName; MemoryGB = 32; LogicalCores = 8; Volumes = @(@{ Letter = 'S'; SizeGB = 40 }) }
+}
+
 function New-SqlWizardTestDefinitionVersion {
     <#
         Creates an install definition with one saved standalone version for the
@@ -57,8 +95,11 @@ function New-SqlWizardTestDefinitionVersion {
         $Name
     )
 
-    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name } -ScriptBlock {
-        param ($Context, $CustomerId, $Name)
+    $answers = New-SqlWizardTestAnswers
+    $node = New-SqlWizardTestNode -ComputerName "$Name-N1"
+
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node } -ScriptBlock {
+        param ($Context, $CustomerId, $Name, $Answers, $Node)
 
         $definition = New-SqlWizardDefinition -Context $Context -CustomerId $CustomerId -Name $Name -Owner 'DBA team'
         $saveParameters = @{
@@ -66,8 +107,8 @@ function New-SqlWizardTestDefinitionVersion {
             DefinitionId = $definition.Id
             Topology     = 'Standalone'
             SqlVersion   = '2022'
-            Answers      = @{ instanceName = 'MSSQLSERVER'; collation = 'Latin1_General_CI_AS' }
-            Node         = @(@{ ComputerName = "$Name-N1"; MemoryGB = 32; LogicalCores = 8; Volumes = @(@{ Letter = 'S'; SizeGB = 40 }) })
+            Answers      = $Answers
+            Node         = @($Node)
         }
         Save-SqlWizardDefinitionVersion @saveParameters
     }

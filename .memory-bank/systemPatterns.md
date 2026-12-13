@@ -100,3 +100,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. `SqliteConnectionStringBuilder` is a dictionary: in PowerShell, set only
    keys that are valid keywords (`DataSource`, `Pooling`) or use
    `$builder['Default Timeout']`; property names become dictionary keys.
+1. Validation errors are objects {Step, Field, Message}; step 10 holds unknown
+   answers. `Save-SqlWizardDefinitionVersion` checks access first, then
+   validates, and throws ArgumentException with Data['ValidationErrors'].

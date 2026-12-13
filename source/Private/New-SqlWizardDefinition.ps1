@@ -17,7 +17,8 @@ function New-SqlWizardDefinition {
         ID of the customer that owns the definition.
 
     .PARAMETER Name
-        Name of the definition, unique within the customer without regard to case.
+        Name of the definition: 1 to 63 letters, digits, or hyphens, starting
+        with a letter or digit, unique within the customer regardless of case.
 
     .PARAMETER Owner
         Person or team responsible for the definition, shown in the definition list.
@@ -48,7 +49,7 @@ function New-SqlWizardDefinition {
         $CustomerId,
 
         [Parameter(Mandatory)]
-        [ValidateLength(1, 128)]
+        [ValidateScript({ -not (Test-SqlWizardValue -Kind DefinitionName -Value $_) })]
         [string]
         $Name,
 
