@@ -1,0 +1,114 @@
+function Save-SqlWizardDefinitionVersion {
+    <#
+    .SYNOPSIS
+        Saves the wizard answers as a new, immutable definition version.
+
+    .DESCRIPTION
+        Inserts the next version of an install definition with its topology,
+        SQL Server version, answers, and nodes, and removes the caller's draft
+        of the definition, all in one transaction. Saved versions are never
+        changed (spec rule W4); every save adds a version. The caller needs the
+        Author permission on the definition's customer; a definition the caller
+        cannot access is reported as not found.
+
+    .PARAMETER Context
+        Caller context from New-SqlWizardDataContext, with the user's PSU roles.
+
+    .PARAMETER DefinitionId
+        ID of the install definition that gets the new version.
+
+    .PARAMETER Topology
+        Topology of the version: Standalone, FCI, AG, or AGOnFCI.
+
+    .PARAMETER SqlVersion
+        SQL Server version key from the SqlVersion table, for example 2022.
+
+    .PARAMETER Answers
+        Wizard answers of the version, stored as JSON.
+
+    .PARAMETER Node
+        Nodes of the version in install order. Each needs ComputerName and may
+        have MemoryGB, LogicalCores, Volumes, and Overrides.
+
+    .EXAMPLE
+        Save-SqlWizardDefinitionVersion -Context $context -DefinitionId $definition.Id -Topology Standalone -SqlVersion '2022' -Answers $answers -Node @(@{ ComputerName = 'SQL1'; MemoryGB = 32 })
+
+        Saves the answers as the next version of the definition.
+
+    .OUTPUTS
+        System.Management.Automation.PSCustomObject
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [PSTypeName('SqlWizard.DataContext')]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $DefinitionId,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Standalone', 'FCI', 'AG', 'AGOnFCI')]
+        [string]
+        $Topology,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $SqlVersion,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Answers,
+
+        [Parameter(Mandatory)]
+        [ValidateCount(1, 64)]
+        [System.Object[]]
+        $Node
+    )
+
+    $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
+    try {
+        $transaction = $connection.BeginTransaction()
+        try {
+            if (-not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -Transaction $transaction -ItemType Definition -Id $DefinitionId -Permission Author)) {
+                throw [System.Management.Automation.ItemNotFoundException]::new("Install definition '$DefinitionId' was not found.")
+            }
+
+            $versionRecordParameters = @{
+                Connection   = $connection
+                Transaction  = $transaction
+                DefinitionId = $DefinitionId
+                Topology     = $Topology
+                SqlVersion   = $SqlVersion
+                Answers      = $Answers
+                Node         = $Node
+                UserName     = $Context.UserName
+            }
+            $versionId = Add-SqlWizardDefinitionVersionRecord @versionRecordParameters
+
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'DELETE FROM DefinitionDraft WHERE DefinitionId = $DefinitionId AND UserName = $UserName;' -Parameter @{
+                DefinitionId = $DefinitionId
+                UserName     = $Context.UserName
+            }
+
+            $transaction.Commit()
+        }
+        catch {
+            $transaction.Rollback()
+            throw
+        }
+        finally {
+            $transaction.Dispose()
+        }
+    }
+    finally {
+        $connection.Dispose()
+    }
+
+    Get-SqlWizardDefinitionVersion -Context $Context -Id $versionId
+}

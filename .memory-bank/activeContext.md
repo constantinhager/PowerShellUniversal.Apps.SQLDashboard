@@ -9,9 +9,10 @@ source: repository evidence
 
 ## Current focus
 
-Spike S1 done and merged into `main` with WP0 and LAB. Spike pages and
-`Test-SqlWizardSqlite` removed; `Import-SqliteLibrary` and `lib/` stay.
-App runs in the module's own environment `SqlInstallWizard`.
+WP1 data access layer done on `ai/wp1-data-access` (not merged yet): migration
+`0001-initial.sql`, seed data, `Update-SqlWizardDatabase` (public), and 16
+private data access functions behind a caller context. Build green with
+220 tests.
 
 ## Evidence
 
@@ -39,6 +40,6 @@ App runs in the module's own environment `SqlInstallWizard`.
 
 ## Next step
 
-WP1 data access layer on a new `ai/*` branch: connection per call with
-pooling off, WAL and busy timeout, parameterized queries, versioned
-migrations, seed data, customer check on every read and write.
+Merge `ai/wp1-data-access` into `main`, then WP2 (definition schema, input
+validation, standalone topology validator, SQL lifecycle filter). WP6 decides
+which data access functions the app pages need exported.

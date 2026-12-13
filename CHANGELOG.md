@@ -22,3 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundled `Microsoft.Data.Sqlite` 10.0.10 and SQLitePCLRaw 2.1.11 in `lib/`,
   the same managed assemblies PowerShell Universal 2027.1.1 ships, with a
   loader that refuses a different version already loaded in the process.
+- `Update-SqlWizardDatabase` creates and migrates the SQLite database under
+  `%ProgramData%\SqlInstallWizard` with versioned, hash-checked migrations
+  and seed data for the supported SQL Server versions.
+- Data access layer for customers, customer roles, install definitions,
+  drafts, immutable definition versions, clones, and packages. Every read and
+  write checks the caller's customer roles, and an item of another customer
+  is reported like a missing one.

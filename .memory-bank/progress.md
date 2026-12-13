@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, and spike S1 done and on `main`; WP1 next.
+Implementation phase. WP0, LAB, S1 on `main`; WP1 done on its branch.
 
 ## Recent milestones
 
@@ -70,6 +70,8 @@ Implementation phase. WP0, LAB, and spike S1 done and on `main`; WP1 next.
 - 2026-12-12: S1 done: caller mode creates roles without token; both
   packaging paths keep .universal and lib; plan P9, spec Q33 updated.
 - 2026-12-12: Spike code removed; `ai/s1-spike` merged into `main`.
+- 2026-12-13: WP1 data access layer: schema, migrations, seed, customer
+  isolation; 220 tests green; mutation check proves isolation tests bite.
 
 ## Stable capabilities
 
@@ -77,5 +79,5 @@ Implementation phase. WP0, LAB, and spike S1 done and on `main`; WP1 next.
 
 ## Open work
 
-- WP1 data access layer.
+- Merge WP1, then WP2.
 - Create a remote.

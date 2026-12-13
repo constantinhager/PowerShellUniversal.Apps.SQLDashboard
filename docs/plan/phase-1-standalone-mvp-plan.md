@@ -324,11 +324,23 @@ Rules for the data access layer:
 - Every query is parameterized; no SQL is built from wizard input.
 - Every read and every write is checked against the caller's customers (see
   [Roles and customer isolation](#roles-and-customer-isolation)); the check
-  lives in the data access layer, not in the pages.
+  lives in the data access layer, not in the pages. An item of another
+  customer is reported exactly like a missing one: reads return nothing, and
+  writes fail with the same not-found error and change no rows.
 - `DefinitionVersion` rows are never updated; saving inserts a new one (W4).
   Drafts live only in `DefinitionDraft`.
 - The connection opens with `journal_mode=WAL` and a busy timeout, because
   PSU runs pages and schedules in parallel runspaces.
+- `DefinitionVersion` and `Node` rows are protected by triggers that reject
+  any update or delete. Version numbers are assigned inside an immediate
+  transaction.
+- Migrations under `Data/Migrations` run once each and are recorded with
+  their SHA-256 hash; a changed applied migration or an unknown newer one
+  stops the update. Seed files under `Data/Seed` insert missing rows only, so
+  a correction to seeded data needs a migration.
+- Implementation notes: `Node.NodeOrder` stands for the data model's
+  `Order`, a reserved word in SQL. `InstallDefinition.SiteProfileId` may stay
+  empty until WP2 makes the site profile a required wizard answer.
 
 ## Built-in steps for standalone
 

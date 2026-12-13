@@ -93,3 +93,10 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. Customer roles: the admin page calls `New-PSURole` without connection
    parameters (signed-in admin's rights, Strict model); no app token, no
    secret variable in the `SqlInstallWizard` environment (S1 test 3).
+1. Data access: every function takes a caller context from
+   `New-SqlWizardDataContext` and opens one connection per call; access goes
+   through `Get-SqlWizardCustomerAccess` and `Resolve-SqlWizardItemAccess`.
+   Another customer's item looks missing (reads empty, writes not-found).
+1. `SqliteConnectionStringBuilder` is a dictionary: in PowerShell, set only
+   keys that are valid keywords (`DataSource`, `Pooling`) or use
+   `$builder['Default Timeout']`; property names become dictionary keys.
