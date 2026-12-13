@@ -49,3 +49,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are written by a deterministic serializer that keeps hostile strings as
   data. Every rendered file is parsed and scanned for secrets, and any finding
   stops the generation.
+- Package orchestrator `Install-SqlServer.ps1` for the run host: checks the
+  package against its manifest, imports the pinned modules, resolves secret
+  references through SecretManagement in memory, and runs the built-in steps
+  on every node over WinRM, one thread job per node. Each step tests first
+  and changes the node only when the test fails, so a second run changes
+  nothing. Supports `-WhatIf`, restarts nodes when a step needs it, resumes an
+  interrupted run from a checkpoint, writes a transcript and a JSON log per
+  node, runs Pester end-state tests, and fails when a log holds a secret.
+- Built-in standalone steps: prerequisites, Active Directory module and gMSA
+  check, media copy with hash check, power plan, instance install with
+  dbatools, TCP port and firewall, TLS certificate, SPNs (reported for the AD
+  team when they cannot be registered), memory, MAXDOP and cost threshold
+  recomputed from the real hardware, error logs, service restart, and the
+  optional community tools.
+- The generated README explains how to run the package.
+- `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab for an orchestrator
+  run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
+  share, the pinned modules on the run host, and a generated package on
+  SQLLabRUN1.

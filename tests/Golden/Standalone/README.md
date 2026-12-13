@@ -12,5 +12,10 @@ Required modules on the run host:
 - Pester 6.3.0
 - dbatools 2.9.3
 
+To install, extract the package on the run host and run in PowerShell 7.4 or later:
+
+    .\Install-SqlServer.ps1 -WhatIf
+    .\Install-SqlServer.ps1
+
 The package holds no secrets: accounts and keys are referenced by secret name only.
 manifest.json lists every file with its SHA-256; the content hash identifies the package.

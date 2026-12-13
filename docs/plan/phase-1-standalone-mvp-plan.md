@@ -384,6 +384,22 @@ is refused on save.
 Every step has a Test and a Set function. Set runs only when Test returns
 `$false`, which proves rule N2.
 
+Step contract (WP5): a step is `Steps/<Name>/step.psd1` (the manifest fields
+of the specification; phase 1 runs only `Scope = 'EveryNode'` and requires
+`Idempotent = $true`) and `Steps/<Name>/<Name>.ps1` with
+`Test-SqlStep<Name>` and `Set-SqlStep<Name>`, each taking `-Context`, and an
+optional `Test-SqlStep<Name>Applicable`. Set returns a hashtable that may ask
+for `RebootRequired` or `RestartSqlService`, or report `Status = 'Warning'`
+with a `Message`. After Set the orchestrator tests again and fails the step
+when the difference remains. The context carries `SqlInstance` (`NODE` or
+`NODE\NAME`, for computer-level commands) and `SqlConnection` (`NODE,port`,
+for SQL connections without SQL Server Browser).
+
+The gMSA check runs `Test-ADServiceAccount` as SYSTEM in a short-lived
+scheduled task on the node: a WinRM session cannot pass the user's
+credentials on to the domain controller, and the computer account is the
+one that must retrieve the password.
+
 Node facts (RAM, logical cores, volumes) are wizard inputs on step 1, with an
 optional lookup over CIM when the PSU host can reach the node. In the MSP case
 it often cannot, so the engineer types them. The orchestrator recomputes every
@@ -423,6 +439,12 @@ identity is its **content hash**.
   `RequiredModules.psd1` (pins from `Data/PackageDependencies.psd1`),
   `README.md`, the template files except `.gitkeep`, and `manifest.json`.
   A template file that would replace a generated file stops generation.
+  The template holds `Install-SqlServer.ps1`, the orchestrator module
+  `Modules/SqlInstall`, the built-in steps under `Steps/`, and
+  `Tests/SqlServer.Tests.ps1`. This layout replaces the `config/` and
+  `steps/` folders the specification sketches. Template files are ASCII
+  only, and the orchestrator refuses to run when the content hash of the
+  extracted files differs from `manifest.json`.
 - Generating a version whose content hash already has a package returns that
   package instead of a new record.
 

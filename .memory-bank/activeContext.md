@@ -9,13 +9,13 @@ source: repository evidence
 
 ## Current focus
 
-WP3 merged into `main`. WP4 done on `ai/wp4-generator` (not merged):
-`New-SqlWizardPackage` with `ConvertTo-SqlWizardPsd1`,
-`Write-SqlWizardPackageFile`, `Get-SqlWizardContentHash`,
-`Find-SqlWizardSecret`, `Test-SqlWizardPackageSyntax`; module pins in
-`source/Data/PackageDependencies.psd1`; golden package in
-`tests/Golden/Standalone`. Build green, 492 tests.
-
+WP4 on `main`. WP5 on `ai/wp5-orchestrator` (not merged): package template
+in `source/PackageTemplate` with `Install-SqlServer.ps1`, the orchestrator
+module `Modules/SqlInstall`, 13 built-in steps under `Steps/`, and
+`Tests/SqlServer.Tests.ps1`. Unit part done, build green with 577 tests. LAB
+part open: `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab (gMSA,
+SQL-Admins, SQL 2022 media, pinned modules on SQLLabRUN1, package in
+C:\Packages); the user runs it, then the orchestrator on SQLLabRUN1.
 ## Evidence
 
 - `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on
@@ -42,9 +42,11 @@ WP3 merged into `main`. WP4 done on `ai/wp4-generator` (not merged):
 
 ## Next step
 
-Merge WP4 into `main`, then WP5 (orchestrator and built-in steps in
-`source/PackageTemplate`, tested on LAB). The orchestrator reads
-`Definition.psd1`, `Nodes/*.psd1`, and `RequiredModules.psd1` only with
-`Import-PowerShellDataFile`.
+User runs `lab/Initialize-SqlWizardRunTest.ps1`, then on SQLLabRUN1:
+`-WhatIf`, install, second run (expect 0 changed), forced-reboot run. Fix
+what the LAB run finds; known risks: SQL setup validating the gMSA inside a
+WinRM session, dbatools output property names (`Get-DbaSpConfigure.Name`,
+`Test-DbaMaxDop.RecommendedMaxDop`), and optional tools needing internet.
+Then merge WP5 and start WP6 (PSU app pages).
 Open: no admin functions yet to create environment and site profiles or edit
 the baseline; tests insert them with SQL.

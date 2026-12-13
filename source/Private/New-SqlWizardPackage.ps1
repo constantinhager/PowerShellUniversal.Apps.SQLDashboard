@@ -173,6 +173,11 @@ function New-SqlWizardPackage {
             $null = $readme.AppendLine("- $moduleName $($requiredModules[$moduleName])")
         }
         $null = $readme.AppendLine()
+        $null = $readme.AppendLine('To install, extract the package on the run host and run in PowerShell 7.4 or later:')
+        $null = $readme.AppendLine()
+        $null = $readme.AppendLine('    .\Install-SqlServer.ps1 -WhatIf')
+        $null = $readme.AppendLine('    .\Install-SqlServer.ps1')
+        $null = $readme.AppendLine()
         $null = $readme.AppendLine('The package holds no secrets: accounts and keys are referenced by secret name only.')
         $null = $readme.AppendLine('manifest.json lists every file with its SHA-256; the content hash identifies the package.')
         & $writeFile 'README.md' $readme.ToString()

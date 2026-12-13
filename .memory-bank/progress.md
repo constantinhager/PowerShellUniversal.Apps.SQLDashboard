@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1, WP1 to WP3 on `main`; WP4 done on its branch.
+Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on its branch.
 
 ## Recent milestones
 
@@ -80,6 +80,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP3 on `main`; WP4 done on its branch
   computed defaults; 387 tests green.
 - 2026-12-13: WP3 merged into `main`. WP4 package generator: serializer,
   content hash, secret scan, parse check, golden package; 492 tests green.
+- 2026-12-13: WP4 merged into `main`. WP5 orchestrator and 13 built-in steps in
+  the package template; 577 tests green; LAB run prepared, not yet run.
 
 ## Stable capabilities
 
@@ -87,5 +89,5 @@ Implementation phase. WP0, LAB, S1, WP1 to WP3 on `main`; WP4 done on its branch
 
 ## Open work
 
-- Merge WP4, then WP5 (orchestrator and built-in steps, on LAB).
+- WP5 LAB run (second run no change, forced reboot resumes), then merge.
 - Create a remote.

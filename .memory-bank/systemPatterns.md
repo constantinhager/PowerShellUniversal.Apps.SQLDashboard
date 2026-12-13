@@ -115,3 +115,12 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. PSScriptAnalyzer `PSUseOutputTypeCorrectly` infers types only once their
    assembly is loaded, so findings depend on test order; return objects of
    bundled-assembly types with `Write-Output -InputObject`.
+1. Package template (`source/PackageTemplate`, ASCII only): steps are
+   `Steps/<Name>/step.psd1` plus `<Name>.ps1` with `Test-SqlStep<Name>`,
+   `Set-SqlStep<Name>`, optional `Test-SqlStep<Name>Applicable`; the
+   `SqlInstall` module dot-sources them and calls them by name, so Pester
+   mocks with `InModuleScope SqlInstall` replace them. No
+   `Export-ModuleMember` in `SqlInstall.psm1`: it makes PSScriptAnalyzer 1.25
+   crash intermittently (thread race in `GetExportedFunction`); the manifest
+   exports. `tests/QA/packageTemplate.tests.ps1` analyzes, parses, and
+   secret-scans the template.

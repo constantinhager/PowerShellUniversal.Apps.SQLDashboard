@@ -1,0 +1,227 @@
+<#
+    .SYNOPSIS
+        Prepares the lab for an orchestrator run and copies a generated package to the run host.
+
+    .DESCRIPTION
+        Makes the lab ready for the WP5 acceptance run on LAB (plan P12):
+
+        - On SQLLabDC1: creates the group SQL-Admins with the lab admin as
+          member, and the gMSA sqlsvc1 that SQLLabSQL1 may retrieve.
+        - On SQLLabPSU1: downloads SQL Server 2022 Developer with the
+          Microsoft installer and extracts it to the media share
+          \\SQLLabPSU1\Media\SQL2022, unless setup.exe is already there.
+        - On SQLLabRUN1: installs the pinned dbatools and Pester versions for
+          PowerShell 7.
+        - Reads memory and cores of SQLLabSQL1, generates the package of a
+          standalone definition for SQLLabSQL1 with the built module, copies it
+          to SQLLabRUN1, and extracts it to C:\Packages.
+
+        Every step can run again. Build the module first with
+        .\build.ps1 -Tasks build. Run elevated in PowerShell 7.4 or later on
+        the Hyper-V host, with AutomatedLab installed.
+
+    .PARAMETER LabName
+        Name of the AutomatedLab lab that Deploy-SqlWizardLab.ps1 created.
+
+    .PARAMETER MediaDownloadUri
+        Download address of the SQL Server 2022 Developer installer.
+
+    .EXAMPLE
+        .\lab\Initialize-SqlWizardRunTest.ps1
+
+        Prepares the lab and prints the commands to run on SQLLabRUN1.
+#>
+#Requires -Version 7.4
+[CmdletBinding()]
+param (
+    [Parameter()]
+    [ValidatePattern('^[A-Za-z0-9]+$')]
+    [string]
+    $LabName = 'SqlWizardLab',
+
+    [Parameter()]
+    [uri]
+    $MediaDownloadUri = 'https://go.microsoft.com/fwlink/p/?linkid=2215158'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 1.0
+
+$currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = [Security.Principal.WindowsPrincipal]$currentIdentity
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'This script must run in an elevated (Run as Administrator) PowerShell session.'
+}
+
+$moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+$repositoryRoot = Split-Path -Path $PSScriptRoot -Parent
+$moduleVersionPath = Get-ChildItem -Path (Join-Path -Path $repositoryRoot -ChildPath "output\module\$moduleName") -Directory -ErrorAction SilentlyContinue |
+    Sort-Object -Property { [version]$_.Name } -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $moduleVersionPath) {
+    throw 'No built module found under output\module. Run .\build.ps1 -Tasks build first.'
+}
+
+$progress = { param ([string]$Message) Write-Information -MessageData "$(Get-Date -Format 'HH:mm:ss') $Message" -InformationAction Continue }
+
+Import-Module -Name AutomatedLab
+Import-Lab -Name $LabName -NoValidation
+$machines = @{ DC = 'SQLLabDC1'; PSU = 'SQLLabPSU1'; RUN = 'SQLLabRUN1'; SQL = 'SQLLabSQL1' }
+$missingMachines = @($machines.Values | Where-Object -FilterScript { $_ -notin (Get-LabVM).Name })
+if ($missingMachines.Count -gt 0) {
+    throw "Lab '$LabName' has no machine $($missingMachines -join ', ')."
+}
+
+& $progress 'Starting the lab machines if needed.'
+Start-LabVM -ComputerName @($machines.Values) -Wait
+Wait-LabVM -ComputerName @($machines.Values) -TimeoutInMinutes 15
+
+$domainName = (Get-Lab).Domains[0].Name
+$adminName = (Get-Lab).Domains[0].Administrator.UserName
+
+# AutomatedLab calls Invoke-Command from its own module scope, so values go in through -ArgumentList.
+& $progress 'Creating the group SQL-Admins and the gMSA sqlsvc1 on the domain controller.'
+$netBiosName = Invoke-LabCommand -ComputerName $machines.DC -ActivityName 'Create SQL-Admins and gMSA sqlsvc1' -PassThru -NoDisplay -ArgumentList $adminName, $machines.SQL, $domainName -ScriptBlock {
+    param ($AdminName, $SqlNode, $DomainName)
+    Import-Module -Name ActiveDirectory
+    if (-not (Get-ADGroup -Filter "Name -eq 'SQL-Admins'")) {
+        New-ADGroup -Name 'SQL-Admins' -GroupScope Global -GroupCategory Security
+    }
+    Add-ADGroupMember -Identity 'SQL-Admins' -Members $AdminName
+
+    $nodeAccount = Get-ADComputer -Identity $SqlNode
+    if (-not (Get-ADServiceAccount -Filter "Name -eq 'sqlsvc1'")) {
+        New-ADServiceAccount -Name 'sqlsvc1' -DNSHostName "sqlsvc1.$DomainName" -PrincipalsAllowedToRetrieveManagedPassword $nodeAccount
+    }
+    else {
+        Set-ADServiceAccount -Identity 'sqlsvc1' -PrincipalsAllowedToRetrieveManagedPassword $nodeAccount
+    }
+    (Get-ADDomain).NetBIOSName
+}
+
+& $progress 'Checking the SQL Server 2022 media on the media share; the first download takes a while.'
+Invoke-LabCommand -ComputerName $machines.PSU -ActivityName 'Provide SQL Server 2022 Developer media' -NoDisplay -ArgumentList ([string]$MediaDownloadUri) -ScriptBlock {
+    param ($DownloadUri)
+    $mediaPath = 'C:\Shares\Media\SQL2022'
+    if (Test-Path -LiteralPath (Join-Path -Path $mediaPath -ChildPath 'setup.exe')) {
+        return
+    }
+
+    $workPath = 'C:\Temp\SqlMediaDownload'
+    $null = New-Item -Path $workPath -ItemType Directory -Force
+    $installerPath = Join-Path -Path $workPath -ChildPath 'SQL2022-SSEI-Dev.exe'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $DownloadUri -OutFile $installerPath -UseBasicParsing
+
+    $download = Start-Process -FilePath $installerPath -ArgumentList '/ACTION=Download', "/MEDIAPATH=$workPath", '/MEDIATYPE=CAB', '/QUIET', '/LANGUAGE=en-US' -Wait -PassThru
+    $package = Get-ChildItem -Path $workPath -Filter 'SQLServer2022-*.exe' | Select-Object -First 1
+    if ($download.ExitCode -ne 0 -or -not $package) {
+        throw "The SQL Server installer could not download the media (exit code $($download.ExitCode)). Extract SQL Server 2022 media to $mediaPath by hand and run the script again."
+    }
+
+    $extract = Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$mediaPath" -Wait -PassThru
+    if ($extract.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path -Path $mediaPath -ChildPath 'setup.exe'))) {
+        throw "Extracting $($package.Name) to $mediaPath failed with exit code $($extract.ExitCode)."
+    }
+    Remove-Item -LiteralPath $workPath -Recurse -Force
+}
+
+$requiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $moduleVersionPath -ChildPath 'Data\PackageDependencies.psd1')
+& $progress "Installing $(($requiredModules.GetEnumerator() | ForEach-Object -Process { "$($_.Key) $($_.Value)" }) -join ' and ') on the run host."
+Invoke-LabCommand -ComputerName $machines.RUN -ActivityName 'Install pinned modules for PowerShell 7' -NoDisplay -ArgumentList ($requiredModules.Keys -join ','), ($requiredModules.Values -join ',') -ScriptBlock {
+    param ($Names, $Versions)
+    # Invoke-LabCommand runs Windows PowerShell; the run host uses PowerShell 7.
+    $command = @"
+`$names = '$Names' -split ','
+`$versions = '$Versions' -split ','
+for (`$i = 0; `$i -lt `$names.Count; `$i++) {
+    if (-not (Get-Module -ListAvailable -Name `$names[`$i] | Where-Object Version -eq ([version]`$versions[`$i]))) {
+        Install-PSResource -Name `$names[`$i] -Version `$versions[`$i] -Scope AllUsers -TrustRepository -Reinstall
+    }
+}
+"@
+    & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -NonInteractive -Command $command
+    if ($LASTEXITCODE) {
+        throw "Installing the pinned modules failed with exit code $LASTEXITCODE."
+    }
+}
+
+& $progress "Reading memory and cores of $($machines.SQL)."
+$facts = Invoke-LabCommand -ComputerName $machines.SQL -ActivityName 'Read node facts' -PassThru -NoDisplay -ScriptBlock {
+    $computer = Get-CimInstance -ClassName Win32_ComputerSystem
+    [pscustomobject]@{ MemoryGB = [int][math]::Round($computer.TotalPhysicalMemory / 1GB); LogicalCores = [int]$computer.NumberOfLogicalProcessors }
+}
+
+& $progress 'Generating the package with the built module.'
+$module = Import-Module -Name (Join-Path -Path $moduleVersionPath -ChildPath "$moduleName.psd1") -Force -PassThru
+$workRoot = Join-Path -Path $repositoryRoot -ChildPath 'output\lab-run'
+if (Test-Path -LiteralPath $workRoot) {
+    Remove-Item -LiteralPath $workRoot -Recurse -Force
+}
+$answers = @{
+    domain             = $domainName
+    edition            = 'Developer'
+    mediaPath          = "\\$($machines.PSU)\Media\SQL2022"
+    features           = @('Engine')
+    instanceName       = 'MSSQLSERVER'
+    collation          = 'Latin1_General_CI_AS'
+    engineAccount      = @{ type = 'Gmsa'; name = "$netBiosName\sqlsvc1`$" }
+    agentAccount       = @{ type = 'Gmsa'; name = "$netBiosName\sqlsvc1`$" }
+    authenticationMode = 'Windows'
+    sysadminGroups     = @("$netBiosName\SQL-Admins")
+    dataPath           = 'S:\MSSQL\Data'
+    logPath            = 'L:\MSSQL\Log'
+    tempDbPath         = 'T:\MSSQL\TempDB'
+    backupPath         = 'S:\MSSQL\Backup'
+    tcpPort            = 1433
+    openFirewall       = $true
+    registerSpn        = $true
+    errorLogCount      = 12
+}
+$node = @{ ComputerName = $machines.SQL; MemoryGB = $facts.MemoryGB; LogicalCores = $facts.LogicalCores; Volumes = @(@{ Letter = 'S'; SizeGB = 40 }, @{ Letter = 'L'; SizeGB = 20 }, @{ Letter = 'T'; SizeGB = 20 }) }
+
+$package = & $module {
+    param ($WorkRoot, $Answers, $Node)
+    $databasePath = Join-Path -Path $WorkRoot -ChildPath 'wizard.db'
+    $null = Update-SqlWizardDatabase -DatabasePath $databasePath
+    $context = New-SqlWizardDataContext -UserName 'lab' -Role 'Administrator' -DatabasePath $databasePath
+    $customer = New-SqlWizardCustomer -Context $context -Name 'Lab'
+    $definition = New-SqlWizardDefinition -Context $context -CustomerId $customer.Id -Name 'Lab-Standalone' -Owner 'Lab'
+    $version = Save-SqlWizardDefinitionVersion -Context $context -DefinitionId $definition.Id -Topology 'Standalone' -SqlVersion '2022' -Answers $Answers -Node @($Node)
+    New-SqlWizardPackage -Context $context -DefinitionVersionId $version.Id -OutputPath (Join-Path -Path $WorkRoot -ChildPath 'packages')
+} $workRoot $answers $node
+
+$packageName = [System.IO.Path]::GetFileNameWithoutExtension($package.FilePath)
+& $progress "Copying $packageName to $($machines.RUN)."
+Invoke-LabCommand -ComputerName $machines.RUN -ActivityName 'Prepare C:\Packages' -NoDisplay -ScriptBlock {
+    $null = New-Item -Path 'C:\Packages' -ItemType Directory -Force
+}
+Copy-LabFileItem -Path $package.FilePath -ComputerName $machines.RUN -DestinationFolderPath 'C:\Packages'
+Invoke-LabCommand -ComputerName $machines.RUN -ActivityName 'Extract the package' -NoDisplay -ArgumentList $packageName -ScriptBlock {
+    param ($PackageName)
+    $target = Join-Path -Path 'C:\Packages' -ChildPath $PackageName
+    if (Test-Path -LiteralPath $target) {
+        Remove-Item -LiteralPath $target -Recurse -Force
+    }
+    Expand-Archive -LiteralPath "$target.zip" -DestinationPath $target
+}
+
+Write-Information -InformationAction Continue -MessageData @"
+
+The lab is ready. Content hash: $($package.ContentHash)
+
+Sign in to $($machines.RUN) as $netBiosName\$adminName (Connect-LabVM -ComputerName $($machines.RUN)),
+start PowerShell 7 as administrator, and run:
+
+    Set-Location C:\Packages\$packageName
+    .\Install-SqlServer.ps1 -WhatIf      # lists what would change
+    .\Install-SqlServer.ps1              # installs; exit code 0
+    .\Install-SqlServer.ps1              # second run: 0 step(s) changed
+
+Forced reboot test: make a restart pending on $($machines.SQL), then run again. The Prerequisite step restarts the node and the run continues with the next step:
+
+    Invoke-Command -ComputerName $($machines.SQL) -ScriptBlock { Set-Content -Path C:\Windows\Temp\reboot-test.txt -Value x; Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -Type MultiString -Value @('\??\C:\Windows\Temp\reboot-test.txt', '') }
+    .\Install-SqlServer.ps1
+
+Logs, checkpoints, and test results: C:\ProgramData\SqlInstallWizard\runs\Lab-Standalone-v1 on $($machines.RUN).
+"@

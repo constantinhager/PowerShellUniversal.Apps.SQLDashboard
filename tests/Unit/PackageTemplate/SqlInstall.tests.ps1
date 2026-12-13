@@ -1,0 +1,449 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\SqlWizardTestHelper.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'SqlInstallTestHelper.ps1')
+    Import-SqlInstallTestStub
+}
+
+AfterAll {
+    Remove-Module -Name 'SqlInstall', 'SqlInstallTestStub', $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+# The generator needs the bundled native SQLite library, the Windows x64 build.
+Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
+    BeforeAll {
+        $script:packagePath = New-SqlInstallTestPackage -Path (Join-Path -Path $TestDrive -ChildPath 'fixture')
+        Import-Module -Name (Join-Path -Path $script:packagePath -ChildPath 'Modules\SqlInstall\SqlInstall.psd1') -Force -ErrorAction Stop
+    }
+
+    Context 'Import-SqlInstallPackage' {
+        It 'Reads the generated package with the steps in run order' {
+            $package = Import-SqlInstallPackage -Path $script:packagePath
+
+            $package.Definition.DefinitionName | Should -BeExactly 'Orchestrated'
+            $package.Nodes.Count | Should -Be 1
+            $package.Nodes[0].Settings.tcpPort | Should -Be 1433
+            $package.RequiredModules.dbatools | Should -Not -BeNullOrEmpty
+            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaRetrieval', 'InstallMedia', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'Spn', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool')
+        }
+
+        It 'Refuses a package whose <Name>' -ForEach @(
+            @{ Name = 'node file was changed'; Change = { param ($Path) Add-Content -LiteralPath (Join-Path -Path $Path -ChildPath 'Nodes\SQLN1.psd1') -Value '# edited' } }
+            @{ Name = 'step script was changed'; Change = { param ($Path) Add-Content -LiteralPath (Join-Path -Path $Path -ChildPath 'Steps\Spn\Spn.ps1') -Value 'Remove-Item C:\ -Recurse' } }
+            @{ Name = 'folder got an extra file'; Change = { param ($Path) Set-Content -LiteralPath (Join-Path -Path $Path -ChildPath 'Steps\Evil.ps1') -Value 'x' } }
+        ) {
+            $copy = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            Copy-Item -LiteralPath $script:packagePath -Destination $copy -Recurse
+            & $Change $copy
+
+            { Import-SqlInstallPackage -Path $copy } | Should -Throw '*differs from its manifest*'
+        }
+    }
+
+    Context 'Get-SqlInstallStep' {
+        BeforeEach {
+            $script:stepsPath = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            Copy-Item -LiteralPath (Join-Path -Path $script:packagePath -ChildPath 'Steps\Spn') -Destination (Join-Path -Path $script:stepsPath -ChildPath 'Spn') -Recurse
+            $script:manifestPath = Join-Path -Path $script:stepsPath -ChildPath 'Spn\step.psd1'
+        }
+
+        It 'Refuses a manifest with <Name>' -ForEach @(
+            @{ Name = 'Idempotent set to false'; Find = 'Idempotent     = $true'; Replace = 'Idempotent     = $false'; Message = '*not marked idempotent*' }
+            @{ Name = 'an unknown phase'; Find = "Phase          = 'PostInstall'"; Replace = "Phase          = 'Later'"; Message = '*unknown phase*' }
+            @{ Name = 'a name other than its folder'; Find = "Name           = 'Spn'"; Replace = "Name           = 'Other'"; Message = '*equal to its folder name*' }
+            @{ Name = 'a cluster scope'; Find = "Scope          = 'EveryNode'"; Replace = "Scope          = 'Cluster'"; Message = '*runs only EveryNode*' }
+        ) {
+            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace($Find, $Replace) | Set-Content -LiteralPath $script:manifestPath
+
+            { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone } | Should -Throw $Message
+        }
+
+        It 'Refuses a step without Test and Set functions' {
+            $folder = Join-Path -Path $script:stepsPath -ChildPath 'Unknown'
+            $null = New-Item -Path $folder -ItemType Directory
+            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("'Spn'", "'Unknown'") | Set-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'step.psd1')
+
+            { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone } | Should -Throw '*does not define the function Test-SqlStepUnknown*'
+        }
+
+        It 'Leaves out steps for other topologies' {
+            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("@('Standalone')", "@('AG')") | Set-Content -LiteralPath $script:manifestPath
+
+            Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'Resolve-SqlInstallSecret' {
+        It 'Uses empty passwords for gMSA accounts without reading secrets' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Get-Secret -MockWith { throw 'not expected' }
+                $settings = @{ edition = 'Developer'; authenticationMode = 'Windows'; engineAccount = @{ type = 'Gmsa'; name = 'CONTOSO\sql01$' }; agentAccount = @{ type = 'Virtual' } }
+
+                $secrets = Resolve-SqlInstallSecret -Settings $settings -Cache @{}
+
+                $secrets.Engine.UserName | Should -BeExactly 'CONTOSO\sql01$'
+                $secrets.Engine.Password.Length | Should -Be 0
+                $secrets.Agent | Should -BeNullOrEmpty
+                $secrets.Sa | Should -BeNullOrEmpty
+                Should -Invoke -CommandName Get-Secret -Times 0 -Exactly
+            }
+        }
+
+        It 'Reads each referenced secret once and accepts PSCredential secrets' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Get-Secret -ParameterFilter { $Name -eq 'SqlSvc' } -MockWith { [System.Net.NetworkCredential]::new('', 'svc-value').SecurePassword }
+                Mock -CommandName Get-Secret -ParameterFilter { $Name -eq 'SqlSa' } -MockWith { [pscredential]::new('ignored', [System.Net.NetworkCredential]::new('', 'sa-value').SecurePassword) }
+                $settings = @{
+                    edition            = 'Standard'
+                    authenticationMode = 'Mixed'
+                    saSecretName       = 'SqlSa'
+                    engineAccount      = @{ type = 'DomainUser'; name = 'CONTOSO\svc-sql'; secretName = 'SqlSvc' }
+                    agentAccount       = @{ type = 'DomainUser'; name = 'CONTOSO\svc-sql'; secretName = 'SqlSvc' }
+                }
+                $cache = @{}
+
+                $secrets = Resolve-SqlInstallSecret -Settings $settings -Cache $cache
+
+                $secrets.Engine.GetNetworkCredential().Password | Should -BeExactly 'svc-value'
+                $secrets.Agent.UserName | Should -BeExactly 'CONTOSO\svc-sql'
+                $secrets.Sa.UserName | Should -BeExactly 'sa'
+                $secrets.Sa.GetNetworkCredential().Password | Should -BeExactly 'sa-value'
+                $cache.Keys | Sort-Object | Should -Be @('SqlSa', 'SqlSvc')
+                Should -Invoke -CommandName Get-Secret -ParameterFilter { $Name -eq 'SqlSvc' } -Times 1 -Exactly
+            }
+        }
+
+        It 'Gives Express no agent account' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $settings = @{ edition = 'Express'; authenticationMode = 'Windows'; engineAccount = @{ type = 'Virtual' }; agentAccount = @{ type = 'Gmsa'; name = 'CONTOSO\x$' } }
+
+                (Resolve-SqlInstallSecret -Settings $settings -Cache @{}).Agent | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Refuses a secret stored as plain text' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Get-Secret -MockWith { 'plain' }
+                $settings = @{ edition = 'Developer'; authenticationMode = 'Mixed'; saSecretName = 'SqlSa'; engineAccount = @{ type = 'Virtual' } }
+
+                { Resolve-SqlInstallSecret -Settings $settings -Cache @{} } | Should -Throw '*SecureString or a PSCredential*'
+            }
+        }
+    }
+
+    Context 'Find-SqlInstallLogSecret' {
+        It 'Finds a resolved secret value and secret patterns without returning them' {
+            $logs = Join-Path -Path $TestDrive -ChildPath 'scan-logs'
+            $null = New-Item -Path $logs -ItemType Directory
+            Set-Content -LiteralPath (Join-Path -Path $logs -ChildPath 'SQLN1.jsonl') -Value '{"Message":"login with Tr0ub4dor&3 failed"}'
+            Set-Content -LiteralPath (Join-Path -Path $logs -ChildPath 'transcript.txt') -Value 'Server=sql1;Password=Sup3rSecret!;'
+            Set-Content -LiteralPath (Join-Path -Path $logs -ChildPath 'clean.txt') -Value 'Step Spn: NoChange'
+
+            $findings = @(Find-SqlInstallLogSecret -Path $logs -SecretValue @('Tr0ub4dor&3'))
+
+            $findings.Count | Should -Be 2
+            ($findings | Where-Object -FilterScript { $_.File -eq 'SQLN1.jsonl' }).Rule | Should -Be 'ResolvedSecret'
+            ($findings | Where-Object -FilterScript { $_.File -eq 'transcript.txt' }).Rule | Should -Be 'ConnectionStringPassword'
+            ($findings | Out-String) | Should -Not -Match 'Tr0ub4dor'
+        }
+    }
+
+    Context 'Invoke-SqlInstallNode' {
+        BeforeAll {
+            $script:nodeData = @{
+                ComputerName = 'SQLN1'
+                Settings     = @{ instanceName = 'MSSQLSERVER'; tcpPort = 1433; edition = 'Developer' }
+                Origin       = @{}
+                Facts        = @{}
+            }
+            $script:testPackage = [pscustomobject]@{
+                ContentHash = 'ABC'
+                Definition  = @{ SqlVersion = '2022'; Topology = 'Standalone' }
+                Steps       = @(
+                    [pscustomobject]@{ Name = 'PowerPlan'; Phase = 'PreInstall'; RequiresReboot = $false }
+                    [pscustomobject]@{ Name = 'ErrorLog'; Phase = 'PostInstall'; RequiresReboot = $false }
+                    [pscustomobject]@{ Name = 'ServiceRestart'; Phase = 'PostInstall'; RequiresReboot = $false }
+                )
+            }
+        }
+
+        BeforeEach {
+            $script:runRoot = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            $script:nodeParameters = @{ Package = $script:testPackage; Node = $script:nodeData; Secrets = [pscustomobject]@{}; RunRoot = $script:runRoot }
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Open-SqlInstallSession -MockWith { 'session' }
+                Mock -CommandName Remove-PSSession -RemoveParameterType Session -MockWith { }
+                Mock -CommandName Restart-Computer -MockWith { }
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $true }
+                Mock -CommandName Set-SqlStepPowerPlan -MockWith { @{} }
+                Mock -CommandName Test-SqlStepErrorLogApplicable -MockWith { $true }
+                Mock -CommandName Test-SqlStepErrorLog -MockWith { $true }
+                Mock -CommandName Set-SqlStepErrorLog -MockWith { @{} }
+                Mock -CommandName Restart-DbaService -MockWith { }
+            }
+        }
+
+        It 'Reports no change when every step is in its desired state' {
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Succeeded'
+            $result.Changed | Should -Be 0
+            $result.Steps.Status | Should -Be @('NoChange', 'NoChange', 'NoChange')
+            (Get-Content -LiteralPath (Join-Path -Path $script:runRoot -ChildPath 'state\SQLN1.json') -Raw | ConvertFrom-Json).Status | Should -Be 'Completed'
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Set-SqlStepPowerPlan -Times 0 -Exactly
+                Should -Invoke -CommandName Restart-DbaService -Times 0 -Exactly
+            }
+        }
+
+        It 'Runs Set only when Test fails and tests again afterwards' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $script:powerPlanSet = $false
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $script:powerPlanSet }
+                Mock -CommandName Set-SqlStepPowerPlan -MockWith { $script:powerPlanSet = $true; @{ Message = 'done' } }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Changed | Should -Be 1
+            $result.Steps[0].Status | Should -Be 'Changed'
+            $result.Steps[0].Message | Should -Be 'done'
+            $log = Get-Content -LiteralPath (Join-Path -Path $script:runRoot -ChildPath 'logs\SQLN1.jsonl') | ConvertFrom-Json
+            ($log | Where-Object -FilterScript { $_.Event -eq 'Step' }).Step | Should -Be @('PowerPlan', 'ErrorLog', 'ServiceRestart')
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Set-SqlStepPowerPlan -Times 1 -Exactly
+                Should -Invoke -CommandName Test-SqlStepPowerPlan -Times 2 -Exactly
+            }
+        }
+
+        It 'Changes nothing and writes no checkpoint with -WhatIf' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $false }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot -WhatIf
+            }
+
+            $result.Steps[0].Status | Should -Be 'WouldChange'
+            $result.Changed | Should -Be 1
+            Test-Path -LiteralPath (Join-Path -Path $script:runRoot -ChildPath 'state\SQLN1.json') | Should -BeFalse
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Set-SqlStepPowerPlan -Times 0 -Exactly
+            }
+        }
+
+        It 'Restarts the node and reopens the session when a step needs it' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $script:powerPlanSet = $false
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $script:powerPlanSet }
+                Mock -CommandName Set-SqlStepPowerPlan -MockWith { $script:powerPlanSet = $true; @{ RebootRequired = $true } }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Succeeded'
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Restart-Computer -Times 1 -Exactly -ParameterFilter { $ComputerName -eq 'SQLN1' -and $Wait -and $For -eq 'WinRM' }
+                Should -Invoke -CommandName Open-SqlInstallSession -Times 2 -Exactly
+            }
+        }
+
+        It 'Stops at a failed step and resumes after the completed steps in the next run' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepErrorLog -MockWith { $false }
+                Mock -CommandName Set-SqlStepErrorLog -MockWith { throw 'access denied' }
+            }
+
+            $first = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $first.Status | Should -Be 'Failed'
+            $first.Error | Should -Match 'ErrorLog failed: access denied'
+            $first.Steps.Step | Should -Be @('PowerPlan', 'ErrorLog')
+            $checkpoint = Get-Content -LiteralPath (Join-Path -Path $script:runRoot -ChildPath 'state\SQLN1.json') -Raw | ConvertFrom-Json
+            $checkpoint.Status | Should -Be 'InProgress'
+            $checkpoint.CompletedSteps | Should -Be @('PowerPlan')
+
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { throw 'must not be tested again' }
+                Mock -CommandName Test-SqlStepErrorLog -MockWith { $true }
+            }
+            $second = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $second.Status | Should -Be 'Succeeded'
+            $second.Steps.Status | Should -Be @('Resumed', 'NoChange', 'NoChange')
+        }
+
+        It 'Fails a step whose test still finds a difference after Set' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $false }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Failed'
+            $result.Steps[0].Message | Should -Match 'still finds a difference'
+        }
+
+        It 'Restarts the SQL Server services when a step asks for it' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $script:errorLogSet = $false
+                Mock -CommandName Test-SqlStepErrorLog -MockWith { $script:errorLogSet }
+                Mock -CommandName Set-SqlStepErrorLog -MockWith { $script:errorLogSet = $true; @{ RestartSqlService = $true } }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Steps.Status | Should -Be @('NoChange', 'Changed', 'Changed')
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Restart-DbaService -Times 1 -Exactly -ParameterFilter { $SqlInstance -eq 'SQLN1' -and ($Type -join ',') -eq 'Engine,Agent' }
+            }
+        }
+
+        It 'Skips a step that does not apply' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepErrorLogApplicable -MockWith { $false }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Steps[1].Status | Should -Be 'NotApplicable'
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Test-SqlStepErrorLog -Times 0 -Exactly
+            }
+        }
+
+        It 'Reports a node it cannot reach as failed without throwing' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Open-SqlInstallSession -MockWith { throw 'WinRM cannot complete the operation.' }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Failed'
+            $result.Error | Should -Match 'WinRM'
+        }
+    }
+
+    Context 'Invoke-SqlInstall' {
+        BeforeEach {
+            $script:runParameters = @{ PackagePath = $script:packagePath; RunRoot = (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))) }
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Start-Transcript -MockWith { }
+                Mock -CommandName Stop-Transcript -MockWith { }
+                Mock -CommandName Import-SqlInstallRequiredModule -MockWith { }
+                Mock -CommandName Resolve-SqlInstallSecret -MockWith { [pscustomobject]@{} }
+                Mock -CommandName Invoke-SqlInstallNode -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.NodeResult'; ComputerName = 'SQLN1'; Status = 'Succeeded'; Changed = 2; Error = $null; Steps = @() } }
+                Mock -CommandName Invoke-SqlInstallValidation -MockWith { [pscustomobject]@{ ComputerName = 'SQLN1'; Passed = 7; Failed = 0 } }
+            }
+        }
+
+        It 'Succeeds and validates every node' {
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Succeeded'
+            $result.Changed | Should -Be 2
+            $result.Validation.Passed | Should -Be 7
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Import-SqlInstallRequiredModule -Times 1 -Exactly -ParameterFilter { $RequiredModules.dbatools }
+                Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 1 -Exactly
+            }
+        }
+
+        It 'Skips validation with -WhatIf' {
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot -WhatIf
+            }
+
+            $result.Preview | Should -BeTrue
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Invoke-SqlInstallNode -Times 1 -Exactly -ParameterFilter { [bool]$PesterBoundParameters['WhatIf'] }
+                Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly
+            }
+        }
+
+        It 'Fails when <Name>' -ForEach @(
+            @{ Name = 'a node fails'; NodeStatus = 'Failed'; FailedTests = 0 }
+            @{ Name = 'an end-state test fails'; NodeStatus = 'Succeeded'; FailedTests = 1 }
+        ) {
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ NodeStatus = $NodeStatus; FailedTests = $FailedTests } -ScriptBlock {
+                param ($NodeStatus, $FailedTests)
+                $script:nodeStatus = $NodeStatus
+                $script:failedTests = $FailedTests
+                Mock -CommandName Invoke-SqlInstallNode -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.NodeResult'; ComputerName = 'SQLN1'; Status = $script:nodeStatus; Changed = 0; Error = 'x'; Steps = @() } }
+                Mock -CommandName Invoke-SqlInstallValidation -MockWith { [pscustomobject]@{ ComputerName = 'SQLN1'; Passed = 6; Failed = $script:failedTests } }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Failed'
+        }
+
+        It 'Fails when a resolved secret appears in a log' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Resolve-SqlInstallSecret -MockWith {
+                    $Cache['SqlSaPassword'] = [System.Net.NetworkCredential]::new('', 'Leaked-Value-42').SecurePassword
+                    [pscustomobject]@{}
+                }
+                Mock -CommandName Invoke-SqlInstallNode -MockWith {
+                    Set-Content -LiteralPath (Join-Path -Path $RunRoot -ChildPath 'logs\SQLN1.jsonl') -Value '{"Message":"Leaked-Value-42"}'
+                    [pscustomobject]@{ PSTypeName = 'SqlInstall.NodeResult'; ComputerName = 'SQLN1'; Status = 'Succeeded'; Changed = 0; Error = $null; Steps = @() }
+                }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Failed'
+            $result.LogFindings.Rule | Should -Contain 'ResolvedSecret'
+        }
+
+        It 'Refuses a computer name that is not in the package' {
+            InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                { Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot -ComputerName 'OTHER' } | Should -Throw '*no node named OTHER*'
+            }
+        }
+    }
+}

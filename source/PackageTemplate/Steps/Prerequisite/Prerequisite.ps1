@@ -1,0 +1,100 @@
+function Get-SqlStepPrerequisiteFinding {
+    <#
+    .SYNOPSIS
+        Lists what keeps the node from installing SQL Server.
+
+    .DESCRIPTION
+        Returns one finding per problem. Only a pending restart can be fixed
+        by the step; every other finding needs the node owner.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-SqlStepPrerequisiteFinding -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $minimumBuild = @{ '2017' = 14393; '2019' = 14393; '2022' = 14393; '2025' = 17763 }
+    $info = Get-SqlInstallNodeInfo -Context $Context
+
+    $required = $minimumBuild[$Context.SqlVersion]
+    if ($required -and $info.OsBuild -lt $required) {
+        [pscustomobject]@{ Fixable = $false; Message = "SQL Server $($Context.SqlVersion) needs Windows build $required or later; the node runs $($info.OsCaption) build $($info.OsBuild)." }
+    }
+
+    $letters = @($info.Volumes | ForEach-Object -Process { $_.Letter })
+    foreach ($field in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
+        $path = [string]$Context.Settings[$field]
+        if ($path.Length -gt 0 -and $path.Substring(0, 1) -notin $letters) {
+            [pscustomobject]@{ Fixable = $false; Message = "Drive $($path.Substring(0, 1)): for $field does not exist on the node." }
+        }
+    }
+
+    $systemDrive = $info.Volumes | Where-Object -FilterScript { $_.Letter -eq 'C' } | Select-Object -First 1
+    if ($systemDrive -and $systemDrive.FreeGB -lt 6) {
+        [pscustomobject]@{ Fixable = $false; Message = "Drive C: has $($systemDrive.FreeGB) GB free; setup needs at least 6 GB." }
+    }
+
+    if ($info.PendingReboot) {
+        [pscustomobject]@{ Fixable = $true; Message = 'A restart is pending.' }
+    }
+}
+
+function Test-SqlStepPrerequisite {
+    <#
+    .SYNOPSIS
+        Tests that the node meets the install prerequisites.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Test-SqlStepPrerequisite -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    @(Get-SqlStepPrerequisiteFinding -Context $Context).Count -eq 0
+}
+
+function Set-SqlStepPrerequisite {
+    <#
+    .SYNOPSIS
+        Requests a restart for a pending restart; stops on every other finding.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Set-SqlStepPrerequisite -Context $Context
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([hashtable])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $findings = @(Get-SqlStepPrerequisiteFinding -Context $Context)
+    $blocking = @($findings | Where-Object -FilterScript { -not $_.Fixable })
+    if ($blocking.Count -gt 0) {
+        throw ($blocking.Message -join ' ')
+    }
+    if ($findings.Count -gt 0 -and $PSCmdlet.ShouldProcess($Context.ComputerName, 'Restart to clear the pending restart')) {
+        return @{ RebootRequired = $true; Message = 'Restarted the node to clear a pending restart.' }
+    }
+    @{}
+}

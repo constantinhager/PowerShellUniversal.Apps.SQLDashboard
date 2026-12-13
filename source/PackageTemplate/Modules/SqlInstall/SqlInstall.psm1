@@ -1,0 +1,1640 @@
+#Requires -Version 7.4
+
+Set-StrictMode -Version 1.0
+
+$script:PhaseName = @('PreInstall', 'Cluster', 'Install', 'HighAvailability', 'PostInstall', 'Validate')
+$script:PackageRoot = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath '..\..'))
+$script:NodeMediaRoot = 'C:\SqlInstallWizard\Media'
+
+# Every step is Steps/<Name>/<Name>.ps1; its functions become private functions of this module.
+foreach ($stepScript in Get-ChildItem -Path (Join-Path -Path $script:PackageRoot -ChildPath 'Steps') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue) {
+    if ($stepScript.BaseName -ceq $stepScript.Directory.Name) {
+        . $stepScript.FullName
+    }
+}
+
+#region Package
+
+function Get-SqlInstallContentHash {
+    <#
+    .SYNOPSIS
+        Computes the content hash of a package folder.
+
+    .DESCRIPTION
+        Lists every file except manifest.json at the root as "<relative path
+        with /> <SHA-256>", sorts the lines ordinally, joins them with LF, and
+        returns the SHA-256 of that text. The generator uses the same rule.
+
+    .PARAMETER Path
+        Folder of the extracted package.
+
+    .EXAMPLE
+        (Get-SqlInstallContentHash -Path .).ContentHash
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Path
+    )
+
+    $rootPath = [System.IO.Path]::GetFullPath($Path).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    $lineList = foreach ($file in Get-ChildItem -LiteralPath $rootPath -Recurse -File -Force) {
+        $relativePath = $file.FullName.Substring($rootPath.Length + 1).Replace('\', '/')
+        if ($relativePath -ceq 'manifest.json') {
+            continue
+        }
+        '{0} {1}' -f $relativePath, (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+    }
+
+    $lines = [string[]]@($lineList)
+    [System.Array]::Sort($lines, [System.StringComparer]::Ordinal)
+    [pscustomobject]@{
+        ContentHash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($lines -join "`n")))
+        Lines       = $lines
+    }
+}
+
+function Get-SqlInstallStep {
+    <#
+    .SYNOPSIS
+        Reads and checks the step manifests of a package.
+
+    .DESCRIPTION
+        Reads Steps/<Name>/step.psd1 with Import-PowerShellDataFile, checks
+        the required fields, the phase, the scope, the idempotence promise,
+        and that the step script defines Test-SqlStep<Name> and
+        Set-SqlStep<Name>. Returns the steps for the topology in run order:
+        phase, then Order, then name.
+
+    .PARAMETER Path
+        Steps folder of the package.
+
+    .PARAMETER Topology
+        Topology of the definition; steps that do not list it are left out.
+
+    .EXAMPLE
+        Get-SqlInstallStep -Path .\Steps -Topology Standalone
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Path,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Topology
+    )
+
+    $requiredField = @('Name', 'Version', 'Owner', 'Description', 'Phase', 'Order', 'Scope', 'Topologies', 'RequiresReboot', 'Idempotent')
+    $stepList = foreach ($folder in Get-ChildItem -LiteralPath $Path -Directory) {
+        $manifestPath = Join-Path -Path $folder.FullName -ChildPath 'step.psd1'
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+            throw "The step folder '$($folder.Name)' has no step.psd1."
+        }
+        $manifest = Import-PowerShellDataFile -LiteralPath $manifestPath
+
+        $missing = @($requiredField | Where-Object -FilterScript { -not $manifest.ContainsKey($_) })
+        if ($missing.Count -gt 0) {
+            throw "The step '$($folder.Name)' misses the manifest field(s) $($missing -join ', ')."
+        }
+        if ($manifest.Name -cne $folder.Name -or $manifest.Name -cnotmatch '^[A-Za-z][A-Za-z0-9]{1,40}$') {
+            throw "The step '$($folder.Name)' must have a name of letters and digits equal to its folder name."
+        }
+        if ($manifest.Phase -cnotin $script:PhaseName) {
+            throw "The step '$($manifest.Name)' has the unknown phase '$($manifest.Phase)'."
+        }
+        if ($manifest.Order -isnot [int]) {
+            throw "The step '$($manifest.Name)' must have a whole number as Order."
+        }
+        if ($manifest.Scope -cne 'EveryNode') {
+            throw "The step '$($manifest.Name)' has the scope '$($manifest.Scope)'; this orchestrator runs only EveryNode steps."
+        }
+        if ($manifest.Idempotent -ne $true) {
+            throw "The step '$($manifest.Name)' is not marked idempotent; every step must be safe to run again."
+        }
+        foreach ($verb in 'Test', 'Set') {
+            if (-not (Get-Command -Name "$verb-SqlStep$($manifest.Name)" -CommandType Function -ErrorAction SilentlyContinue)) {
+                throw "The step '$($manifest.Name)' does not define the function $verb-SqlStep$($manifest.Name)."
+            }
+        }
+
+        if ($Topology -cnotin @($manifest.Topologies)) {
+            continue
+        }
+
+        [pscustomobject]@{
+            PSTypeName     = 'SqlInstall.Step'
+            Name           = [string]$manifest.Name
+            Version        = [string]$manifest.Version
+            Phase          = [string]$manifest.Phase
+            PhaseIndex     = [array]::IndexOf($script:PhaseName, $manifest.Phase)
+            Order          = [int]$manifest.Order
+            Scope          = [string]$manifest.Scope
+            RequiresReboot = [bool]$manifest.RequiresReboot
+            Description    = [string]$manifest.Description
+        }
+    }
+
+    @($stepList) | Sort-Object -Property PhaseIndex, Order, Name
+}
+
+function Import-SqlInstallPackage {
+    <#
+    .SYNOPSIS
+        Reads an extracted install package after checking its content hash.
+
+    .DESCRIPTION
+        Recomputes the content hash and refuses a package whose files differ
+        from manifest.json. Reads Definition.psd1, the node files, and
+        RequiredModules.psd1 only with Import-PowerShellDataFile, so package
+        data can never run as code, and reads the step manifests.
+
+    .PARAMETER Path
+        Folder of the extracted package.
+
+    .EXAMPLE
+        Import-SqlInstallPackage -Path C:\Packages\Payroll-v3
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Path
+    )
+
+    $rootPath = [System.IO.Path]::GetFullPath($Path)
+    $manifestPath = Join-Path -Path $rootPath -ChildPath 'manifest.json'
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw "There is no manifest.json in '$rootPath'. Run the orchestrator from an extracted package."
+    }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+
+    $actual = Get-SqlInstallContentHash -Path $rootPath
+    if ($actual.ContentHash -ne $manifest.contentHash) {
+        throw "The package in '$rootPath' differs from its manifest: files were added, removed, or changed after generation. Extract the package again."
+    }
+
+    $definition = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $rootPath -ChildPath 'Definition.psd1')
+    if ($definition.PackageFormat -ne 1) {
+        throw "The package format $($definition.PackageFormat) is not supported by this orchestrator."
+    }
+
+    $nodeList = foreach ($nodeName in @($definition.Nodes)) {
+        if ($nodeName -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,14}$') {
+            throw "The package lists the invalid computer name '$nodeName'."
+        }
+        Import-PowerShellDataFile -LiteralPath (Join-Path -Path $rootPath -ChildPath "Nodes\$nodeName.psd1")
+    }
+
+    [pscustomobject]@{
+        PSTypeName      = 'SqlInstall.Package'
+        Path            = $rootPath
+        ContentHash     = $actual.ContentHash
+        Definition      = $definition
+        Nodes           = @($nodeList)
+        RequiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $rootPath -ChildPath 'RequiredModules.psd1')
+        Steps           = @(Get-SqlInstallStep -Path (Join-Path -Path $rootPath -ChildPath 'Steps') -Topology $definition.Topology)
+    }
+}
+
+function Import-SqlInstallRequiredModule {
+    <#
+    .SYNOPSIS
+        Imports the exact module versions the package pins.
+
+    .DESCRIPTION
+        Imports every module of RequiredModules.psd1 in its pinned version
+        into the global scope and fails fast when a version is not installed
+        on the run host.
+
+    .PARAMETER RequiredModules
+        Module names and versions from RequiredModules.psd1.
+
+    .EXAMPLE
+        Import-SqlInstallRequiredModule -RequiredModules @{ dbatools = '2.9.3' }
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $RequiredModules
+    )
+
+    $moduleNames = [string[]]@($RequiredModules.Keys)
+    [System.Array]::Sort($moduleNames, [System.StringComparer]::Ordinal)
+    foreach ($moduleName in $moduleNames) {
+        $version = [version]$RequiredModules[$moduleName]
+        $available = Get-Module -Name $moduleName -ListAvailable | Where-Object -FilterScript { $_.Version -eq $version } | Select-Object -First 1
+        if (-not $available) {
+            throw "The run host needs the module $moduleName $version. Install it with: Install-PSResource -Name $moduleName -Version $version"
+        }
+        Import-Module -Name $moduleName -RequiredVersion $version -Global -Force -ErrorAction Stop
+    }
+}
+
+#endregion
+
+#region Secrets
+
+function Resolve-SqlInstallSecret {
+    <#
+    .SYNOPSIS
+        Turns the secret references of a node into credentials in memory.
+
+    .DESCRIPTION
+        Reads every secret the node settings reference through
+        Microsoft.PowerShell.SecretManagement and returns the engine, agent,
+        and sa credentials and the product key. A gMSA becomes a credential
+        with an empty password, a virtual account none. Nothing is written to
+        disk. Resolved values are kept in the cache so each secret is read
+        once and the log scan can look for them.
+
+    .PARAMETER Settings
+        Effective settings of one node.
+
+    .PARAMETER Cache
+        Secret values by name, shared between the nodes of a run.
+
+    .EXAMPLE
+        Resolve-SqlInstallSecret -Settings $node.Settings -Cache @{}
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Settings,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [hashtable]
+        $Cache
+    )
+
+    $secretCache = $Cache
+    $readSecret = {
+        param ([string]$Name)
+        if ($secretCache.ContainsKey($Name)) {
+            return $secretCache[$Name]
+        }
+        if (-not (Get-Command -Name 'Get-Secret' -ErrorAction SilentlyContinue)) {
+            throw "The definition references the secret '$Name', but Microsoft.PowerShell.SecretManagement is not available on the run host. Install it and register a vault that holds the secret."
+        }
+        $value = Get-Secret -Name $Name -ErrorAction Stop
+        $secureValue = if ($value -is [pscredential]) {
+            $value.Password
+        }
+        elseif ($value -is [securestring]) {
+            $value
+        }
+        else {
+            throw "The secret '$Name' must be stored as a SecureString or a PSCredential."
+        }
+        $secretCache[$Name] = $secureValue
+        $secureValue
+    }
+
+    $readAccount = {
+        param ($Account)
+        if ($Account -isnot [System.Collections.IDictionary]) {
+            return $null
+        }
+        switch -CaseSensitive ($Account['type']) {
+            'Gmsa' {
+                [pscredential]::new([string]$Account['name'], [securestring]::new())
+            }
+            'DomainUser' {
+                [pscredential]::new([string]$Account['name'], (& $readSecret ([string]$Account['secretName'])))
+            }
+            default {
+                $null
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        PSTypeName = 'SqlInstall.Secrets'
+        Engine     = & $readAccount $Settings['engineAccount']
+        Agent      = if ($Settings['edition'] -cne 'Express') { & $readAccount $Settings['agentAccount'] } else { $null }
+        Sa         = if ($Settings['authenticationMode'] -ceq 'Mixed') { [pscredential]::new('sa', (& $readSecret ([string]$Settings['saSecretName']))) } else { $null }
+        ProductKey = if ($Settings['productKeySecret']) { & $readSecret ([string]$Settings['productKeySecret']) } else { $null }
+    }
+}
+
+function Find-SqlInstallLogSecret {
+    <#
+    .SYNOPSIS
+        Scans the run logs for secrets.
+
+    .DESCRIPTION
+        Looks in every log file for the plain values of the secrets resolved
+        in this run and for private keys, passwords in connection strings,
+        AWS keys, GitHub tokens, and JSON web tokens. Returns the file and the
+        rule of each finding, never the value.
+
+    .PARAMETER Path
+        Logs folder of the run.
+
+    .PARAMETER SecretValue
+        Plain values of the secrets resolved in this run.
+
+    .EXAMPLE
+        Find-SqlInstallLogSecret -Path $runRoot\logs -SecretValue @()
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Path,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]
+        $SecretValue = @()
+    )
+
+    $rules = [ordered]@{
+        PrivateKey               = '-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----'
+        ConnectionStringPassword = '(?i)\b(password|pwd)\s*=\s*[^;''"\s$]{4,}\s*;'
+        AwsAccessKey             = '\bAKIA[0-9A-Z]{16}\b'
+        GitHubToken              = '\bgh[pousr]_[A-Za-z0-9]{36,}\b'
+        JsonWebToken             = '\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+    }
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        return
+    }
+
+    foreach ($file in Get-ChildItem -LiteralPath $Path -Recurse -File) {
+        $text = [System.IO.File]::ReadAllText($file.FullName)
+        $foundRule = [System.Collections.Generic.List[string]]::new()
+        foreach ($value in $SecretValue) {
+            if ($value.Length -ge 4 -and $text.Contains($value, [System.StringComparison]::Ordinal)) {
+                $foundRule.Add('ResolvedSecret')
+                break
+            }
+        }
+        foreach ($ruleName in $rules.Keys) {
+            if ($text -match $rules[$ruleName]) {
+                $foundRule.Add($ruleName)
+            }
+        }
+        foreach ($ruleName in $foundRule) {
+            [pscustomobject]@{
+                PSTypeName = 'SqlInstall.SecretFinding'
+                File       = $file.Name
+                Rule       = $ruleName
+            }
+        }
+    }
+}
+
+#endregion
+
+#region Node access
+
+function Open-SqlInstallSession {
+    <#
+    .SYNOPSIS
+        Opens a WinRM session to a node, retrying while it starts up.
+
+    .PARAMETER ComputerName
+        Node to connect to.
+
+    .PARAMETER Credential
+        Credential for WinRM; the run identity when omitted.
+
+    .PARAMETER RetryCount
+        Number of attempts before the error is reported.
+
+    .EXAMPLE
+        Open-SqlInstallSession -ComputerName SQL1
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.Runspaces.PSSession])]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $ComputerName,
+
+        [Parameter()]
+        [pscredential]
+        $Credential,
+
+        [Parameter()]
+        [ValidateRange(1, 60)]
+        [int]
+        $RetryCount = 1
+    )
+
+    $sessionParameters = @{ ComputerName = $ComputerName; ErrorAction = 'Stop' }
+    if ($Credential) {
+        $sessionParameters['Credential'] = $Credential
+    }
+
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            return New-PSSession @sessionParameters
+        }
+        catch {
+            if ($attempt -ge $RetryCount) {
+                throw
+            }
+            Start-Sleep -Seconds 15
+        }
+    }
+}
+
+function Restart-SqlInstallNode {
+    <#
+    .SYNOPSIS
+        Restarts a node, waits for WinRM, and reopens the context's session.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Restart-SqlInstallNode -Context $Context
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    if (-not $PSCmdlet.ShouldProcess($Context.ComputerName, 'Restart the computer')) {
+        return
+    }
+
+    if ($Context.Session) {
+        Remove-PSSession -Session $Context.Session -ErrorAction SilentlyContinue -WhatIf:$false
+        $Context.Session = $null
+    }
+
+    $restartParameters = @{
+        ComputerName = $Context.ComputerName
+        Wait         = $true
+        For          = 'WinRM'
+        Timeout      = 1800
+        Delay        = 15
+        Force        = $true
+        ErrorAction  = 'Stop'
+    }
+    if ($Context.Credential) {
+        $restartParameters['Credential'] = $Context.Credential
+    }
+    Restart-Computer @restartParameters
+    $Context.Session = Open-SqlInstallSession -ComputerName $Context.ComputerName -Credential $Context.Credential -RetryCount 20
+}
+
+function Get-SqlInstallCredentialParameter {
+    <#
+    .SYNOPSIS
+        Returns the -Credential splat for computer-level dbatools commands.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        $credential = Get-SqlInstallCredentialParameter -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $splat = @{}
+    if ($Context.Credential) {
+        $splat['Credential'] = $Context.Credential
+    }
+    $splat
+}
+
+function Get-SqlInstallNodeInfo {
+    <#
+    .SYNOPSIS
+        Reads operating system, hardware, volumes, and pending restarts of a node.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        (Get-SqlInstallNodeInfo -Context $Context).LogicalProcessors
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ScriptBlock {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem
+        $computer = Get-CimInstance -ClassName Win32_ComputerSystem
+        $renameOperation = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name 'PendingFileRenameOperations' -ErrorAction SilentlyContinue
+        $pendingReboot = (Test-Path -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
+            (Test-Path -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
+            ($null -ne $renameOperation)
+        $volumes = foreach ($disk in Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType = 3') {
+            [pscustomobject]@{
+                Letter = $disk.DeviceID.Substring(0, 1)
+                FreeGB = [long][math]::Floor($disk.FreeSpace / 1GB)
+                SizeGB = [long][math]::Floor($disk.Size / 1GB)
+            }
+        }
+        [pscustomobject]@{
+            OsBuild           = [int]$os.BuildNumber
+            OsCaption         = [string]$os.Caption
+            LogicalProcessors = [int]$computer.NumberOfLogicalProcessors
+            TotalMemoryMB     = [long]($computer.TotalPhysicalMemory / 1MB)
+            PendingReboot     = [bool]$pendingReboot
+            Volumes           = @($volumes)
+        }
+    }
+}
+
+function Get-SqlInstallWindowsFeature {
+    <#
+    .SYNOPSIS
+        Tests whether a Windows feature is installed on a node.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Name
+        Name of the Windows feature.
+
+    .EXAMPLE
+        Get-SqlInstallWindowsFeature -Context $Context -Name RSAT-AD-PowerShell
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Name
+    )
+
+    [bool](Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $Name -ScriptBlock {
+            param ($FeatureName)
+            (Get-WindowsFeature -Name $FeatureName).Installed
+        })
+}
+
+function Install-SqlInstallWindowsFeature {
+    <#
+    .SYNOPSIS
+        Installs a Windows feature on a node.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Name
+        Name of the Windows feature.
+
+    .EXAMPLE
+        Install-SqlInstallWindowsFeature -Context $Context -Name RSAT-AD-PowerShell
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Name
+    )
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $Name -ScriptBlock {
+        param ($FeatureName)
+        $result = Install-WindowsFeature -Name $FeatureName -ErrorAction Stop
+        [pscustomobject]@{ Success = [bool]$result.Success; RebootRequired = [string]$result.RestartNeeded -eq 'Yes' }
+    }
+}
+
+function Get-SqlInstallGmsaName {
+    <#
+    .SYNOPSIS
+        Returns the distinct gMSA names of the engine and agent accounts.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-SqlInstallGmsaName -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $names = foreach ($field in 'engineAccount', 'agentAccount') {
+        $account = $Context.Settings[$field]
+        if ($account -is [System.Collections.IDictionary] -and $account['type'] -ceq 'Gmsa') {
+            [string]$account['name']
+        }
+    }
+    foreach ($name in @($names | Sort-Object -Unique)) {
+        $name
+    }
+}
+
+function Test-SqlInstallGmsa {
+    <#
+    .SYNOPSIS
+        Tests on the node whether it can retrieve a gMSA password.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Name
+        gMSA as DOMAIN\name$.
+
+    .EXAMPLE
+        Test-SqlInstallGmsa -Context $Context -Name 'CONTOSO\sqlsvc$'
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Name
+    )
+
+    $identity = $Name -replace '^.*\\', ''
+    if ($identity -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,14}\$$') {
+        throw "'$Name' is not a gMSA name."
+    }
+    # A WinRM session cannot pass the user's credentials on to the domain controller (double hop),
+    # and only the computer account matters here, so the test runs as SYSTEM in a scheduled task.
+    $result = Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $identity -ScriptBlock {
+        param ($Identity)
+        $taskName = 'SqlInstallWizard-GmsaTest'
+        $resultPath = Join-Path -Path $env:ProgramData -ChildPath 'SqlInstallWizard\gmsa-test.txt'
+        $null = New-Item -Path (Split-Path -Path $resultPath -Parent) -ItemType Directory -Force
+        Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
+
+        $command = "Import-Module ActiveDirectory; [string](Test-ADServiceAccount -Identity '$Identity') | Set-Content -LiteralPath '$resultPath'"
+        $encoded = [System.Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($command))
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
+        $null = Register-ScheduledTask -TaskName $taskName -Action $action -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Force
+        try {
+            Start-ScheduledTask -TaskName $taskName
+            $deadline = (Get-Date).AddMinutes(2)
+            while (-not (Test-Path -LiteralPath $resultPath) -and (Get-Date) -lt $deadline) {
+                Start-Sleep -Seconds 2
+            }
+            if (-not (Test-Path -LiteralPath $resultPath)) {
+                throw 'The gMSA test task gave no result within 2 minutes.'
+            }
+            (Get-Content -LiteralPath $resultPath -Raw).Trim()
+        }
+        finally {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+            Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $result -eq 'True'
+}
+
+function Get-SqlInstallMediaPath {
+    <#
+    .SYNOPSIS
+        Returns the setup and update folders that setup uses on the node.
+
+    .DESCRIPTION
+        In media mode Copy the folders are below C:\SqlInstallWizard\Media on
+        the node; otherwise setup reads the shares directly.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        (Get-SqlInstallMediaPath -Context $Context).Setup
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $settings = $Context.Settings
+    if ($settings['mediaMode'] -ceq 'Copy') {
+        $versionRoot = Join-Path -Path $Context.NodeMediaRoot -ChildPath "SQL$($Context.SqlVersion)"
+        @{
+            Setup   = Join-Path -Path $versionRoot -ChildPath 'Setup'
+            Updates = if ($settings['updatePath']) { Join-Path -Path $versionRoot -ChildPath 'Updates' } else { $null }
+        }
+    }
+    else {
+        @{
+            Setup   = [string]$settings['mediaPath']
+            Updates = if ($settings['updatePath']) { [string]$settings['updatePath'] } else { $null }
+        }
+    }
+}
+
+function Get-SqlInstallSourceFileHash {
+    <#
+    .SYNOPSIS
+        Returns relative path and SHA-256 of every file below a folder on the run host.
+
+    .PARAMETER Path
+        Folder on the run host or a share.
+
+    .EXAMPLE
+        Get-SqlInstallSourceFileHash -Path \\fileserver\media\SQL2022
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Path
+    )
+
+    $rootPath = $Path.TrimEnd('\')
+    $hashes = @{}
+    foreach ($file in Get-ChildItem -LiteralPath $rootPath -Recurse -File -ErrorAction Stop) {
+        $hashes[$file.FullName.Substring($rootPath.Length + 1)] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+    }
+    $hashes
+}
+
+function Get-SqlInstallNodeFileHash {
+    <#
+    .SYNOPSIS
+        Returns relative path and SHA-256 of every file below a folder on the node.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Path
+        Folder on the node.
+
+    .EXAMPLE
+        Get-SqlInstallNodeFileHash -Context $Context -Path C:\SqlInstallWizard\Media\SQL2022\Setup
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Path
+    )
+
+    $pairs = Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $Path -ScriptBlock {
+        param ($RootPath)
+        if (Test-Path -LiteralPath $RootPath -PathType Container) {
+            foreach ($file in Get-ChildItem -LiteralPath $RootPath -Recurse -File) {
+                [pscustomobject]@{
+                    Path = $file.FullName.Substring($RootPath.TrimEnd('\').Length + 1)
+                    Hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+                }
+            }
+        }
+    }
+
+    $hashes = @{}
+    foreach ($pair in $pairs) {
+        $hashes[$pair.Path] = $pair.Hash
+    }
+    $hashes
+}
+
+function Copy-SqlInstallMedia {
+    <#
+    .SYNOPSIS
+        Copies a media folder from the run host to the node over the WinRM session.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Source
+        Folder on the run host or a share.
+
+    .PARAMETER Destination
+        Folder on the node.
+
+    .EXAMPLE
+        Copy-SqlInstallMedia -Context $Context -Source \\fs\SQL2022 -Destination C:\SqlInstallWizard\Media\SQL2022\Setup
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Source,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Destination
+    )
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $Destination -ScriptBlock {
+        param ($TargetPath)
+        $null = New-Item -Path $TargetPath -ItemType Directory -Force
+    }
+    Copy-Item -Path (Join-Path -Path $Source -ChildPath '*') -Destination $Destination -ToSession $Context.Session -Recurse -Force -ErrorAction Stop
+}
+
+function Get-SqlInstallSqlService {
+    <#
+    .SYNOPSIS
+        Returns the engine service of the instance on the node, or nothing.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-SqlInstallSqlService -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList ([string]$Context.Settings['instanceName']) -ScriptBlock {
+        param ($InstanceName)
+        $serviceName = if ($InstanceName -eq 'MSSQLSERVER') { 'MSSQLSERVER' } else { 'MSSQL$' + $InstanceName }
+        $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if ($service) {
+            [pscustomobject]@{ Name = $service.Name; Status = [string]$service.Status }
+        }
+    }
+}
+
+function Get-SqlInstallTcpPort {
+    <#
+    .SYNOPSIS
+        Reads the static and dynamic TCP ports of the instance from the node registry.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        (Get-SqlInstallTcpPort -Context $Context).TcpPort
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList ([string]$Context.Settings['instanceName']) -ScriptBlock {
+        param ($InstanceName)
+        $instanceId = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue).$InstanceName
+        if ($instanceId) {
+            $ipAll = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$instanceId\MSSQLServer\SuperSocketNetLib\Tcp\IPAll"
+            [pscustomobject]@{ TcpPort = [string]$ipAll.TcpPort; TcpDynamicPorts = [string]$ipAll.TcpDynamicPorts }
+        }
+    }
+}
+
+#endregion
+
+#region Run
+
+function Get-SqlInstallInstanceName {
+    <#
+    .SYNOPSIS
+        Returns the instance name for computer-level commands and the address for SQL connections.
+
+    .DESCRIPTION
+        SqlInstance is NODE for the default instance and NODE\NAME for a
+        named one. SqlConnection is NODE,port, which reaches the instance
+        even on a non-default port without SQL Server Browser.
+
+    .PARAMETER ComputerName
+        Node name.
+
+    .PARAMETER Settings
+        Effective settings of the node.
+
+    .EXAMPLE
+        Get-SqlInstallInstanceName -ComputerName SQL1 -Settings $node.Settings
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $ComputerName,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Settings
+    )
+
+    [pscustomobject]@{
+        SqlInstance   = if ($Settings['instanceName'] -eq 'MSSQLSERVER') { $ComputerName } else { "$ComputerName\$($Settings['instanceName'])" }
+        SqlConnection = "$ComputerName,$($Settings['tcpPort'])"
+    }
+}
+
+function Initialize-SqlInstallContext {
+    <#
+    .SYNOPSIS
+        Creates the run context that every step receives.
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Node
+        Node data from Nodes/<ComputerName>.psd1.
+
+    .PARAMETER Secrets
+        Credentials from Resolve-SqlInstallSecret.
+
+    .PARAMETER Credential
+        WinRM credential; the run identity when omitted.
+
+    .PARAMETER Session
+        Open WinRM session to the node.
+
+    .PARAMETER State
+        Checkpoint state of the node.
+
+    .EXAMPLE
+        Initialize-SqlInstallContext -Package $package -Node $node -Secrets $secrets -Session $session -State $state
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Node,
+
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Secrets,
+
+        [Parameter()]
+        [pscredential]
+        $Credential,
+
+        [Parameter()]
+        [System.Object]
+        $Session,
+
+        [Parameter(Mandatory)]
+        [hashtable]
+        $State
+    )
+
+    $names = Get-SqlInstallInstanceName -ComputerName $Node['ComputerName'] -Settings $Node['Settings']
+    [pscustomobject]@{
+        PSTypeName    = 'SqlInstall.Context'
+        ComputerName  = [string]$Node['ComputerName']
+        Settings      = $Node['Settings']
+        Origin        = $Node['Origin']
+        Facts         = $Node['Facts']
+        SqlVersion    = [string]$Package.Definition['SqlVersion']
+        Topology      = [string]$Package.Definition['Topology']
+        SqlInstance   = $names.SqlInstance
+        SqlConnection = $names.SqlConnection
+        NodeMediaRoot = $script:NodeMediaRoot
+        Session       = $Session
+        Credential    = $Credential
+        Secrets       = $Secrets
+        State         = $State
+        Cache         = @{}
+    }
+}
+
+function Get-SqlInstallCheckpoint {
+    <#
+    .SYNOPSIS
+        Reads the checkpoint of a node, or starts a new one.
+
+    .DESCRIPTION
+        A checkpoint resumes only an unfinished run of the same package
+        content. After a completed run, or for other content, every step is
+        tested again.
+
+    .PARAMETER Path
+        Checkpoint file of the node.
+
+    .PARAMETER ContentHash
+        Content hash of the package.
+
+    .EXAMPLE
+        Get-SqlInstallCheckpoint -Path $statePath -ContentHash $package.ContentHash
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Path,
+
+        [Parameter(Mandatory)]
+        [string]
+        $ContentHash
+    )
+
+    $state = @{
+        ContentHash       = $ContentHash
+        Status            = 'InProgress'
+        CompletedSteps    = [System.Collections.Generic.List[string]]::new()
+        RestartSqlService = $false
+        Resumed           = $false
+    }
+
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $saved = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
+        if ($saved['ContentHash'] -eq $ContentHash -and $saved['Status'] -eq 'InProgress') {
+            foreach ($stepName in @($saved['CompletedSteps'])) {
+                if ($stepName) {
+                    $state.CompletedSteps.Add([string]$stepName)
+                }
+            }
+            $state.RestartSqlService = [bool]$saved['RestartSqlService']
+            $state.Resumed = $true
+        }
+    }
+    $state
+}
+
+function Save-SqlInstallCheckpoint {
+    <#
+    .SYNOPSIS
+        Writes the checkpoint of a node atomically.
+
+    .PARAMETER Path
+        Checkpoint file of the node.
+
+    .PARAMETER State
+        Checkpoint state to write.
+
+    .EXAMPLE
+        Save-SqlInstallCheckpoint -Path $statePath -State $state
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Path,
+
+        [Parameter(Mandatory)]
+        [hashtable]
+        $State
+    )
+
+    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($Path))
+    $data = [ordered]@{
+        ContentHash       = $State.ContentHash
+        Status            = $State.Status
+        CompletedSteps    = @($State.CompletedSteps)
+        RestartSqlService = [bool]$State.RestartSqlService
+    }
+    $temporaryPath = "$Path.tmp"
+    [System.IO.File]::WriteAllText($temporaryPath, (ConvertTo-Json -InputObject $data -Depth 4))
+    [System.IO.File]::Move($temporaryPath, $Path, $true)
+}
+
+function Write-SqlInstallLog {
+    <#
+    .SYNOPSIS
+        Appends one JSON line to the log of a node.
+
+    .PARAMETER Path
+        JSON log file of the node.
+
+    .PARAMETER Entry
+        Fields of the log entry; the time is added.
+
+    .EXAMPLE
+        Write-SqlInstallLog -Path $logPath -Entry @{ Event = 'NodeStart' }
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Path,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Entry
+    )
+
+    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($Path))
+    $line = [ordered]@{ Time = [datetime]::UtcNow.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture) }
+    foreach ($key in $Entry.Keys) {
+        $line[$key] = $Entry[$key]
+    }
+    [System.IO.File]::AppendAllText($Path, (ConvertTo-Json -InputObject $line -Compress -Depth 4) + "`n")
+}
+
+function Invoke-SqlInstallStep {
+    <#
+    .SYNOPSIS
+        Runs one step on one node: test, and set only when the test fails.
+
+    .DESCRIPTION
+        Skips a step whose Test-SqlStep<Name>Applicable function returns
+        false. Calls Set-SqlStep<Name> only when Test-SqlStep<Name> returns
+        false and -WhatIf is not set, restarts the node when the step needs
+        it, and tests again to prove the desired state. Never throws; a
+        failure is returned as the status Failed.
+
+    .PARAMETER Step
+        Step from Get-SqlInstallStep.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Invoke-SqlInstallStep -Step $step -Context $context
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Step,
+
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $newResult = {
+        param ([string]$Status, [string]$Message)
+        [pscustomobject]@{
+            PSTypeName = 'SqlInstall.StepResult'
+            Step       = $Step.Name
+            Phase      = $Step.Phase
+            Status     = $Status
+            Message    = $Message
+            DurationMs = [long]$watch.ElapsedMilliseconds
+        }
+    }
+
+    $testCommand = "Test-SqlStep$($Step.Name)"
+    $setCommand = "Set-SqlStep$($Step.Name)"
+    try {
+        $applicableCommand = "Test-SqlStep$($Step.Name)Applicable"
+        if ((Get-Command -Name $applicableCommand -ErrorAction SilentlyContinue) -and -not (& $applicableCommand -Context $Context)) {
+            return & $newResult 'NotApplicable' $null
+        }
+
+        try {
+            $inDesiredState = [bool](& $testCommand -Context $Context)
+        }
+        catch {
+            if ($WhatIfPreference) {
+                return & $newResult 'Unknown' "Cannot be tested before the earlier changes are made: $($_.Exception.Message)"
+            }
+            throw
+        }
+        if ($inDesiredState) {
+            return & $newResult 'NoChange' $null
+        }
+        if (-not $PSCmdlet.ShouldProcess($Context.ComputerName, "Run step $($Step.Name)")) {
+            return & $newResult 'WouldChange' $null
+        }
+
+        $setResult = & $setCommand -Context $Context -Confirm:$false
+        if ($setResult -isnot [System.Collections.IDictionary]) {
+            $setResult = @{}
+        }
+        if ($setResult['RestartSqlService']) {
+            $Context.State.RestartSqlService = $true
+        }
+        if ($Step.RequiresReboot -or $setResult['RebootRequired']) {
+            Restart-SqlInstallNode -Context $Context -Confirm:$false
+        }
+        if ($setResult['Status'] -ceq 'Warning') {
+            return & $newResult 'Warning' ([string]$setResult['Message'])
+        }
+        if (-not [bool](& $testCommand -Context $Context)) {
+            return & $newResult 'Failed' 'The step ran, but its test still finds a difference on the node.'
+        }
+        & $newResult 'Changed' ([string]$setResult['Message'])
+    }
+    catch {
+        & $newResult 'Failed' $_.Exception.Message
+    }
+}
+
+function Invoke-SqlInstallNode {
+    <#
+    .SYNOPSIS
+        Runs every step of the package on one node.
+
+    .DESCRIPTION
+        Opens a WinRM session, resumes from the node's checkpoint when an
+        earlier run of the same package stopped, and runs the steps in order.
+        Stops at the first failed step. Writes one JSON log line per step and
+        saves the checkpoint after each step unless -WhatIf is set. Returns a
+        summary and never throws.
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Node
+        Node data from Nodes/<ComputerName>.psd1.
+
+    .PARAMETER Secrets
+        Credentials from Resolve-SqlInstallSecret.
+
+    .PARAMETER Credential
+        WinRM credential; the run identity when omitted.
+
+    .PARAMETER RunRoot
+        Folder for logs and checkpoints on the run host.
+
+    .EXAMPLE
+        Invoke-SqlInstallNode -Package $package -Node $package.Nodes[0] -Secrets $secrets -RunRoot C:\Runs\Payroll
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Node,
+
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Secrets,
+
+        [Parameter()]
+        [pscredential]
+        $Credential,
+
+        [Parameter(Mandatory)]
+        [string]
+        $RunRoot
+    )
+
+    $computerName = [string]$Node['ComputerName']
+    $preview = [bool]$WhatIfPreference
+    $logPath = Join-Path -Path $RunRoot -ChildPath "logs\$computerName.jsonl"
+    $statePath = Join-Path -Path $RunRoot -ChildPath "state\$computerName.json"
+    $results = [System.Collections.Generic.List[object]]::new()
+    $status = 'Succeeded'
+    $errorMessage = $null
+    $context = $null
+
+    $state = Get-SqlInstallCheckpoint -Path $statePath -ContentHash $Package.ContentHash
+    try {
+        $session = Open-SqlInstallSession -ComputerName $computerName -Credential $Credential -RetryCount 3
+        $context = Initialize-SqlInstallContext -Package $Package -Node $Node -Secrets $Secrets -Credential $Credential -Session $session -State $state
+        Write-SqlInstallLog -Path $logPath -Entry ([ordered]@{ Event = 'NodeStart'; ComputerName = $computerName; ContentHash = $Package.ContentHash; Preview = $preview; Resumed = $state.Resumed })
+
+        foreach ($step in $Package.Steps) {
+            $result = if ($state.CompletedSteps -ccontains $step.Name) {
+                [pscustomobject]@{
+                    PSTypeName = 'SqlInstall.StepResult'
+                    Step       = $step.Name
+                    Phase      = $step.Phase
+                    Status     = 'Resumed'
+                    Message    = 'Completed in an earlier, interrupted run of this package.'
+                    DurationMs = [long]0
+                }
+            }
+            else {
+                Invoke-SqlInstallStep -Step $step -Context $context
+            }
+
+            $results.Add($result)
+            Write-SqlInstallLog -Path $logPath -Entry ([ordered]@{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Status = $result.Status; Message = $result.Message; DurationMs = $result.DurationMs })
+            Write-Information -MessageData ("[{0}] {1}/{2}: {3}{4}" -f $computerName, $result.Phase, $result.Step, $result.Status, $(if ($result.Message) { " - $($result.Message)" }))
+
+            if ($result.Status -ceq 'Failed') {
+                $status = 'Failed'
+                $errorMessage = "Step $($result.Step) failed: $($result.Message)"
+                break
+            }
+            if (-not $preview -and $result.Status -cne 'Resumed') {
+                $state.CompletedSteps.Add($step.Name)
+                Save-SqlInstallCheckpoint -Path $statePath -State $state
+            }
+        }
+
+        if ($status -ceq 'Succeeded' -and -not $preview) {
+            $state.Status = 'Completed'
+            Save-SqlInstallCheckpoint -Path $statePath -State $state
+        }
+    }
+    catch {
+        $status = 'Failed'
+        $errorMessage = $_.Exception.Message
+        Write-Information -MessageData "[$computerName] Failed: $errorMessage"
+    }
+    finally {
+        if ($context -and $context.Session) {
+            Remove-PSSession -Session $context.Session -ErrorAction SilentlyContinue -WhatIf:$false
+        }
+    }
+
+    Write-SqlInstallLog -Path $logPath -Entry ([ordered]@{ Event = 'NodeEnd'; ComputerName = $computerName; Status = $status; Error = $errorMessage })
+    $changeStatus = if ($preview) { 'WouldChange' } else { 'Changed' }
+    [pscustomobject]@{
+        PSTypeName   = 'SqlInstall.NodeResult'
+        ComputerName = $computerName
+        Status       = $status
+        Changed      = @($results | Where-Object -FilterScript { $_.Status -ceq $changeStatus -or $_.Status -ceq 'Warning' }).Count
+        Error        = $errorMessage
+        Steps        = $results.ToArray()
+    }
+}
+
+function Invoke-SqlInstallValidation {
+    <#
+    .SYNOPSIS
+        Runs the end-state Pester tests of the package against one node.
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Node
+        Node data from Nodes/<ComputerName>.psd1.
+
+    .PARAMETER Credential
+        WinRM credential; the run identity when omitted.
+
+    .PARAMETER RunRoot
+        Folder for logs and test results on the run host.
+
+    .EXAMPLE
+        Invoke-SqlInstallValidation -Package $package -Node $node -RunRoot C:\Runs\Payroll
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Node,
+
+        [Parameter()]
+        [pscredential]
+        $Credential,
+
+        [Parameter(Mandatory)]
+        [string]
+        $RunRoot
+    )
+
+    $computerName = [string]$Node['ComputerName']
+    $names = Get-SqlInstallInstanceName -ComputerName $computerName -Settings $Node['Settings']
+    $data = @{
+        ComputerName  = $computerName
+        SqlInstance   = $names.SqlInstance
+        SqlConnection = $names.SqlConnection
+        SqlVersion    = [string]$Package.Definition['SqlVersion']
+        Settings      = $Node['Settings']
+        Credential    = $Credential
+    }
+
+    $resultPath = Join-Path -Path $RunRoot -ChildPath "tests\$computerName.xml"
+    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($resultPath))
+
+    $configuration = New-PesterConfiguration
+    $configuration.Run.Container = New-PesterContainer -Path (Join-Path -Path $Package.Path -ChildPath 'Tests\SqlServer.Tests.ps1') -Data $data
+    $configuration.Run.PassThru = $true
+    $configuration.TestResult.Enabled = $true
+    $configuration.TestResult.OutputPath = $resultPath
+    $configuration.Output.Verbosity = 'Detailed'
+    $testRun = Invoke-Pester -Configuration $configuration
+
+    [pscustomobject]@{
+        PSTypeName   = 'SqlInstall.ValidationResult'
+        ComputerName = $computerName
+        Passed       = [int]$testRun.PassedCount
+        Failed       = [int]$testRun.FailedCount + [int]$testRun.FailedBlocksCount + [int]$testRun.FailedContainersCount
+        ResultPath   = $resultPath
+    }
+}
+
+function Invoke-SqlInstall {
+    <#
+    .SYNOPSIS
+        Installs SQL Server on every node of an extracted package.
+
+    .DESCRIPTION
+        Checks the package, imports the pinned modules, resolves the secret
+        references, runs the steps on all nodes (one thread job per node when
+        there are several), runs the end-state tests, and scans the logs for
+        secrets. With -WhatIf every step is only tested and the changes it
+        would make are listed. Writes a transcript and one JSON log per node
+        below RunRoot. Returns a summary whose Status is Succeeded or Failed.
+
+    .PARAMETER PackagePath
+        Folder of the extracted package.
+
+    .PARAMETER RunRoot
+        Folder for logs, checkpoints, and test results. Defaults to
+        %ProgramData%\SqlInstallWizard\runs\<DefinitionName>-v<Version>.
+
+    .PARAMETER ComputerName
+        Runs only these nodes of the package.
+
+    .PARAMETER Credential
+        WinRM credential for the nodes; the run identity when omitted.
+
+    .PARAMETER ThrottleLimit
+        Number of nodes that run at the same time.
+
+    .EXAMPLE
+        Invoke-SqlInstall -PackagePath . -WhatIf
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $PackagePath,
+
+        [Parameter()]
+        [string]
+        $RunRoot,
+
+        [Parameter()]
+        [string[]]
+        $ComputerName,
+
+        [Parameter()]
+        [pscredential]
+        $Credential,
+
+        [Parameter()]
+        [ValidateRange(1, 64)]
+        [int]
+        $ThrottleLimit = 8
+    )
+
+    $package = Import-SqlInstallPackage -Path $PackagePath
+    if (-not $RunRoot) {
+        $RunRoot = Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath ('SqlInstallWizard\runs\{0}-v{1}' -f $package.Definition['DefinitionName'], $package.Definition['Version'])
+    }
+
+    $nodes = @($package.Nodes)
+    if ($ComputerName) {
+        $unknown = @($ComputerName | Where-Object -FilterScript { $_ -notin $nodes.ComputerName })
+        if ($unknown.Count -gt 0) {
+            throw "The package has no node named $($unknown -join ', ')."
+        }
+        $nodes = @($nodes | Where-Object -FilterScript { $_['ComputerName'] -in $ComputerName })
+    }
+
+    $preview = [bool]$WhatIfPreference
+    $logRoot = Join-Path -Path $RunRoot -ChildPath 'logs'
+    $null = [System.IO.Directory]::CreateDirectory($logRoot)
+    $transcriptPath = Join-Path -Path $logRoot -ChildPath ('transcript-{0}.txt' -f [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [System.Globalization.CultureInfo]::InvariantCulture))
+    $null = Start-Transcript -LiteralPath $transcriptPath -WhatIf:$false
+
+    $secretCache = @{}
+    $nodeResults = [System.Collections.Generic.List[object]]::new()
+    $validationResults = [System.Collections.Generic.List[object]]::new()
+    $runError = $null
+    try {
+        Write-Information -MessageData "Package $($package.Definition['DefinitionName']) version $($package.Definition['Version']), content hash $($package.ContentHash), $($nodes.Count) node(s)$(if ($preview) { ', preview only' })."
+        Import-SqlInstallRequiredModule -RequiredModules $package.RequiredModules
+
+        $secretsByNode = @{}
+        foreach ($node in $nodes) {
+            $secretsByNode[$node['ComputerName']] = Resolve-SqlInstallSecret -Settings $node['Settings'] -Cache $secretCache
+        }
+
+        if ($nodes.Count -eq 1) {
+            $nodeResults.Add((Invoke-SqlInstallNode -Package $package -Node $nodes[0] -Secrets $secretsByNode[$nodes[0]['ComputerName']] -Credential $Credential -RunRoot $RunRoot -WhatIf:$preview))
+        }
+        else {
+            $modulePath = Join-Path -Path $PSScriptRoot -ChildPath 'SqlInstall.psd1'
+            # Everything the thread needs comes in through its parameters.
+            $nodeJob = {
+                param ([string]$ModulePath, [object]$Package, [hashtable]$Node, [object]$Secrets, [pscredential]$Credential, [string]$RunRoot, [bool]$Preview)
+                $InformationPreference = 'Continue'
+                Import-Module -Name $ModulePath -ErrorAction Stop
+                Import-SqlInstallRequiredModule -RequiredModules $Package.RequiredModules
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -Credential $Credential -RunRoot $RunRoot -WhatIf:$Preview
+            }
+            $jobs = foreach ($node in $nodes) {
+                $jobArguments = @($modulePath, $package, $node, $secretsByNode[$node['ComputerName']], $Credential, $RunRoot, $preview)
+                Start-ThreadJob -Name "SqlInstall-$($node['ComputerName'])" -ThrottleLimit $ThrottleLimit -ArgumentList $jobArguments -ScriptBlock $nodeJob
+            }
+            $jobErrors = $null
+            foreach ($jobResult in Receive-Job -Job $jobs -Wait -AutoRemoveJob -ErrorAction SilentlyContinue -ErrorVariable jobErrors) {
+                if ($jobResult.PSObject.TypeNames -contains 'SqlInstall.NodeResult') {
+                    $nodeResults.Add($jobResult)
+                }
+            }
+            foreach ($node in $nodes) {
+                if ($node['ComputerName'] -notin $nodeResults.ComputerName) {
+                    $nodeResults.Add([pscustomobject]@{
+                            PSTypeName   = 'SqlInstall.NodeResult'
+                            ComputerName = [string]$node['ComputerName']
+                            Status       = 'Failed'
+                            Changed      = 0
+                            Error        = "The node job ended without a result: $(@($jobErrors) -join ' ')"
+                            Steps        = @()
+                        })
+                }
+            }
+        }
+
+        if (-not $preview -and @($nodeResults | Where-Object -FilterScript { $_.Status -cne 'Succeeded' }).Count -eq 0) {
+            foreach ($node in $nodes) {
+                $validationResults.Add((Invoke-SqlInstallValidation -Package $package -Node $node -Credential $Credential -RunRoot $RunRoot))
+            }
+        }
+    }
+    catch {
+        $runError = $_.Exception.Message
+        Write-Information -MessageData "Run failed: $runError"
+    }
+    finally {
+        $null = Stop-Transcript
+    }
+
+    $secretValues = foreach ($secureValue in $secretCache.Values) {
+        [System.Net.NetworkCredential]::new('', $secureValue).Password
+    }
+    $logFindings = @(Find-SqlInstallLogSecret -Path $logRoot -SecretValue @($secretValues))
+
+    $failed = $runError -or
+        @($nodeResults | Where-Object -FilterScript { $_.Status -cne 'Succeeded' }).Count -gt 0 -or
+        @($validationResults | Where-Object -FilterScript { $_.Failed -gt 0 }).Count -gt 0 -or
+        $logFindings.Count -gt 0
+    if ($logFindings.Count -gt 0) {
+        Write-Information -MessageData "Secrets found in the logs: $(($logFindings | ForEach-Object -Process { "$($_.File) ($($_.Rule))" }) -join ', '). Delete these logs."
+    }
+
+    $changed = ($nodeResults | Measure-Object -Property Changed -Sum).Sum
+    $summary = [pscustomobject]@{
+        PSTypeName  = 'SqlInstall.RunResult'
+        Status      = if ($failed) { 'Failed' } else { 'Succeeded' }
+        Preview     = $preview
+        Changed     = [int]$changed
+        Nodes       = $nodeResults.ToArray()
+        Validation  = $validationResults.ToArray()
+        LogFindings = $logFindings
+        RunRoot     = $RunRoot
+        Error       = $runError
+    }
+
+    $verb = if ($preview) { 'would change' } else { 'changed' }
+    Write-Information -MessageData ("{0}: {1} step(s) {2}{3}." -f $summary.Status, $summary.Changed, $verb, $(if ($summary.Changed -eq 0 -and -not $failed) { '; the nodes are in the desired state' }))
+    $summary
+}
+
+#endregion
