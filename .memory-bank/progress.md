@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1 on `main`; WP1 done on its branch.
+Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 next.
 
 ## Recent milestones
 
@@ -72,6 +72,7 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 done on its branch.
 - 2026-12-12: Spike code removed; `ai/s1-spike` merged into `main`.
 - 2026-12-13: WP1 data access layer: schema, migrations, seed, customer
   isolation; 220 tests green; mutation check proves isolation tests bite.
+- 2026-12-13: `ai/wp1-data-access` fast-forwarded into `main` and deleted.
 
 ## Stable capabilities
 
@@ -79,5 +80,5 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 done on its branch.
 
 ## Open work
 
-- Merge WP1, then WP2.
+- WP2 domain and validation.
 - Create a remote.

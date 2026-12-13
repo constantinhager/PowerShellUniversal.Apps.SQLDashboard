@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current focus
 
-WP1 data access layer done on `ai/wp1-data-access` (not merged yet): migration
+WP1 data access layer merged into `main` (2026-12-13): migration
 `0001-initial.sql`, seed data, `Update-SqlWizardDatabase` (public), and 16
 private data access functions behind a caller context. Build green with
 220 tests.
@@ -40,6 +40,6 @@ private data access functions behind a caller context. Build green with
 
 ## Next step
 
-Merge `ai/wp1-data-access` into `main`, then WP2 (definition schema, input
+WP2 on `ai/wp2-domain-validation` (definition schema, input
 validation, standalone topology validator, SQL lifecycle filter). WP6 decides
 which data access functions the app pages need exported.
