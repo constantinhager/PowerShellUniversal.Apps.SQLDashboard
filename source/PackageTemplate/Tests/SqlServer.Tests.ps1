@@ -33,7 +33,7 @@ param (
 
 Describe "SQL Server on $SqlInstance" {
     BeforeAll {
-        $script:server = Connect-DbaInstance -SqlInstance $SqlConnection -TrustServerCertificate:$TrustServerCertificate -EnableException
+        $script:server = Connect-DbaInstance -SqlInstance $SqlConnection -TrustServerCertificate:$TrustServerCertificate
         $script:credentialParameter = @{}
         if ($Credential) {
             $script:credentialParameter['Credential'] = $Credential

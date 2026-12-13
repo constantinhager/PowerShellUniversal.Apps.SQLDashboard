@@ -92,6 +92,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
 - 2026-12-13: Second LAB run: SQL 2022 installed as SYSTEM, Network and SPN
   changed; ResourceSetting failed on the self-signed certificate. Trust it per
   connection only without tlsThumbprint; 596 tests.
+- 2026-12-13: Third LAB run: Connect-DbaInstance has no -EnableException. QA test
+  now checks all template dbatools calls against dbatools 2.9.3; 597 tests.
 
 ## Stable capabilities
 

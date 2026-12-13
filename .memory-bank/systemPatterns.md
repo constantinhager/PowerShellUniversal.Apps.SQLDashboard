@@ -140,4 +140,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
    "Access is denied"). No CredSSP. Setup's configuration file lives in an
    ACL'd folder (SYSTEM, Administrators) and is deleted after setup.. SQL-level dbatools calls in steps go through `Connect-SqlInstallInstance`:
    encrypted, trusting the self-signed certificate only when no tlsThumbprint
-   is set; never change the process-wide dbatools trustcert default.
+   is set; never change the process-wide dbatools trustcert default.. dbatools 2.9.3 is in the build's `RequiredModules.psd1` only for the QA test
+   that checks template dbatools calls (AST, separate pwsh); a new splat
+   variable in the template must be added to that test's `splatKeys`.

@@ -974,7 +974,7 @@ function Connect-SqlInstallInstance {
     )
 
     $trustCertificate = [string]::IsNullOrEmpty([string]$Context.Settings['tlsThumbprint'])
-    Connect-DbaInstance -SqlInstance $Context.SqlConnection -TrustServerCertificate:$trustCertificate -EnableException
+    Connect-DbaInstance -SqlInstance $Context.SqlConnection -TrustServerCertificate:$trustCertificate
 }
 
 function Get-SqlInstallSourceFileHash {

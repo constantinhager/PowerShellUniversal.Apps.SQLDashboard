@@ -56,4 +56,50 @@ Describe 'Package template quality' -Tags 'TestQuality' {
         $requirement = $manifest.RequiredModules | Where-Object -FilterScript { $_.ModuleName -eq 'PSFramework' }
         $requirement.RequiredVersion | Should -Be $packagePins.PSFramework
     }
+
+    It 'Should call dbatools commands only with parameters the pinned dbatools version has' {
+        $dbatoolsVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath '..\Data\PackageDependencies.psd1')).dbatools
+        if (-not (Get-Module -Name 'dbatools' -ListAvailable | Where-Object -FilterScript { $_.Version -eq [version]$dbatoolsVersion })) {
+            Set-ItResult -Skipped -Because "dbatools $dbatoolsVersion is not installed; RequiredModules.psd1 pins it for this test"
+            return
+        }
+
+        # dbatools loads many assemblies, so the check runs in its own process.
+        $checkScript = Join-Path -Path $TestDrive -ChildPath 'Test-DbatoolsCall.ps1'
+        Set-Content -LiteralPath $checkScript -Value @'
+param ($TemplatePath, $Version)
+Import-Module -Name dbatools -RequiredVersion $Version -ErrorAction Stop
+# Splatted hashtables of the template and the parameters they carry.
+$splatKeys = @{ credential = @('Credential'); 'script:credentialParameter' = @('Credential'); toolParameters = @('SqlInstance', 'Database', 'EnableException', 'Confirm') }
+foreach ($file in Get-ChildItem -Path $TemplatePath -Recurse -Include '*.ps1', '*.psm1') {
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+    $calls = $ast.FindAll({ param ($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^\w+-Dba' }, $true)
+    foreach ($call in $calls) {
+        $name = $call.GetCommandName()
+        $where = '{0}:{1} {2}' -f $file.Name, $call.Extent.StartLineNumber, $name
+        $command = Get-Command -Name $name -Module dbatools -ErrorAction SilentlyContinue
+        if (-not $command) {
+            "$where does not exist"
+            continue
+        }
+        $used = @($call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } | ForEach-Object -Process { $_.ParameterName })
+        foreach ($splat in $call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }) {
+            if (-not $splatKeys.ContainsKey($splat.VariablePath.UserPath)) {
+                "$where splats @$($splat.VariablePath.UserPath), which this test does not know"
+                continue
+            }
+            $used += $splatKeys[$splat.VariablePath.UserPath]
+        }
+        $known = @($command.Parameters.Keys) + @($command.Parameters.Values | ForEach-Object -Process { $_.Aliases })
+        foreach ($parameter in $used | Where-Object { $_ -notin $known }) {
+            "$where has no parameter -$parameter"
+        }
+    }
+}
+'@
+        $problems = & (Join-Path -Path $PSHOME -ChildPath 'pwsh') -NoProfile -NonInteractive -File $checkScript -TemplatePath $script:templatePath -Version $dbatoolsVersion
+
+        $LASTEXITCODE | Should -Be 0
+        $problems | Should -BeNullOrEmpty
+    }
 }

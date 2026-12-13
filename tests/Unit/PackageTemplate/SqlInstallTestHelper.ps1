@@ -12,7 +12,7 @@ function Import-SqlInstallTestStub {
     #>
     $stubs = [ordered]@{
         'Get-Secret'                   = 'Name, Vault'
-        'Connect-DbaInstance'          = 'SqlInstance, [switch]$TrustServerCertificate, [switch]$EnableException'
+        'Connect-DbaInstance'          = 'SqlInstance, [switch]$TrustServerCertificate'
         'Test-DbaPowerPlan'            = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
         'Set-DbaPowerPlan'             = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
         'Get-DbaFirewallRule'          = 'SqlInstance, Type, [pscredential]$Credential, [switch]$EnableException'

@@ -58,7 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interrupted run from a checkpoint, writes a transcript and a JSON log per
   node, runs Pester end-state tests, and fails when a log holds a secret.
   Its SQL connections stay encrypted; it trusts the instance's self-signed
-  certificate only when the definition sets no TLS certificate.
+  certificate only when the definition sets no TLS certificate. A QA test
+  checks every dbatools call of the package template against the parameters
+  of the pinned dbatools version.
 - Built-in standalone steps: prerequisites, Active Directory module and gMSA
   check, media copy with hash check, power plan, instance install with SQL
   Server setup run as SYSTEM on the node (no CredSSP, no delegated
