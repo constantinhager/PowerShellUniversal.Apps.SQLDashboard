@@ -9,9 +9,9 @@ SQL Server 2022, topology Standalone, 2 node(s):
 
 Required modules on the run host:
 
-- PSFramework 1.15.479
-- Pester 6.3.0
-- dbatools 2.9.3
+- PSFramework 1.15.479 or later; the newest installed version is used
+- Pester 6.3.0 exactly
+- dbatools 2.9.3 or later; the newest installed version is used
 
 To install, extract the package on the run host and run in PowerShell 7.4 or later:
 

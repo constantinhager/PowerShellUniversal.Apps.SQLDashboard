@@ -96,7 +96,8 @@ P12 on 2026-12-12.
 | P10 | Rule N1 means the same content hash, not a byte-identical zip | The zip compressor can change with the .NET runtime of the current PSU release | Confirmed |
 | P11 | The module and the app run on PowerShell 7 only, in the app's own PSU environment `SqlInstallWizard` (type PowerShell 7) that the module ships in `.universal/environments.ps1`; neither the PSU integrated environment nor Windows PowerShell 5.1 is supported | Windows PowerShell 5.1 gets no new features; a dedicated process keeps the module's assemblies out of the PSU server process and away from other apps; one runtime halves the test matrix | Confirmed |
 | P12 | Spike S1 and all PSU tests run on the LAB PSU host with the built module copied there, never on a developer's own PSU installation | Results match the target setup, and developer machines stay unchanged | Confirmed |
-| P13 | PSFramework, pinned to 1.15.479, does logging and configuration in the app and the orchestrator. The app reads its database, package, and log folders from `SqlInstallWizard.*` settings and logs audit and access-denied messages as JSON lines. The orchestrator logs one JSON lines file per node and one per run and keeps only run-host settings (`SqlInstall.*`); what is installed comes only from package data | Its logging queue is safe across the parallel node jobs; administrators override settings with `Set-PSFConfig` and `Register-PSFConfig` instead of editing code; the pin works because the app runs in its own PSU environment (P11) | Proposed |
+| P13 | PSFramework does logging and configuration in the app and the orchestrator. Modules are not pinned exactly, except Pester: packages require dbatools and PSFramework in at least the tested version, and the run host uses its newest installed version; Pester stays at exactly 6.3.0; manifests use `ModuleVersion`, the build fetches `latest`. The app reads its database, package, and log folders from `SqlInstallWizard.*` settings and logs audit and access-denied messages as JSON lines. The orchestrator logs one JSON lines file per node and one per run and keeps only run-host settings (`SqlInstall.*`); what is installed comes only from package data | Its logging queue is safe across the parallel node jobs; administrators override settings with `Set-PSFConfig` and `Register-PSFConfig` instead of editing code; exact pins would need a release for every module release, while a QA test checks the template's dbatools calls against the newest dbatools on every build; Pester majors break test files | Confirmed |
+| P14 | SQL Server setup runs on the node as SYSTEM in a short-lived scheduled task, with a configuration file only SYSTEM and administrators can read, deleted after setup; CredSSP stays off | Setup over WinRM cannot validate gMSAs and groups in Active Directory (double hop); SYSTEM acts as the computer account and needs no delegated credentials | Confirmed |
 
 P8 to P10 resolve review findings F1, F3, and F5 of the engineering review on
 2026-12-10; all other findings F2 to F20 are worked into the sections below.
@@ -181,7 +182,7 @@ same kind of host starts it.
 flowchart LR
     eng["Engineer or<br/>pipeline agent"]
     subgraph rh["Run host, PowerShell 7"]
-        orch["Install-SqlServer.ps1<br/>pinned dbatools, Pester"]
+        orch["Install-SqlServer.ps1<br/>dbatools, PSFramework, Pester"]
         sm["SecretManagement vault<br/>resolves secret references"]
         log[("Transcript, JSON log,<br/>checkpoint per node")]
     end
@@ -198,7 +199,7 @@ flowchart LR
 ```
 
 - **Run host:** Windows Server or Windows client with PowerShell 7, the
-  pinned dbatools and Pester versions, `Microsoft.PowerShell.SecretManagement`
+  required dbatools, PSFramework, and Pester versions (P13), `Microsoft.PowerShell.SecretManagement`
   with a registered vault, read access to the media share, and WinRM (5985 or
   5986) to every node. The run identity is a local administrator on the nodes.
 - **Nodes:** WinRM enabled; no extra modules except what the prerequisite step
@@ -455,7 +456,7 @@ identity is its **content hash**.
   `Package` table, not in the package.
 - The package also holds no database ids or user names. Its files are
   `Definition.psd1`, `Nodes/<ComputerName>.psd1` (settings, origins, facts),
-  `RequiredModules.psd1` (pins from `Data/PackageDependencies.psd1`),
+  `RequiredModules.psd1` (requirements from `Data/PackageDependencies.psd1`),
   `README.md`, the template files except `.gitkeep`, and `manifest.json`.
   A template file that would replace a generated file stops generation.
   The template holds `Install-SqlServer.ps1`, the orchestrator module

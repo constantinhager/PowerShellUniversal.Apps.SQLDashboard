@@ -172,7 +172,9 @@ function New-SqlWizardPackage {
         $null = $readme.AppendLine('Required modules on the run host:')
         $null = $readme.AppendLine()
         foreach ($moduleName in $moduleNames) {
-            $null = $readme.AppendLine("- $moduleName $($requiredModules[$moduleName])")
+            $specification = $requiredModules[$moduleName]
+            $versionText = if ($specification['RequiredVersion']) { "$($specification['RequiredVersion']) exactly" } else { "$($specification['MinimumVersion']) or later; the newest installed version is used" }
+            $null = $readme.AppendLine("- $moduleName $versionText")
         }
         $null = $readme.AppendLine()
         $null = $readme.AppendLine('To install, extract the package on the run host and run in PowerShell 7.4 or later:')

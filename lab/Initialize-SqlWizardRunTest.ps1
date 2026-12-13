@@ -10,8 +10,8 @@
         - On SQLLabPSU1: copies the SQL Server 2022 media from an ISO in the
           LabSources to the media share \\SQLLabPSU1\Media\SQL2022, unless
           setup.exe is already there. No internet access is needed (spec N5).
-        - On SQLLabRUN1: installs the pinned dbatools and Pester versions for
-          PowerShell 7.
+        - On SQLLabRUN1: installs the newest dbatools and PSFramework and the
+          pinned Pester version for PowerShell 7.
         - Reads memory and cores of SQLLabSQL1, generates the package of a
           standalone definition for SQLLabSQL1 with the built module, copies it
           to SQLLabRUN1, and extracts it to C:\Packages.
@@ -147,25 +147,30 @@ if (-not $mediaReady) {
 }
 
 $requiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $moduleVersionPath -ChildPath 'Data\PackageDependencies.psd1')
-& $progress "Installing $(($requiredModules.GetEnumerator() | ForEach-Object -Process { "$($_.Key) $($_.Value)" }) -join ' and ') on the run host."
-Invoke-LabCommand -ComputerName $machines.RUN -ActivityName 'Install pinned modules for PowerShell 7' -NoDisplay -ArgumentList ($requiredModules.Keys -join ','), ($requiredModules.Values -join ',') -ScriptBlock {
-    param ($Names, $Versions)
+# name=version installs exactly that version; name= installs the newest version (plan P13).
+$moduleList = foreach ($name in $requiredModules.Keys) { '{0}={1}' -f $name, $requiredModules[$name]['RequiredVersion'] }
+& $progress "Installing $($requiredModules.Keys -join ', ') on the run host (Pester pinned, the others in their newest version)."
+Invoke-LabCommand -ComputerName $machines.RUN -ActivityName 'Install required modules for PowerShell 7' -NoDisplay -ArgumentList ($moduleList -join ',') -ScriptBlock {
+    param ($ModuleList)
     # Invoke-LabCommand runs Windows PowerShell; the run host uses PowerShell 7.
     $command = @"
-`$names = '$Names' -split ','
-`$versions = '$Versions' -split ','
-for (`$i = 0; `$i -lt `$names.Count; `$i++) {
-    if (-not (Get-Module -ListAvailable -Name `$names[`$i] | Where-Object Version -eq ([version]`$versions[`$i]))) {
-        Install-PSResource -Name `$names[`$i] -Version `$versions[`$i] -Scope AllUsers -TrustRepository -Reinstall
+foreach (`$entry in '$ModuleList' -split ',') {
+    `$name, `$version = `$entry -split '='
+    if (`$version) {
+        if (-not (Get-Module -ListAvailable -Name `$name | Where-Object Version -eq ([version]`$version))) {
+            Install-PSResource -Name `$name -Version `$version -Scope AllUsers -TrustRepository
+        }
+    }
+    else {
+        Install-PSResource -Name `$name -Scope AllUsers -TrustRepository
     }
 }
 "@
     & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -NonInteractive -Command $command
     if ($LASTEXITCODE) {
-        throw "Installing the pinned modules failed with exit code $LASTEXITCODE."
+        throw "Installing the required modules failed with exit code $LASTEXITCODE."
     }
 }
-
 & $progress "Reading memory and cores of $($machines.SQL)."
 $facts = Invoke-LabCommand -ComputerName $machines.SQL -ActivityName 'Read node facts' -PassThru -NoDisplay -ScriptBlock {
     $computer = Get-CimInstance -ClassName Win32_ComputerSystem
@@ -199,7 +204,7 @@ $answers = @{
 }
 $node = @{ ComputerName = $machines.SQL; MemoryGB = $facts.MemoryGB; LogicalCores = $facts.LogicalCores; Volumes = @(@{ Letter = 'S'; SizeGB = 40 }, @{ Letter = 'L'; SizeGB = 20 }, @{ Letter = 'T'; SizeGB = 20 }) }
 
-# AutomatedLab has loaded its own PSFramework; the module needs its pinned version, so generate in a new process.
+# AutomatedLab has loaded its own PSFramework, possibly older than the module needs; generate in a new process.
 $null = New-Item -Path $workRoot -ItemType Directory -Force
 $resultPath = Join-Path -Path $workRoot -ChildPath 'package.json'
 $generator = {

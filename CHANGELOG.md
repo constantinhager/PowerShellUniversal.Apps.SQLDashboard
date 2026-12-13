@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   formula, Express capped at 1410 MB), MAXDOP, and the TempDB file count.
 - Package generator: a definition version becomes a zip with
   `Definition.psd1`, one data file per node with settings, origins, and
-  facts, `RequiredModules.psd1` pinning dbatools 2.9.3 and Pester 6.3.0, a
+  facts, `RequiredModules.psd1` with the run-host modules, a
   README, the package template, and `manifest.json`. The content hash
   identifies the package and is the same on every machine and culture;
   generating the same content again returns the existing package. Data files
@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data. Every rendered file is parsed and scanned for secrets, and any finding
   stops the generation.
 - Package orchestrator `Install-SqlServer.ps1` for the run host: checks the
-  package against its manifest, imports the pinned modules, resolves secret
+  package against its manifest, imports the required modules, resolves secret
   references through SecretManagement in memory, and runs the built-in steps
   on every node over WinRM, one thread job per node. Each step tests first
   and changes the node only when the test fails, so a second run changes
@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Its SQL connections stay encrypted; it trusts the instance's self-signed
   certificate only when the definition sets no TLS certificate. A QA test
   checks every dbatools call of the package template against the parameters
-  of the pinned dbatools version.
+  of the newest dbatools.
 - Built-in standalone steps: prerequisites, Active Directory module and gMSA
   check, media copy with hash check, power plan, instance install with SQL
   Server setup run as SYSTEM on the node (no CredSSP, no delegated
@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recomputed from the real hardware, error logs, service restart, and the
   optional community tools.
 - The generated README explains how to run the package.
-- PSFramework 1.15.479 for logging and configuration. The app reads its
+- PSFramework for logging and configuration. The app reads its
   database, package, and log folders from PSFramework settings
   (`SqlInstallWizard.*`), which an administrator can override with
   `Set-PSFConfig` and `Register-PSFConfig`, and writes audit and access-denied
@@ -78,9 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   orchestrator logs through PSFramework, one JSON lines file per node and one
   per run, also from its parallel node jobs, and keeps run-host settings
   (`SqlInstall.RunRoot`, `ThrottleLimit`, `Restart.TimeoutSeconds`,
-  `Node.MediaRoot`) as PSFramework settings. Packages pin PSFramework next to
-  dbatools and Pester.
+  `Node.MediaRoot`, `Setup.TimeoutMinutes`) as PSFramework settings.
+- Module versions: packages and manifests require dbatools 2.9.3 and
+  PSFramework 1.15.479 or later, and the run host uses its newest installed
+  version; only Pester is pinned, to 6.3.0.
 - `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab for an orchestrator
   run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
-  share, the pinned modules on the run host, and a generated package on
+  share, the required modules on the run host, and a generated package on
   SQLLabRUN1.

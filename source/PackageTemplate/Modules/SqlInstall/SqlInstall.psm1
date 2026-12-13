@@ -213,21 +213,66 @@ function Import-SqlInstallPackage {
     }
 }
 
+function Select-SqlInstallModuleVersion {
+    <#
+    .SYNOPSIS
+        Picks the module version a package requirement allows.
+
+    .DESCRIPTION
+        A requirement is a hashtable with RequiredVersion (exactly this
+        version) or MinimumVersion (the newest version at least this one).
+        Returns the best match among the given modules, or nothing.
+
+    .PARAMETER Specification
+        Requirement from RequiredModules.psd1.
+
+    .PARAMETER Module
+        Installed or loaded versions of the module; anything with a Version.
+
+    .EXAMPLE
+        Select-SqlInstallModuleVersion -Specification @{ MinimumVersion = '2.9.3' } -Module (Get-Module dbatools -ListAvailable)
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Object])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Specification,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [System.Object[]]
+        $Module = @()
+    )
+
+    $matching = if ($Specification['RequiredVersion']) {
+        $Module | Where-Object -FilterScript { $_.Version -eq [version]$Specification['RequiredVersion'] }
+    }
+    elseif ($Specification['MinimumVersion']) {
+        $Module | Where-Object -FilterScript { $_.Version -ge [version]$Specification['MinimumVersion'] }
+    }
+    else {
+        throw 'A module requirement needs RequiredVersion or MinimumVersion.'
+    }
+    $matching | Sort-Object -Property Version -Descending | Select-Object -First 1
+}
+
 function Import-SqlInstallRequiredModule {
     <#
     .SYNOPSIS
-        Imports the exact module versions the package pins.
+        Imports the modules the package requires.
 
     .DESCRIPTION
-        Imports every module of RequiredModules.psd1 in its pinned version
-        into the global scope and fails fast when a version is not installed
-        on the run host.
+        Imports every module of RequiredModules.psd1 into the global scope:
+        exactly the RequiredVersion, or the newest installed version at least
+        the MinimumVersion (plan P13). Keeps a loaded module that already
+        meets the requirement, and fails fast when no installed version does.
 
     .PARAMETER RequiredModules
-        Module names and versions from RequiredModules.psd1.
+        Module requirements from RequiredModules.psd1.
 
     .EXAMPLE
-        Import-SqlInstallRequiredModule -RequiredModules @{ dbatools = '2.9.3' }
+        Import-SqlInstallRequiredModule -RequiredModules @{ dbatools = @{ MinimumVersion = '2.9.3' } }
     #>
     [CmdletBinding()]
     param (
@@ -239,19 +284,19 @@ function Import-SqlInstallRequiredModule {
     $moduleNames = [string[]]@($RequiredModules.Keys)
     [System.Array]::Sort($moduleNames, [System.StringComparer]::Ordinal)
     foreach ($moduleName in $moduleNames) {
-        $version = [version]$RequiredModules[$moduleName]
+        $specification = $RequiredModules[$moduleName]
         # Reloading a loaded module, PSFramework above all, would reset its state.
-        if (Get-Module -Name $moduleName | Where-Object -FilterScript { $_.Version -eq $version }) {
+        if (Select-SqlInstallModuleVersion -Specification $specification -Module @(Get-Module -Name $moduleName)) {
             continue
         }
-        $available = Get-Module -Name $moduleName -ListAvailable | Where-Object -FilterScript { $_.Version -eq $version } | Select-Object -First 1
+        $available = Select-SqlInstallModuleVersion -Specification $specification -Module @(Get-Module -Name $moduleName -ListAvailable)
         if (-not $available) {
-            throw "The run host needs the module $moduleName $version. Install it with: Install-PSResource -Name $moduleName -Version $version"
+            $installCommand = if ($specification['RequiredVersion']) { "Install-PSResource -Name $moduleName -Version $($specification['RequiredVersion'])" } else { "Install-PSResource -Name $moduleName" }
+            throw "The run host needs the module $moduleName $(if ($specification['RequiredVersion']) { $specification['RequiredVersion'] } else { "$($specification['MinimumVersion']) or later" }). Install it with: $installCommand"
         }
-        Import-Module -Name $moduleName -RequiredVersion $version -Global -ErrorAction Stop
+        Import-Module -Name $available.Path -Global -ErrorAction Stop
     }
 }
-
 #endregion
 
 #region Secrets

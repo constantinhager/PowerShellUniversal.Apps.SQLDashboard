@@ -19,9 +19,9 @@
     ChangelogManagement         = 'latest'
     Sampler                     = 'latest'
     'Sampler.GitHubTasks'       = 'latest'
-    PSFramework                 = '1.15.479'
-    # Only for the QA test that checks the template's dbatools calls; must match Data/PackageDependencies.psd1.
-    dbatools                    = '2.9.3'
+    PSFramework                 = 'latest'
+    # Only for the QA test that checks the template's dbatools calls against the newest dbatools.
+    dbatools                    = 'latest'
 
 
 

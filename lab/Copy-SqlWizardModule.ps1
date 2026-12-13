@@ -10,7 +10,7 @@
         script stops the PowerShell Universal service and its host processes
         first, because they keep the module's DLLs loaded and locked. It then
         replaces the version folder, never editing it in place, copies the
-        pinned PSFramework version the module requires next to it, and starts
+        newest built PSFramework version the module requires next to it, and starts
         PSU again, because PSU picks up a copied module only when it starts.
 
         Build the module first in its own process, for example with
@@ -121,16 +121,21 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universa
 Write-Information -MessageData "Copying $ModuleVersionPath to $psuHost." -InformationAction Continue
 Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
 
-# The module requires its pinned PSFramework version; PSU loads it from the same repository folder.
+# The module requires PSFramework in at least its ModuleVersion; PSU loads it from the same repository folder.
+# The build fetches the newest version into output\RequiredModules, and that one is copied.
 $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $ModuleVersionPath -ChildPath "$moduleName.psd1")
 foreach ($requirement in @($manifest.RequiredModules)) {
-    $dependencyPath = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath "output\RequiredModules\$($requirement.ModuleName)\$($requirement.RequiredVersion)"
-    if (-not (Test-Path -LiteralPath $dependencyPath)) {
-        throw "$($requirement.ModuleName) $($requirement.RequiredVersion) is missing under output\RequiredModules. Run .\build.ps1 -ResolveDependency -Tasks build first."
+    $dependencyRoot = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath "output\RequiredModules\$($requirement.ModuleName)"
+    $dependency = Get-ChildItem -Path $dependencyRoot -Directory -ErrorAction SilentlyContinue |
+        Where-Object -FilterScript { $_.Name -as [version] -and [version]$_.Name -ge [version]$requirement.ModuleVersion } |
+        Sort-Object -Property { [version]$_.Name } -Descending |
+        Select-Object -First 1
+    if (-not $dependency) {
+        throw "$($requirement.ModuleName) $($requirement.ModuleVersion) or later is missing under output\RequiredModules. Run pwsh -NoProfile -File .\build.ps1 -ResolveDependency -Tasks build first."
     }
     $dependencyFolder = "C:\ProgramData\UniversalAutomation\Repository\Modules\$($requirement.ModuleName)"
-    Write-Information -MessageData "Copying $($requirement.ModuleName) $($requirement.RequiredVersion) to $psuHost." -InformationAction Continue
-    Invoke-LabCommand -ComputerName $psuHost -ActivityName "Replace $($requirement.ModuleName) $($requirement.RequiredVersion)" -NoDisplay -ArgumentList $dependencyFolder, $requirement.RequiredVersion -ScriptBlock {
+    Write-Information -MessageData "Copying $($requirement.ModuleName) $($dependency.Name) to $psuHost." -InformationAction Continue
+    Invoke-LabCommand -ComputerName $psuHost -ActivityName "Replace $($requirement.ModuleName) $($dependency.Name)" -NoDisplay -ArgumentList $dependencyFolder, $dependency.Name -ScriptBlock {
         param ($DependencyFolder, $Version)
         $versionFolder = Join-Path -Path $DependencyFolder -ChildPath $Version
         if (Test-Path -LiteralPath $versionFolder) {
@@ -138,9 +143,8 @@ foreach ($requirement in @($manifest.RequiredModules)) {
         }
         $null = New-Item -Path $DependencyFolder -ItemType Directory -Force
     }
-    Copy-LabFileItem -Path $dependencyPath -ComputerName $psuHost -DestinationFolderPath $dependencyFolder -Recurse
+    Copy-LabFileItem -Path $dependency.FullName -ComputerName $psuHost -DestinationFolderPath $dependencyFolder -Recurse
 }
-
 Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ArgumentList $destinationFolder, $version, $moduleName -ScriptBlock {
     param ($DestinationFolder, $Version, $ModuleName)
     $versionFolder = Join-Path -Path $DestinationFolder -ChildPath $Version

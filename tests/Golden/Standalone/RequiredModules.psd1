@@ -1,5 +1,11 @@
 @{
-    PSFramework = '1.15.479'
-    Pester = '6.3.0'
-    dbatools = '2.9.3'
+    PSFramework = @{
+        MinimumVersion = '1.15.479'
+    }
+    Pester = @{
+        RequiredVersion = '6.3.0'
+    }
+    dbatools = @{
+        MinimumVersion = '2.9.3'
+    }
 }

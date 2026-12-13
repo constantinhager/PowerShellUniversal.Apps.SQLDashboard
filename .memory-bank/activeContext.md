@@ -17,7 +17,7 @@ part open: `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab (gMSA,
 SQL-Admins, SQL 2022 media, pinned modules on SQLLabRUN1, package in
 C:\Packages); the user runs it, then the orchestrator on SQLLabRUN1.
 PSFramework 1.15.479 now does logging and configuration in app and
-orchestrator (plan P13, Proposed); build green with 587 tests.
+orchestrator (plan P13, Confirmed); build green with 587 tests.
 ## Evidence
 
 - `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on
@@ -42,17 +42,13 @@ orchestrator (plan P13, Proposed); build green with 587 tests.
   prerelease tag truncated to `ai`.
 - Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.
 
-## Assumption for expert review
+## Decisions confirmed 2026-12-13
 
-- SQL setup runs as SYSTEM in a scheduled task (option A) instead of
-  Install-DbaInstance with CredSSP (option B). Chosen by the agent because the
-  user was unavailable; keeps CredSSP off and delegates no credentials.
-  Domain-user and sa passwords sit in an ACL'd configuration file on the node
-  during setup.
+- Setup as SYSTEM in a scheduled task stays (plan P14).
+- PSFramework confirmed; modules use minimum versions, Pester pinned (P13).
 
 ## Next step
 
 WP5 accepted on LAB (2026-12-13): install, second run with 0 changes, 7/7
  end-state tests, forced restart resumed. Merge `ai/wp5-orchestrator` into
-`main` after user approval, then WP6 (PSU app pages). The assumption above
-(setup as SYSTEM) still needs the user's confirmation.
+`main` after user approval, then WP6 (PSU app pages). 

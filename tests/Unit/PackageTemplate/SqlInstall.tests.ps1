@@ -77,6 +77,28 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
+    Context 'Select-SqlInstallModuleVersion' {
+        It 'Picks <Expected> for <Name>' -ForEach @(
+            @{ Name = 'a minimum version'; Specification = @{ MinimumVersion = '2.9.3' }; Expected = '2.10.1' }
+            @{ Name = 'an exact version'; Specification = @{ RequiredVersion = '2.9.3' }; Expected = '2.9.3' }
+            @{ Name = 'a minimum nothing installed meets'; Specification = @{ MinimumVersion = '3.0.0' }; Expected = $null }
+            @{ Name = 'an exact version that is missing'; Specification = @{ RequiredVersion = '2.9.4' }; Expected = $null }
+        ) {
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Specification = $Specification; Expected = $Expected } -ScriptBlock {
+                param ($Specification, $Expected)
+                $installed = @('2.8.0', '2.9.3', '2.10.1') | ForEach-Object -Process { [pscustomobject]@{ Version = [version]$_ } }
+
+                $selected = Select-SqlInstallModuleVersion -Specification $Specification -Module $installed
+
+                if ($Expected) {
+                    $selected.Version | Should -Be ([version]$Expected)
+                }
+                else {
+                    $selected | Should -BeNullOrEmpty
+                }
+            }
+        }
+    }
     Context 'Resolve-SqlInstallSecret' {
         It 'Uses empty passwords for gMSA accounts without reading secrets' {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {

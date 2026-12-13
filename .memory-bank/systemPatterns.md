@@ -134,12 +134,19 @@ Delivered as a Universal module. Full rationale lives in the spec.
    versions in one process: AutomatedLab brings its own, so lab scripts
    generate packages in a child `pwsh`. A session that loaded and removed
    PSFramework (the build's tests do) cannot load it again (type data stays):
-   run the build with `pwsh -NoProfile -File .\build.ps1` before lab scripts.. Anything on a node that needs Active Directory (SQL setup validating gMSA
+   run the build with `pwsh -NoProfile -File .\build.ps1` before lab scripts.
+1. Anything on a node that needs Active Directory (SQL setup validating gMSA
    and groups, Test-ADServiceAccount) runs as SYSTEM in a short-lived scheduled
    task: a WinRM session cannot pass credentials on (double hop, setup says
    "Access is denied"). No CredSSP. Setup's configuration file lives in an
-   ACL'd folder (SYSTEM, Administrators) and is deleted after setup.. SQL-level dbatools calls in steps go through `Connect-SqlInstallInstance`:
+   ACL'd folder (SYSTEM, Administrators) and is deleted after setup (user-confirmed 2026-12-13).
+1. SQL-level dbatools calls in steps go through `Connect-SqlInstallInstance`:
    encrypted, trusting the self-signed certificate only when no tlsThumbprint
-   is set; never change the process-wide dbatools trustcert default.. dbatools 2.9.3 is in the build's `RequiredModules.psd1` only for the QA test
+   is set; never change the process-wide dbatools trustcert default.
+1. dbatools (latest) is in the build's `RequiredModules.psd1` only for the QA test
    that checks template dbatools calls (AST, separate pwsh); a new splat
    variable in the template must be added to that test's `splatKeys`.
+1. Module versions (P13): package `RequiredModules.psd1` entries are
+   `@{ MinimumVersion }` (dbatools, PSFramework: newest installed is used) or
+   `@{ RequiredVersion }` (Pester only); manifests use `ModuleVersion`; the
+   build fetches `latest`. `Select-SqlInstallModuleVersion` holds the rule.

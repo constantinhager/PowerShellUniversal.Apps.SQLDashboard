@@ -6,7 +6,9 @@
     Run this script on the run host, in PowerShell 7.4 or later, as an
     identity that is a local administrator on every node and a member of one
     of the sysadmin groups of the definition. The run host needs the modules
-    pinned in RequiredModules.psd1, read access to the media share, WinRM to
+    of RequiredModules.psd1 (Pester in exactly its version, the others in at
+    least theirs; the newest installed version is used), read access to the
+    media share, WinRM to
     every node, and, when the definition references secrets,
     Microsoft.PowerShell.SecretManagement with a vault that holds them.
 
@@ -67,15 +69,22 @@ param (
 
 $ErrorActionPreference = 'Stop'
 try {
-    # The orchestrator module needs PSFramework at import; name every missing pinned module up front.
+    # The orchestrator module needs PSFramework at import; name every missing required module up front.
     $requiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath 'RequiredModules.psd1')
     $missingModules = foreach ($moduleName in $requiredModules.Keys) {
-        if (-not (Get-Module -Name $moduleName -ListAvailable | Where-Object -FilterScript { $_.Version -eq [version]$requiredModules[$moduleName] })) {
-            "Install-PSResource -Name $moduleName -Version $($requiredModules[$moduleName])"
+        $specification = $requiredModules[$moduleName]
+        $installed = @(Get-Module -Name $moduleName -ListAvailable)
+        if ($specification['RequiredVersion']) {
+            if (-not ($installed | Where-Object -FilterScript { $_.Version -eq [version]$specification['RequiredVersion'] })) {
+                "Install-PSResource -Name $moduleName -Version $($specification['RequiredVersion'])"
+            }
+        }
+        elseif (-not ($installed | Where-Object -FilterScript { $_.Version -ge [version]$specification['MinimumVersion'] })) {
+            "Install-PSResource -Name $moduleName"
         }
     }
     if ($missingModules) {
-        throw "The run host misses pinned modules. Install them with: $($missingModules -join '; ')"
+        throw "The run host misses required modules. Install them with: $($missingModules -join '; ')"
     }
 
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'Modules\SqlInstall\SqlInstall.psd1') -Force

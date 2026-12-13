@@ -51,7 +51,7 @@ PowerShellVersion = '7.4'
 # ProcessorArchitecture = ''
 
 # Modules that must be imported into the global environment prior to importing this module
-RequiredModules = @(@{ ModuleName = 'PSFramework'; RequiredVersion = '1.15.479'; GUID = '8028b914-132b-431f-baa9-94a6952f21ff' })
+RequiredModules = @(@{ ModuleName = 'PSFramework'; ModuleVersion = '1.15.479'; GUID = '8028b914-132b-431f-baa9-94a6952f21ff' })
 
 # Assemblies that must be loaded prior to importing this module
 # RequiredAssemblies = @()

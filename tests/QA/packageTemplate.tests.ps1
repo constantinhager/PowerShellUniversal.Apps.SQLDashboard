@@ -49,18 +49,19 @@ Describe 'Package template quality' -Tags 'TestQuality' {
         $nonAscii.Name | Should -BeNullOrEmpty
     }
 
-    It 'Should require the PSFramework version the package pins' {
+    It 'Should require at least the PSFramework version the package requires' {
         $packagePins = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath '..\Data\PackageDependencies.psd1')
         $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath 'Modules\SqlInstall\SqlInstall.psd1')
 
         $requirement = $manifest.RequiredModules | Where-Object -FilterScript { $_.ModuleName -eq 'PSFramework' }
-        $requirement.RequiredVersion | Should -Be $packagePins.PSFramework
+        $requirement.ModuleVersion | Should -Be $packagePins.PSFramework.MinimumVersion
     }
 
-    It 'Should call dbatools commands only with parameters the pinned dbatools version has' {
-        $dbatoolsVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath '..\Data\PackageDependencies.psd1')).dbatools
-        if (-not (Get-Module -Name 'dbatools' -ListAvailable | Where-Object -FilterScript { $_.Version -eq [version]$dbatoolsVersion })) {
-            Set-ItResult -Skipped -Because "dbatools $dbatoolsVersion is not installed; RequiredModules.psd1 pins it for this test"
+    It 'Should call dbatools commands only with parameters the newest installed dbatools has' {
+        $minimumVersion = [version](Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath '..\Data\PackageDependencies.psd1')).dbatools.MinimumVersion
+        $dbatoolsVersion = Get-Module -Name 'dbatools' -ListAvailable | Where-Object -FilterScript { $_.Version -ge $minimumVersion } | Sort-Object -Property Version -Descending | Select-Object -First 1 -ExpandProperty Version
+        if (-not $dbatoolsVersion) {
+            Set-ItResult -Skipped -Because "no dbatools $minimumVersion or later is installed; RequiredModules.psd1 lists it for this test"
             return
         }
 

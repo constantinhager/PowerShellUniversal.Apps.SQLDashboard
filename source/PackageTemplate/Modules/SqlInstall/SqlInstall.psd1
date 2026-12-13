@@ -8,8 +8,8 @@
     Description          = 'Orchestrator of a generated SQL Server install package: runs the package steps on every node over WinRM.'
     PowerShellVersion    = '7.4'
     CompatiblePSEditions = @('Core')
-    # Must match the PSFramework pin in RequiredModules.psd1 of the package.
-    RequiredModules      = @(@{ ModuleName = 'PSFramework'; RequiredVersion = '1.15.479'; GUID = '8028b914-132b-431f-baa9-94a6952f21ff' })
+    # Must match the PSFramework MinimumVersion in RequiredModules.psd1 of the package.
+    RequiredModules      = @(@{ ModuleName = 'PSFramework'; ModuleVersion = '1.15.479'; GUID = '8028b914-132b-431f-baa9-94a6952f21ff' })
     FunctionsToExport    = @(
         'Find-SqlInstallLogSecret'
         'Get-SqlInstallContentHash'
