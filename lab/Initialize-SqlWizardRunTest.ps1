@@ -7,9 +7,9 @@
 
         - On SQLLabDC1: creates the group SQL-Admins with the lab admin as
           member, and the gMSA sqlsvc1 that SQLLabSQL1 may retrieve.
-        - On SQLLabPSU1: downloads SQL Server 2022 Developer with the
-          Microsoft installer and extracts it to the media share
-          \\SQLLabPSU1\Media\SQL2022, unless setup.exe is already there.
+        - On SQLLabPSU1: copies the SQL Server 2022 media from an ISO in the
+          LabSources to the media share \\SQLLabPSU1\Media\SQL2022, unless
+          setup.exe is already there. No internet access is needed (spec N5).
         - On SQLLabRUN1: installs the pinned dbatools and Pester versions for
           PowerShell 7.
         - Reads memory and cores of SQLLabSQL1, generates the package of a
@@ -24,8 +24,10 @@
     .PARAMETER LabName
         Name of the AutomatedLab lab that Deploy-SqlWizardLab.ps1 created.
 
-    .PARAMETER MediaDownloadUri
-        Download address of the SQL Server 2022 Developer installer.
+    .PARAMETER SqlIsoPath
+        SQL Server 2022 ISO on the Hyper-V host. Defaults to the first
+        *sql_server_2022*.iso in <LabSources>\ISOs. Any SQL Server 2022 media
+        works: the package installs the edition of the definition.
 
     .EXAMPLE
         .\lab\Initialize-SqlWizardRunTest.ps1
@@ -41,8 +43,8 @@ param (
     $LabName = 'SqlWizardLab',
 
     [Parameter()]
-    [uri]
-    $MediaDownloadUri = 'https://go.microsoft.com/fwlink/p/?linkid=2215158'
+    [string]
+    $SqlIsoPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -106,31 +108,42 @@ $netBiosName = Invoke-LabCommand -ComputerName $machines.DC -ActivityName 'Creat
     (Get-ADDomain).NetBIOSName
 }
 
-& $progress 'Checking the SQL Server 2022 media on the media share; the first download takes a while.'
-Invoke-LabCommand -ComputerName $machines.PSU -ActivityName 'Provide SQL Server 2022 Developer media' -NoDisplay -ArgumentList ([string]$MediaDownloadUri) -ScriptBlock {
-    param ($DownloadUri)
-    $mediaPath = 'C:\Shares\Media\SQL2022'
-    if (Test-Path -LiteralPath (Join-Path -Path $mediaPath -ChildPath 'setup.exe')) {
-        return
+& $progress 'Checking the SQL Server 2022 media on the media share.'
+$mediaReady = Invoke-LabCommand -ComputerName $machines.PSU -ActivityName 'Check SQL Server 2022 media' -PassThru -NoDisplay -ScriptBlock {
+    # An earlier version of this script used the web installer, which hangs on a hidden dialog; clean up after it.
+    Get-Process -Name 'SQL2022-SSEI-*' -ErrorAction SilentlyContinue | Stop-Process -Force
+    Remove-Item -LiteralPath 'C:\Temp\SqlMediaDownload' -Recurse -Force -ErrorAction SilentlyContinue
+    Test-Path -LiteralPath 'C:\Shares\Media\SQL2022\setup.exe'
+}
+if (-not $mediaReady) {
+    $isoFolder = Join-Path -Path (Get-LabSourcesLocation) -ChildPath 'ISOs'
+    if (-not $SqlIsoPath) {
+        $SqlIsoPath = Get-ChildItem -Path $isoFolder -Filter '*sql_server_2022*.iso' -File | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $SqlIsoPath -or -not (Test-Path -LiteralPath $SqlIsoPath -PathType Leaf)) {
+        throw "No SQL Server 2022 ISO found. Put one into $isoFolder or pass -SqlIsoPath."
     }
 
-    $workPath = 'C:\Temp\SqlMediaDownload'
-    $null = New-Item -Path $workPath -ItemType Directory -Force
-    $installerPath = Join-Path -Path $workPath -ChildPath 'SQL2022-SSEI-Dev.exe'
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri $DownloadUri -OutFile $installerPath -UseBasicParsing
-
-    $download = Start-Process -FilePath $installerPath -ArgumentList '/ACTION=Download', "/MEDIAPATH=$workPath", '/MEDIATYPE=CAB', '/QUIET', '/LANGUAGE=en-US' -Wait -PassThru
-    $package = Get-ChildItem -Path $workPath -Filter 'SQLServer2022-*.exe' | Select-Object -First 1
-    if ($download.ExitCode -ne 0 -or -not $package) {
-        throw "The SQL Server installer could not download the media (exit code $($download.ExitCode)). Extract SQL Server 2022 media to $mediaPath by hand and run the script again."
+    & $progress "Copying the media of $(Split-Path -Path $SqlIsoPath -Leaf) to \\$($machines.PSU)\Media\SQL2022."
+    $isoDrive = Mount-LabIsoImage -ComputerName $machines.PSU -IsoPath $SqlIsoPath -PassThru
+    try {
+        Invoke-LabCommand -ComputerName $machines.PSU -ActivityName 'Copy SQL Server 2022 media' -NoDisplay -ArgumentList ([string]$isoDrive.DriveLetter) -ScriptBlock {
+            param ($DriveLetter)
+            $source = $DriveLetter.TrimEnd(':', '\') + ':\'
+            $target = 'C:\Shares\Media\SQL2022'
+            # /A-:R drops the read-only flag that every file on a DVD image carries.
+            $null = robocopy $source $target /E /A-:R /R:2 /W:5 /NFL /NDL /NP /NJH
+            if ($LASTEXITCODE -ge 8) {
+                throw "robocopy failed with exit code $LASTEXITCODE."
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path -Path $target -ChildPath 'setup.exe'))) {
+                throw "$target has no setup.exe after the copy."
+            }
+        }
     }
-
-    $extract = Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$mediaPath" -Wait -PassThru
-    if ($extract.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path -Path $mediaPath -ChildPath 'setup.exe'))) {
-        throw "Extracting $($package.Name) to $mediaPath failed with exit code $($extract.ExitCode)."
+    finally {
+        Dismount-LabIsoImage -ComputerName $machines.PSU
     }
-    Remove-Item -LiteralPath $workPath -Recurse -Force
 }
 
 $requiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $moduleVersionPath -ChildPath 'Data\PackageDependencies.psd1')

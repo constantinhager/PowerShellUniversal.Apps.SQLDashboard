@@ -84,6 +84,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
   the package template; 577 tests green; LAB run prepared, not yet run.
 - 2026-12-13: PSFramework for logging and configuration (P13): app settings and
   audit log, orchestrator per-node JSON logs and run-host settings; 587 tests.
+- 2026-12-13: Lab SQL media now comes from the SQL 2022 ISO in LabSources; the
+  retired SSEI web installer hung on a hidden dialog.
 
 ## Stable capabilities
 
