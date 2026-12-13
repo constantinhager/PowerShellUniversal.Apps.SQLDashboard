@@ -103,3 +103,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. Validation errors are objects {Step, Field, Message}; step 10 holds unknown
    answers. `Save-SqlWizardDefinitionVersion` checks access first, then
    validates, and throws ArgumentException with Data['ValidationErrors'].
+1. Configuration merge: later layer replaces a setting as a whole; computed
+   defaults (dbatools formulas) only fill unset maxMemoryMB, maxDop,
+   tempDbFileCount; settings use an ordinal SortedDictionary for determinism.

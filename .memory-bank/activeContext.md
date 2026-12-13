@@ -9,10 +9,10 @@ source: repository evidence
 
 ## Current focus
 
-WP2 done on `ai/wp2-domain-validation` (not merged): `Test-SqlWizardValue`,
-`Test-SqlWizardTopology`, `Test-SqlWizardDefinition` (per step or whole),
-`Get-SqlWizardSqlVersion`; saving a version validates first. Answer keys are
-listed in the plan section Definition answers. Build green, 334 tests.
+WP2 merged into `main`. WP3 done on `ai/wp3-merge-engine` (not merged):
+`Merge-SqlWizardConfiguration`, `Get-SqlWizardComputedDefault` (dbatools
+formulas), `Get-SqlWizardEffectiveConfiguration`, `Get-SqlWizardAnswerName`.
+Build green, 387 tests.
 
 ## Evidence
 
@@ -40,5 +40,7 @@ listed in the plan section Definition answers. Build green, 334 tests.
 
 ## Next step
 
-Merge WP2 into `main`, then WP3 (merge of baseline, environment, site,
-definition, and node layers; computed defaults for max memory, MAXDOP, TempDB).
+Merge WP3 into `main`, then WP4 (deterministic .psd1 serializer, package
+assembly, manifest.json, content hash, zip, secret scan, parse check).
+Open: no admin functions yet to create environment and site profiles or edit
+the baseline; tests insert them with SQL.

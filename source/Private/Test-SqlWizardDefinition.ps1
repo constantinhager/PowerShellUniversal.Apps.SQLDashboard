@@ -74,12 +74,7 @@ function Test-SqlWizardDefinition {
         $Step = @(1, 2, 3, 4, 5, 6, 8)
     )
 
-    $knownAnswers = @(
-        'domain', 'edition', 'mediaPath', 'updatePath', 'productKeySecret', 'features', 'instanceName', 'collation',
-        'engineAccount', 'agentAccount', 'authenticationMode', 'saSecretName', 'sysadminGroups',
-        'dataPath', 'logPath', 'tempDbPath', 'backupPath', 'tcpPort', 'openFirewall', 'tlsThumbprint', 'registerSpn',
-        'maxMemoryMB', 'maxDop', 'costThreshold', 'tempDbFileCount', 'tempDbFileSizeMB', 'errorLogCount', 'optionalTools'
-    )
+    $knownAnswers = @(Get-SqlWizardAnswerName)
 
     $errors = [System.Collections.Generic.List[object]]::new()
 

@@ -36,3 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version refuses an invalid definition. Editions offered: Express,
   Developer, Evaluation, Standard, and Enterprise; Express needs no agent
   account.
+- Configuration merge of the baseline, environment, site, definition, and
+  node layers, with the origin of every setting, the media mode from the
+  environment profile, and computed defaults for max memory (dbatools
+  formula, Express capped at 1410 MB), MAXDOP, and the TempDB file count.

@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 done on its branch.
+Implementation phase. WP0, LAB, S1 on `main`; WP1 and WP2 on `main`; WP3 done on its branch.
 
 ## Recent milestones
 
@@ -76,6 +76,8 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 done on its bra
 - 2026-12-13: WP2 validation and SQL lifecycle filter; save refuses invalid
   definitions; 334 tests green.
 - 2026-12-13: Express edition added; Express needs no agent account.
+- 2026-12-13: WP2 merged into `main`. WP3 configuration merge with origins and
+  computed defaults; 387 tests green.
 
 ## Stable capabilities
 
@@ -83,5 +85,5 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 on `main`; WP2 done on its bra
 
 ## Open work
 
-- Merge WP2, then WP3.
+- Merge WP3, then WP4.
 - Create a remote.

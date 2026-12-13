@@ -390,6 +390,18 @@ it often cannot, so the engineer types them. The orchestrator recomputes every
 computed default from the real hardware at run time; explicit overrides are
 kept as entered.
 
+Computed defaults (WP3) follow dbatools, so the preview matches the run:
+
+| Setting | Computation | Without the node fact |
+| --- | --- | --- |
+| `maxMemoryMB` | Total memory minus a reserve of 1 GB plus 1 GB per 4 GB up to 16 GB and per 8 GB above, as in `Test-DbaMaxMemory`; half the memory below 4 GB; Express capped at 1410 MB | Computed at run time |
+| `maxDop` | Logical cores, at most 8; the preview assumes one NUMA node, the run uses `Test-DbaMaxDop` | Computed at run time |
+| `tempDbFileCount` | Logical cores, at most 8 | Computed at run time |
+
+The effective configuration records the origin of every setting: `Baseline`,
+`Environment`, `Site`, `Definition`, `Node`, `Computed`, `RunTime`, or
+`Default`. Lists and accounts are replaced as a whole by a later layer.
+
 ## Package content rules
 
 Rule N1 means the same content, not the same zip bytes (P10). The package's
