@@ -13,7 +13,9 @@
         pinned PSFramework version the module requires next to it, and starts
         PSU again, because PSU picks up a copied module only when it starts.
 
-        Build the module first with .\build.ps1 -Tasks build. The script must
+        Build the module first in its own process, for example with
+        pwsh -NoProfile -File .\build.ps1 -Tasks build; a session that ran the
+        build cannot load AutomatedLab's PSFramework. The script must
         run elevated on the Hyper-V host, with AutomatedLab installed.
 
     .PARAMETER LabName
@@ -69,7 +71,13 @@ if (-not (Test-Path -LiteralPath (Join-Path -Path $ModuleVersionPath -ChildPath 
 $version = Split-Path -Path $ModuleVersionPath -Leaf
 $destinationFolder = "C:\ProgramData\UniversalAutomation\Repository\Modules\$moduleName"
 
-Import-Module -Name AutomatedLab
+try {
+    Import-Module -Name AutomatedLab -ErrorAction Stop
+}
+catch {
+    # PSFramework type data cannot be unloaded, so a session that loaded and removed PSFramework (a build run in it) cannot load it again.
+    throw "AutomatedLab could not load: $($_.Exception.Message) Start a new PowerShell 7 session and run the script there; run the build in its own process: pwsh -NoProfile -File .\build.ps1 -Tasks build"
+}
 Import-Lab -Name $LabName -NoValidation
 
 $psuHost = 'SQLLabPSU1'

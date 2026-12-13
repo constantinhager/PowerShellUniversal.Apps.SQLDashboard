@@ -16,8 +16,9 @@
           standalone definition for SQLLabSQL1 with the built module, copies it
           to SQLLabRUN1, and extracts it to C:\Packages.
 
-        Every step can run again. Build the module first with
-        .\build.ps1 -Tasks build. Run elevated in PowerShell 7.4 or later on
+        Every step can run again. Build the module first in its own process, for example with
+        pwsh -NoProfile -File .\build.ps1 -Tasks build; a session that ran the
+        build cannot load AutomatedLab's PSFramework. Run elevated in PowerShell 7.4 or later on
         the Hyper-V host, with AutomatedLab installed.
 
     .PARAMETER LabName
@@ -64,7 +65,13 @@ if (-not $moduleVersionPath) {
 
 $progress = { param ([string]$Message) Write-Information -MessageData "$(Get-Date -Format 'HH:mm:ss') $Message" -InformationAction Continue }
 
-Import-Module -Name AutomatedLab
+try {
+    Import-Module -Name AutomatedLab -ErrorAction Stop
+}
+catch {
+    # PSFramework type data cannot be unloaded, so a session that loaded and removed PSFramework (a build run in it) cannot load it again.
+    throw "AutomatedLab could not load: $($_.Exception.Message) Start a new PowerShell 7 session and run the script there; run the build in its own process: pwsh -NoProfile -File .\build.ps1 -Tasks build"
+}
 Import-Lab -Name $LabName -NoValidation
 $machines = @{ DC = 'SQLLabDC1'; PSU = 'SQLLabPSU1'; RUN = 'SQLLabRUN1'; SQL = 'SQLLabSQL1' }
 $missingMachines = @($machines.Values | Where-Object -FilterScript { $_ -notin (Get-LabVM).Name })

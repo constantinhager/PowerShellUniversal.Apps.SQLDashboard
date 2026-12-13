@@ -132,4 +132,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
    `IncludeModules` sees a script block run in a module's scope as
    `<Unknown>`; only module functions count. Never load two PSFramework
    versions in one process: AutomatedLab brings its own, so lab scripts
-   generate packages in a child `pwsh`.
+   generate packages in a child `pwsh`. A session that loaded and removed
+   PSFramework (the build's tests do) cannot load it again (type data stays):
+   run the build with `pwsh -NoProfile -File .\build.ps1` before lab scripts.
