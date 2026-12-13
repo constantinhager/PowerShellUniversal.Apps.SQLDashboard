@@ -1,0 +1,205 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\SqlWizardTestHelper.ps1')
+
+    function New-TestTemplate {
+        param ([string]$Path, [hashtable]$File)
+        $null = New-Item -Path $Path -ItemType Directory -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $Path -ChildPath '.gitkeep'), '')
+        foreach ($name in $File.Keys) {
+            $target = Join-Path -Path $Path -ChildPath $name
+            $null = New-Item -Path (Split-Path -Path $target -Parent) -ItemType Directory -Force
+            [System.IO.File]::WriteAllText($target, $File[$name])
+        }
+        $Path
+    }
+
+    function Invoke-TestPackage {
+        param ($Context, [string]$VersionId, [string]$OutputPath, [string]$TemplatePath)
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $Context; VersionId = $VersionId; OutputPath = $OutputPath; TemplatePath = $TemplatePath } -ScriptBlock {
+            param ($Context, $VersionId, $OutputPath, $TemplatePath)
+            New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath
+        }
+    }
+}
+
+AfterAll {
+    Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+# The bundled native SQLite library is the Windows x64 build.
+Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
+    BeforeAll {
+        $script:data = Initialize-SqlWizardTestDatabase -DatabasePath (Join-Path -Path $TestDrive -ChildPath 'generator.db')
+        $script:version = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Pkg'
+        $script:template = New-TestTemplate -Path (Join-Path -Path $TestDrive -ChildPath 'template') -File @{
+            'Invoke-SqlInstall.ps1' = "param (`$PackagePath)`r`n'orchestrator'`r`n"
+            'Steps/Test.ps1'        = "'step'`r`n"
+        }
+        $script:output = Join-Path -Path $TestDrive -ChildPath 'packages'
+        $script:package = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:output -TemplatePath $script:template
+
+        $script:extracted = Join-Path -Path $TestDrive -ChildPath 'extracted'
+        Expand-Archive -LiteralPath $script:package.FilePath -DestinationPath $script:extracted
+    }
+
+    It 'Records the package with the content hash in the zip name' {
+        $script:package.DefinitionVersionId | Should -Be $script:version.Id
+        $script:package.ContentHash | Should -Match '^[0-9A-F]{64}$'
+        Split-Path -Path $script:package.FilePath -Leaf | Should -BeExactly "Pkg-v1-$($script:package.ContentHash.Substring(0, 12)).zip"
+        Split-Path -Path $script:package.FilePath -Parent | Should -Be $script:output
+        $script:package.GeneratorVersion | Should -Not -BeNullOrEmpty
+    }
+
+    It 'Packs the generated files and the template without .gitkeep' {
+        $files = Get-ChildItem -LiteralPath $script:extracted -Recurse -File -Force |
+            ForEach-Object -Process { $_.FullName.Substring($script:extracted.Length + 1).Replace('\', '/') } |
+            Sort-Object
+        $files | Should -Be @('Definition.psd1', 'Invoke-SqlInstall.ps1', 'manifest.json', 'Nodes/Pkg-N1.psd1', 'README.md', 'RequiredModules.psd1', 'Steps/Test.ps1')
+    }
+
+    It 'Writes a manifest whose lines and hash match the files' {
+        $manifest = Get-Content -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'manifest.json') -Raw | ConvertFrom-Json
+        $actual = InModuleScope -ModuleName $script:moduleName -Parameters @{ Path = $script:extracted } -ScriptBlock {
+            param ($Path)
+            Get-SqlWizardContentHash -Path $Path
+        }
+
+        $manifest.contentHash | Should -BeExactly $script:package.ContentHash
+        $actual.ContentHash | Should -BeExactly $script:package.ContentHash
+        $manifest.files | Should -Be $actual.Lines
+        $manifest.definitionName | Should -BeExactly 'Pkg'
+        $manifest.version | Should -Be 1
+    }
+
+    It 'Writes node data with settings, origins, and facts' {
+        $node = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'Nodes\Pkg-N1.psd1')
+
+        $node.ComputerName | Should -BeExactly 'Pkg-N1'
+        $node.Settings.instanceName | Should -BeExactly 'MSSQLSERVER'
+        $node.Settings.features | Should -Be @('Engine')
+        $node.Settings.maxMemoryMB | Should -BeGreaterThan 0
+        $node.Origin.instanceName | Should -BeExactly 'Definition'
+        $node.Origin.maxMemoryMB | Should -BeExactly 'Computed'
+        $node.Facts.MemoryGB | Should -Be 32
+        $node.Facts.Volumes[0].Letter | Should -BeExactly 'S'
+    }
+
+    It 'Writes the definition and the pinned modules without times or ids' {
+        $definition = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'Definition.psd1')
+        $modules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'RequiredModules.psd1')
+
+        $definition.DefinitionName | Should -BeExactly 'Pkg'
+        $definition.CustomerName | Should -BeExactly 'Contoso'
+        $definition.Nodes | Should -Be @('Pkg-N1')
+        $modules.dbatools | Should -Not -BeNullOrEmpty
+        $modules.Pester | Should -Not -BeNullOrEmpty
+
+        $allText = (Get-ChildItem -LiteralPath $script:extracted -Recurse -File | Get-Content -Raw) -join "`n"
+        $allText | Should -Not -Match ([regex]::Escape($script:version.Id))
+        $allText | Should -Not -Match 'alice'
+        $allText | Should -Not -Match '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'
+    }
+
+    It 'Leaves no staging folder behind' {
+        @(Get-ChildItem -LiteralPath $script:output -Force | Where-Object -FilterScript { $_.Name -like '.staging-*' }).Count | Should -Be 0
+    }
+
+    It 'Returns the existing package when the content hash is the same' {
+        $again = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:output -TemplatePath $script:template
+
+        $again.Id | Should -Be $script:package.Id
+        $again.ContentHash | Should -BeExactly $script:package.ContentHash
+        Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table Package | Should -Be 1
+    }
+
+    It 'Gives the same content hash from another database, folder, and culture' {
+        $otherData = Initialize-SqlWizardTestDatabase -DatabasePath (Join-Path -Path $TestDrive -ChildPath 'other-machine.db')
+        $otherVersion = New-SqlWizardTestDefinitionVersion -Context $otherData.ContosoAuthor -CustomerId $otherData.ContosoId -Name 'Pkg'
+        $otherTemplate = Join-Path -Path $TestDrive -ChildPath 'other-template'
+        Copy-Item -LiteralPath $script:template -Destination $otherTemplate -Recurse
+
+        $original = [System.Globalization.CultureInfo]::CurrentCulture
+        try {
+            [System.Globalization.CultureInfo]::CurrentCulture = [System.Globalization.CultureInfo]::new('de-DE')
+            $other = Invoke-TestPackage -Context $otherData.ContosoAuthor -VersionId $otherVersion.Id -OutputPath (Join-Path -Path $TestDrive -ChildPath 'other-packages') -TemplatePath $otherTemplate
+        }
+        finally {
+            [System.Globalization.CultureInfo]::CurrentCulture = $original
+        }
+
+        $other.ContentHash | Should -BeExactly $script:package.ContentHash
+    }
+
+    It 'Generates a new package with a new hash when the template changes' {
+        $changedTemplate = New-TestTemplate -Path (Join-Path -Path $TestDrive -ChildPath 'changed-template') -File @{ 'Invoke-SqlInstall.ps1' = "'changed'`r`n" }
+
+        $changed = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:output -TemplatePath $changedTemplate
+
+        $changed.ContentHash | Should -Not -Be $script:package.ContentHash
+        $changed.Id | Should -Not -Be $script:package.Id
+        Test-Path -LiteralPath $changed.FilePath | Should -BeTrue
+    }
+
+    Context 'When generation must stop' {
+        BeforeEach {
+            $script:failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            $script:packagesBefore = Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table Package
+        }
+
+        AfterEach {
+            Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table Package | Should -Be $script:packagesBefore
+            @(Get-ChildItem -LiteralPath $script:failOutput -Force -ErrorAction SilentlyContinue).Count | Should -Be 0
+        }
+
+        It 'Blocks a planted secret' {
+            $secretTemplate = New-TestTemplate -Path (Join-Path -Path $TestDrive -ChildPath 'secret-template') -File @{ 'Steps/Connect.ps1' = "`$connection = 'Server=sql1;User Id=sa;Password=Sup3rSecret!;'`r`n" }
+
+            { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $secretTemplate } |
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*Steps/Connect.ps1 line 1 (ConnectionStringPassword)*'
+        }
+
+        It 'Blocks a template file that does not parse' {
+            $brokenTemplate = New-TestTemplate -Path (Join-Path -Path $TestDrive -ChildPath 'broken-template') -File @{ 'Steps/Broken.ps1' = "function x {`r`n" }
+
+            { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $brokenTemplate } |
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*Steps/Broken.ps1*'
+        }
+
+        It 'Blocks a template file that would replace a generated file' {
+            $collidingTemplate = New-TestTemplate -Path (Join-Path -Path $TestDrive -ChildPath 'colliding-template') -File @{ 'readme.md' = "# mine`r`n" }
+
+            { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $collidingTemplate } |
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*readme.md*'
+        }
+
+        It 'Refuses a version whose SQL Server version is no longer supported' {
+            Mock -ModuleName $script:moduleName -CommandName Get-SqlWizardSqlVersion -MockWith { }
+
+            $thrown = $null
+            try {
+                Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $script:template
+            }
+            catch {
+                $thrown = $_.Exception
+            }
+
+            $thrown | Should -BeOfType ([System.ArgumentException])
+            $thrown.Data['ValidationErrors'].Field | Should -Contain 'Pkg-N1: sqlVersion'
+        }
+
+        It 'Refuses a reader' {
+            { Invoke-TestPackage -Context $script:data.ContosoReader -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $script:template } |
+                Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+        }
+
+        It 'Reports another customer''s version as missing' {
+            { Invoke-TestPackage -Context $script:data.FabrikamAuthor -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $script:template } |
+                Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
+        }
+    }
+}

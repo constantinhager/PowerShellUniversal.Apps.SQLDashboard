@@ -1,0 +1,250 @@
+function New-SqlWizardPackage {
+    <#
+    .SYNOPSIS
+        Generates the install package of a saved definition version.
+
+    .DESCRIPTION
+        Builds the package of one definition version (plan WP4, package
+        content rules). Needs the Author permission on the version's
+        customer. Validates every node's effective configuration against
+        today's supported SQL Server versions, then stages the package:
+        Definition.psd1, one Nodes/<ComputerName>.psd1 per node with
+        settings, origins, and facts, RequiredModules.psd1 with the pinned
+        modules, README.md, the files of the package template, and
+        manifest.json with the content hash. Every rendered file is parsed
+        and scanned for secrets; any finding stops the generation and leaves
+        no package. The staged folder is zipped to
+        <DefinitionName>-v<Version>-<first 12 hash characters>.zip. When a
+        package with the same content hash already exists for the version,
+        that package is returned instead of a new record. The package holds
+        no generation time, user, or machine data, so the same version always
+        gives the same content hash.
+
+    .PARAMETER Context
+        Data context of the caller, from New-SqlWizardDataContext.
+
+    .PARAMETER DefinitionVersionId
+        Id of the saved definition version to package.
+
+    .PARAMETER OutputPath
+        Folder that receives the zip file. Defaults to
+        %ProgramData%\SqlInstallWizard\packages.
+
+    .PARAMETER TemplatePath
+        Folder with the static package files, the orchestrator and built-in
+        steps. Defaults to PackageTemplate in the module folder.
+
+    .EXAMPLE
+        New-SqlWizardPackage -Context $context -DefinitionVersionId $version.Id
+
+        Generates the package and returns its Package record.
+
+    .OUTPUTS
+        System.Management.Automation.PSCustomObject
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [PSTypeName('SqlWizard.DataContext')]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $DefinitionVersionId,
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $OutputPath = (Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath 'SqlInstallWizard\packages'),
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $TemplatePath = (Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'PackageTemplate')
+    )
+
+    $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
+    try {
+        if (-not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType DefinitionVersion -Id $DefinitionVersionId -Permission Author)) {
+            throw [System.Management.Automation.ItemNotFoundException]::new("Definition version '$DefinitionVersionId' was not found.")
+        }
+    }
+    finally {
+        $connection.Dispose()
+    }
+
+    $version = Get-SqlWizardDefinitionVersion -Context $Context -Id $DefinitionVersionId
+    $definition = Get-SqlWizardDefinition -Context $Context -Id $version.DefinitionId
+    $configurations = @(Get-SqlWizardEffectiveConfiguration -Context $Context -DefinitionVersionId $DefinitionVersionId)
+    $supportedVersions = [string[]]@(Get-SqlWizardSqlVersion -Context $Context | ForEach-Object -Process { $_.Version })
+
+    $validationErrors = [System.Collections.Generic.List[object]]::new()
+    foreach ($configuration in $configurations) {
+        $answers = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        foreach ($key in $configuration.Settings.Keys) {
+            if ($key -cne 'mediaMode') {
+                $answers[$key] = $configuration.Settings[$key]
+            }
+        }
+        $node = $version.Nodes | Where-Object -FilterScript { $_.ComputerName -eq $configuration.ComputerName }
+        foreach ($validationError in Test-SqlWizardDefinition -Topology $version.Topology -SqlVersion $version.SqlVersion -Answers $answers -Node @($node) -SupportedSqlVersion $supportedVersions) {
+            $validationErrors.Add([pscustomobject]@{
+                    PSTypeName = 'SqlWizard.ValidationError'
+                    Step       = $validationError.Step
+                    Field      = "$($configuration.ComputerName): $($validationError.Field)"
+                    Message    = $validationError.Message
+                })
+        }
+    }
+    if ($validationErrors.Count -gt 0) {
+        $exception = [System.ArgumentException]::new("Definition version $($version.Version) of '$($definition.Name)' cannot be packaged: $($validationErrors.Count) setting(s) are invalid.")
+        $exception.Data['ValidationErrors'] = $validationErrors.ToArray()
+        throw $exception
+    }
+
+    if (-not $PSCmdlet.ShouldProcess("$($definition.Name) version $($version.Version)", 'Generate install package')) {
+        return
+    }
+
+    $dependencyPath = Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'Data\PackageDependencies.psd1'
+    $requiredModules = Import-PowerShellDataFile -LiteralPath $dependencyPath
+
+    $null = New-Item -Path $OutputPath -ItemType Directory -Force
+    $stagingPath = Join-Path -Path $OutputPath -ChildPath ('.staging-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -Path $stagingPath -ItemType Directory
+
+    try {
+        $writtenFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $writeFile = {
+            param ([string]$RelativePath, [string]$Content)
+            if (-not $writtenFiles.Add($RelativePath)) {
+                throw [System.InvalidOperationException]::new("The package file '$RelativePath' would be written twice.")
+            }
+            $null = Write-SqlWizardPackageFile -Root $stagingPath -RelativePath $RelativePath -Content $Content
+        }
+
+        $nodeNames = @($version.Nodes | ForEach-Object -Process { [string]$_.ComputerName })
+        & $writeFile 'Definition.psd1' (ConvertTo-SqlWizardPsd1 -InputObject @{
+                PackageFormat  = 1
+                CustomerName   = [string]$definition.CustomerName
+                DefinitionName = [string]$definition.Name
+                Version        = [int]$version.Version
+                Topology       = [string]$version.Topology
+                SqlVersion     = [string]$version.SqlVersion
+                Nodes          = $nodeNames
+            })
+
+        foreach ($configuration in $configurations) {
+            $node = $version.Nodes | Where-Object -FilterScript { $_.ComputerName -eq $configuration.ComputerName }
+            & $writeFile "Nodes/$($configuration.ComputerName).psd1" (ConvertTo-SqlWizardPsd1 -InputObject @{
+                    ComputerName = [string]$configuration.ComputerName
+                    NodeOrder    = [int]$node.NodeOrder
+                    Settings     = $configuration.Settings
+                    Origin       = $configuration.Origin
+                    Facts        = @{
+                        MemoryGB     = $node.MemoryGB
+                        LogicalCores = $node.LogicalCores
+                        Volumes      = @($node.Volumes)
+                    }
+                })
+        }
+
+        & $writeFile 'RequiredModules.psd1' (ConvertTo-SqlWizardPsd1 -InputObject $requiredModules)
+
+        $moduleNames = [string[]]@($requiredModules.Keys)
+        [System.Array]::Sort($moduleNames, [System.StringComparer]::Ordinal)
+        $readme = [System.Text.StringBuilder]::new()
+        $null = $readme.AppendLine("# SQL Server install package: $($definition.Name) version $($version.Version)")
+        $null = $readme.AppendLine()
+        $null = $readme.AppendLine("Customer: $($definition.CustomerName)")
+        $null = $readme.AppendLine()
+        $null = $readme.AppendLine("SQL Server $($version.SqlVersion), topology $($version.Topology), $($nodeNames.Count) node(s):")
+        $null = $readme.AppendLine()
+        foreach ($nodeName in $nodeNames) {
+            $null = $readme.AppendLine("- $nodeName")
+        }
+        $null = $readme.AppendLine()
+        $null = $readme.AppendLine('Required modules on the run host:')
+        $null = $readme.AppendLine()
+        foreach ($moduleName in $moduleNames) {
+            $null = $readme.AppendLine("- $moduleName $($requiredModules[$moduleName])")
+        }
+        $null = $readme.AppendLine()
+        $null = $readme.AppendLine('The package holds no secrets: accounts and keys are referenced by secret name only.')
+        $null = $readme.AppendLine('manifest.json lists every file with its SHA-256; the content hash identifies the package.')
+        & $writeFile 'README.md' $readme.ToString()
+
+        if (Test-Path -LiteralPath $TemplatePath -PathType Container) {
+            $templateRoot = [System.IO.Path]::GetFullPath($TemplatePath).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+            foreach ($templateFile in Get-ChildItem -LiteralPath $templateRoot -Recurse -File -Force) {
+                if ($templateFile.Name -eq '.gitkeep') {
+                    continue
+                }
+                $relativePath = $templateFile.FullName.Substring($templateRoot.Length + 1).Replace('\', '/')
+                if (-not $writtenFiles.Add($relativePath) -or $relativePath -ieq 'manifest.json') {
+                    throw [System.InvalidOperationException]::new("The template file '$relativePath' collides with a generated package file.")
+                }
+                $targetPath = Join-Path -Path $stagingPath -ChildPath $relativePath
+                $null = New-Item -Path (Split-Path -Path $targetPath -Parent) -ItemType Directory -Force
+                Copy-Item -LiteralPath $templateFile.FullName -Destination $targetPath
+            }
+        }
+
+        $hash = Get-SqlWizardContentHash -Path $stagingPath
+        $manifest = [ordered]@{
+            packageFormat  = 1
+            definitionName = [string]$definition.Name
+            version        = [int]$version.Version
+            contentHash    = $hash.ContentHash
+            files          = @($hash.Lines)
+        }
+        $null = Write-SqlWizardPackageFile -Root $stagingPath -RelativePath 'manifest.json' -Content (ConvertTo-Json -InputObject $manifest -Depth 4)
+
+        $syntaxFindings = @(Test-SqlWizardPackageSyntax -Path $stagingPath)
+        if ($syntaxFindings.Count -gt 0) {
+            $details = ($syntaxFindings | ForEach-Object -Process { "$($_.File): $($_.Message)" }) -join '; '
+            throw [System.InvalidOperationException]::new("The package has files that do not parse: $details")
+        }
+
+        $secretFindings = @(Find-SqlWizardSecret -Path $stagingPath)
+        if ($secretFindings.Count -gt 0) {
+            $details = ($secretFindings | ForEach-Object -Process { "$($_.File) line $($_.Line) ($($_.Rule))" }) -join '; '
+            throw [System.InvalidOperationException]::new("The package was not generated because it would contain a secret: $details")
+        }
+
+        $existing = Get-SqlWizardPackage -Context $Context -DefinitionVersionId $DefinitionVersionId |
+            Where-Object -FilterScript { $_.ContentHash -eq $hash.ContentHash } |
+            Select-Object -First 1
+        $zipPath = if ($existing) {
+            $existing.FilePath
+        }
+        else {
+            Join-Path -Path ([System.IO.Path]::GetFullPath($OutputPath)) -ChildPath ('{0}-v{1}-{2}.zip' -f $definition.Name, $version.Version, $hash.ContentHash.Substring(0, 12))
+        }
+
+        if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+            Add-Type -AssemblyName System.IO.Compression.ZipFile
+            $temporaryZipPath = "$stagingPath.zip"
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($stagingPath, $temporaryZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+            Move-Item -LiteralPath $temporaryZipPath -Destination $zipPath -Force
+        }
+
+        if ($existing) {
+            return $existing
+        }
+
+        $module = $MyInvocation.MyCommand.Module
+        $generatorVersion = [string]$module.Version
+        if ($module.PrivateData.PSData.Prerelease) {
+            $generatorVersion += '-' + $module.PrivateData.PSData.Prerelease
+        }
+        Add-SqlWizardPackage -Context $Context -DefinitionVersionId $DefinitionVersionId -ContentHash $hash.ContentHash -GeneratorVersion $generatorVersion -FilePath $zipPath
+    }
+    finally {
+        Remove-Item -LiteralPath $stagingPath -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "$stagingPath.zip" -Force -ErrorAction SilentlyContinue
+    }
+}

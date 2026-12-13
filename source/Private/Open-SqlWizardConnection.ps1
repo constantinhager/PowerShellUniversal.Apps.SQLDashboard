@@ -60,5 +60,5 @@ function Open-SqlWizardConnection {
         throw
     }
 
-    $connection
+    Write-Output -InputObject $connection
 }

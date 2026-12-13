@@ -40,3 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   node layers, with the origin of every setting, the media mode from the
   environment profile, and computed defaults for max memory (dbatools
   formula, Express capped at 1410 MB), MAXDOP, and the TempDB file count.
+- Package generator: a definition version becomes a zip with
+  `Definition.psd1`, one data file per node with settings, origins, and
+  facts, `RequiredModules.psd1` pinning dbatools 2.9.3 and Pester 6.3.0, a
+  README, the package template, and `manifest.json`. The content hash
+  identifies the package and is the same on every machine and culture;
+  generating the same content again returns the existing package. Data files
+  are written by a deterministic serializer that keeps hostile strings as
+  data. Every rendered file is parsed and scanned for secrets, and any finding
+  stops the generation.

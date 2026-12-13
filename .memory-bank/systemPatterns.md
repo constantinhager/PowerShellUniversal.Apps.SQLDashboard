@@ -106,3 +106,12 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. Configuration merge: later layer replaces a setting as a whole; computed
    defaults (dbatools formulas) only fill unset maxMemoryMB, maxDop,
    tempDbFileCount; settings use an ordinal SortedDictionary for determinism.
+1. Package generator (`New-SqlWizardPackage`): validates each node's
+   effective settings, writes data files only through
+   `ConvertTo-SqlWizardPsd1` and `Write-SqlWizardPackageFile`, keeps ids,
+   times, and user names out of the package, then runs the parse check and
+   secret scan before zipping; same hash for a version returns the existing
+   package. `tests/Golden/Standalone` holds the expected files.
+1. PSScriptAnalyzer `PSUseOutputTypeCorrectly` infers types only once their
+   assembly is loaded, so findings depend on test order; return objects of
+   bundled-assembly types with `Write-Output -InputObject`.

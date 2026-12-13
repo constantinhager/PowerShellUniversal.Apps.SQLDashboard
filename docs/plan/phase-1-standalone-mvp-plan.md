@@ -418,6 +418,13 @@ identity is its **content hash**.
 - Text files use UTF-8 without BOM and CRLF line endings.
 - `manifest.json` contains no generation time. Who and when are stored in the
   `Package` table, not in the package.
+- The package also holds no database ids or user names. Its files are
+  `Definition.psd1`, `Nodes/<ComputerName>.psd1` (settings, origins, facts),
+  `RequiredModules.psd1` (pins from `Data/PackageDependencies.psd1`),
+  `README.md`, the template files except `.gitkeep`, and `manifest.json`.
+  A template file that would replace a generated file stops generation.
+- Generating a version whose content hash already has a package returns that
+  package instead of a new record.
 
 Rendering data safely:
 

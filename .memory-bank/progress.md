@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1 on `main`; WP1 and WP2 on `main`; WP3 done on its branch.
+Implementation phase. WP0, LAB, S1, WP1 to WP3 on `main`; WP4 done on its branch.
 
 ## Recent milestones
 
@@ -78,6 +78,8 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 and WP2 on `main`; WP3 done on
 - 2026-12-13: Express edition added; Express needs no agent account.
 - 2026-12-13: WP2 merged into `main`. WP3 configuration merge with origins and
   computed defaults; 387 tests green.
+- 2026-12-13: WP3 merged into `main`. WP4 package generator: serializer,
+  content hash, secret scan, parse check, golden package; 492 tests green.
 
 ## Stable capabilities
 
@@ -85,5 +87,5 @@ Implementation phase. WP0, LAB, S1 on `main`; WP1 and WP2 on `main`; WP3 done on
 
 ## Open work
 
-- Merge WP3, then WP4.
+- Merge WP4, then WP5 (orchestrator and built-in steps, on LAB).
 - Create a remote.

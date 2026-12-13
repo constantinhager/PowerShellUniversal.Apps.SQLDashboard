@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-12
+last-verified: 2026-12-13
 owner: active-agent
 source: repository evidence
 ---
@@ -9,10 +9,12 @@ source: repository evidence
 
 ## Current focus
 
-WP2 merged into `main`. WP3 done on `ai/wp3-merge-engine` (not merged):
-`Merge-SqlWizardConfiguration`, `Get-SqlWizardComputedDefault` (dbatools
-formulas), `Get-SqlWizardEffectiveConfiguration`, `Get-SqlWizardAnswerName`.
-Build green, 387 tests.
+WP3 merged into `main`. WP4 done on `ai/wp4-generator` (not merged):
+`New-SqlWizardPackage` with `ConvertTo-SqlWizardPsd1`,
+`Write-SqlWizardPackageFile`, `Get-SqlWizardContentHash`,
+`Find-SqlWizardSecret`, `Test-SqlWizardPackageSyntax`; module pins in
+`source/Data/PackageDependencies.psd1`; golden package in
+`tests/Golden/Standalone`. Build green, 492 tests.
 
 ## Evidence
 
@@ -40,7 +42,9 @@ Build green, 387 tests.
 
 ## Next step
 
-Merge WP3 into `main`, then WP4 (deterministic .psd1 serializer, package
-assembly, manifest.json, content hash, zip, secret scan, parse check).
+Merge WP4 into `main`, then WP5 (orchestrator and built-in steps in
+`source/PackageTemplate`, tested on LAB). The orchestrator reads
+`Definition.psd1`, `Nodes/*.psd1`, and `RequiredModules.psd1` only with
+`Import-PowerShellDataFile`.
 Open: no admin functions yet to create environment and site profiles or edit
 the baseline; tests insert them with SQL.
