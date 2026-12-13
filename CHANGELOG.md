@@ -64,6 +64,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recomputed from the real hardware, error logs, service restart, and the
   optional community tools.
 - The generated README explains how to run the package.
+- PSFramework 1.15.479 for logging and configuration. The app reads its
+  database, package, and log folders from PSFramework settings
+  (`SqlInstallWizard.*`), which an administrator can override with
+  `Set-PSFConfig` and `Register-PSFConfig`, and writes audit and access-denied
+  messages as JSON lines to `%ProgramData%\SqlInstallWizard\logs`. The
+  orchestrator logs through PSFramework, one JSON lines file per node and one
+  per run, also from its parallel node jobs, and keeps run-host settings
+  (`SqlInstall.RunRoot`, `ThrottleLimit`, `Restart.TimeoutSeconds`,
+  `Node.MediaRoot`) as PSFramework settings. Packages pin PSFramework next to
+  dbatools and Pester.
 - `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab for an orchestrator
   run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
   share, the pinned modules on the run host, and a generated package on

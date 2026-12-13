@@ -82,6 +82,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP4 on `main`; WP5 unit part done on 
   content hash, secret scan, parse check, golden package; 492 tests green.
 - 2026-12-13: WP4 merged into `main`. WP5 orchestrator and 13 built-in steps in
   the package template; 577 tests green; LAB run prepared, not yet run.
+- 2026-12-13: PSFramework for logging and configuration (P13): app settings and
+  audit log, orchestrator per-node JSON logs and run-host settings; 587 tests.
 
 ## Stable capabilities
 

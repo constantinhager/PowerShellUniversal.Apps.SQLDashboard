@@ -124,3 +124,12 @@ Delivered as a Universal module. Full rationale lives in the spec.
    crash intermittently (thread race in `GetExportedFunction`); the manifest
    exports. `tests/QA/packageTemplate.tests.ps1` analyzes, parses, and
    secret-scans the template.
+1. PSFramework (plan P13): app settings `SqlInstallWizard.*` are defined in
+   `source/prefix.ps1` (ModuleBuilder `prefix`), orchestrator settings
+   `SqlInstall.*` at the top of `SqlInstall.psm1`. Logging is asynchronous:
+   call `Wait-PSFMessage` before reading a log, and after disabling a
+   logfile instance wait until its file is unlocked (about 1 s). Logfile
+   `IncludeModules` sees a script block run in a module's scope as
+   `<Unknown>`; only module functions count. Never load two PSFramework
+   versions in one process: AutomatedLab brings its own, so lab scripts
+   generate packages in a child `pwsh`.

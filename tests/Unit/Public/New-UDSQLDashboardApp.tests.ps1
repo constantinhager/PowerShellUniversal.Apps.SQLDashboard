@@ -25,6 +25,8 @@ AfterAll {
 
 Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
     BeforeAll {
+        Mock -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -MockWith { }
+
         Mock -ModuleName $script:moduleName -CommandName New-UDPage -MockWith {
             "page:$Name"
         }
@@ -42,6 +44,7 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
 
         $app.Title | Should -Be 'SQL Server Install Wizard'
         Should -Invoke -ModuleName $script:moduleName -CommandName New-UDApp -Times 1 -Exactly
+        Should -Invoke -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -Times 1 -Exactly
     }
 
     It 'Passes every page under dashboards/pages to the app' {

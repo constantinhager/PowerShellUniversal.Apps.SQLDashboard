@@ -208,6 +208,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
                 $script:powerPlanSet = $false
                 Mock -CommandName Test-SqlStepPowerPlan -MockWith { $script:powerPlanSet }
                 Mock -CommandName Set-SqlStepPowerPlan -MockWith { $script:powerPlanSet = $true; @{ Message = 'done' } }
+                Mock -CommandName Write-PSFMessage -MockWith { }
             }
 
             $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
@@ -218,11 +219,11 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $result.Changed | Should -Be 1
             $result.Steps[0].Status | Should -Be 'Changed'
             $result.Steps[0].Message | Should -Be 'done'
-            $log = Get-Content -LiteralPath (Join-Path -Path $script:runRoot -ChildPath 'logs\SQLN1.jsonl') | ConvertFrom-Json
-            ($log | Where-Object -FilterScript { $_.Event -eq 'Step' }).Step | Should -Be @('PowerPlan', 'ErrorLog', 'ServiceRestart')
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Set-SqlStepPowerPlan -Times 1 -Exactly
                 Should -Invoke -CommandName Test-SqlStepPowerPlan -Times 2 -Exactly
+                Should -Invoke -CommandName Write-PSFMessage -Times 3 -Exactly -ParameterFilter { $Data.Event -eq 'Step' -and 'SQLN1' -in $Tag }
+                Should -Invoke -CommandName Write-PSFMessage -Times 1 -Exactly -ParameterFilter { $Data.Event -eq 'Step' -and $Data.Step -eq 'PowerPlan' -and $Data.Status -eq 'Changed' }
             }
         }
 
@@ -363,6 +364,8 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Mock -CommandName Start-Transcript -MockWith { }
                 Mock -CommandName Stop-Transcript -MockWith { }
+                Mock -CommandName Open-SqlInstallLog -MockWith { 'SqlInstall-test-run' }
+                Mock -CommandName Close-SqlInstallLog -MockWith { }
                 Mock -CommandName Import-SqlInstallRequiredModule -MockWith { }
                 Mock -CommandName Resolve-SqlInstallSecret -MockWith { [pscustomobject]@{} }
                 Mock -CommandName Invoke-SqlInstallNode -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.NodeResult'; ComputerName = 'SQLN1'; Status = 'Succeeded'; Changed = 2; Error = $null; Steps = @() } }
@@ -444,6 +447,60 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
                 param ($PackagePath, $RunRoot)
                 { Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot -ComputerName 'OTHER' } | Should -Throw '*no node named OTHER*'
             }
+        }
+
+        It 'Takes the default run folder from the setting SqlInstall.RunRoot' {
+            $configuredRoot = Join-Path -Path $TestDrive -ChildPath 'configured-runs'
+            $original = Get-PSFConfigValue -FullName 'SqlInstall.RunRoot'
+            Set-PSFConfig -FullName 'SqlInstall.RunRoot' -Value $configuredRoot
+            try {
+                $result = InModuleScope -ModuleName 'SqlInstall' -Parameters @{ PackagePath = $script:packagePath } -ScriptBlock {
+                    param ($PackagePath)
+                    Invoke-SqlInstall -PackagePath $PackagePath
+                }
+            }
+            finally {
+                Set-PSFConfig -FullName 'SqlInstall.RunRoot' -Value $original
+            }
+
+            $result.RunRoot | Should -Be (Join-Path -Path $configuredRoot -ChildPath 'Orchestrated-v1')
+        }
+    }
+
+    Context 'Open-SqlInstallLog and Close-SqlInstallLog' {
+        It 'Writes each node''s messages, also from thread jobs, to its own JSON lines file and releases the files' {
+            $logRoot = Join-Path -Path $TestDrive -ChildPath 'psf-logs'
+            $modulePath = (Get-Module -Name 'SqlInstall').Path -replace '\.psm1$', '.psd1'
+
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ LogRoot = $logRoot; ModulePath = $modulePath } -ScriptBlock {
+                param ($LogRoot, $ModulePath)
+                Mock -CommandName Open-SqlInstallSession -MockWith { throw 'unreachable' }
+                # Logging is asynchronous: flush what earlier tests queued before the instances start.
+                Wait-PSFMessage
+                $instances = @(Open-SqlInstallLog -LogRoot $LogRoot -ComputerName 'SQLA', 'SQLB' -RunId 'test')
+                $instances.Count | Should -Be 3
+
+                # A real module function logs, as in a run: the node end message of SQLA.
+                $package = [pscustomobject]@{ ContentHash = 'ABC'; Definition = @{}; Steps = @() }
+                $null = Invoke-SqlInstallNode -Package $package -Node @{ ComputerName = 'SQLA'; Settings = @{} } -Secrets ([pscustomobject]@{}) -RunRoot (Join-Path -Path $LogRoot -ChildPath 'run')
+                # A thread job imports the module again, like the parallel node jobs of a run.
+                Start-ThreadJob -ArgumentList $ModulePath -ScriptBlock {
+                    param ($Path)
+                    Import-Module -Name $Path
+                    Write-PSFMessage -Level Verbose -Message 'step on B' -ModuleName 'SqlInstall' -Tag 'SQLB', 'Step' -Data @{ Event = 'Step'; Step = 'Instance' }
+                } | Receive-Job -Wait -AutoRemoveJob
+
+                Close-SqlInstallLog -InstanceName $instances -LogRoot $LogRoot
+            }
+
+            $nodeA = @(Get-Content -LiteralPath (Join-Path -Path $logRoot -ChildPath 'SQLA.jsonl') | ConvertFrom-Json)
+            $nodeB = @(Get-Content -LiteralPath (Join-Path -Path $logRoot -ChildPath 'SQLB.jsonl') | ConvertFrom-Json)
+            $run = @(Get-Content -LiteralPath (Join-Path -Path $logRoot -ChildPath 'run-test.jsonl') | ConvertFrom-Json)
+            $nodeA.Data.Event | Should -Be @('NodeEnd')
+            $nodeA[0].Data.Status | Should -Be 'Failed'
+            $nodeB.Message | Should -Be @('step on B')
+            $run.Data.Event | Sort-Object | Should -Be @('NodeEnd', 'Step')
+            { Remove-Item -LiteralPath $logRoot -Recurse -ErrorAction Stop } | Should -Not -Throw
         }
     }
 }

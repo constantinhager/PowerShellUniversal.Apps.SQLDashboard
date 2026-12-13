@@ -16,6 +16,8 @@ module `Modules/SqlInstall`, 13 built-in steps under `Steps/`, and
 part open: `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab (gMSA,
 SQL-Admins, SQL 2022 media, pinned modules on SQLLabRUN1, package in
 C:\Packages); the user runs it, then the orchestrator on SQLLabRUN1.
+PSFramework 1.15.479 now does logging and configuration in app and
+orchestrator (plan P13, Proposed); build green with 587 tests.
 ## Evidence
 
 - `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on

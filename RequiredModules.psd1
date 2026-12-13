@@ -19,8 +19,8 @@
     ChangelogManagement         = 'latest'
     Sampler                     = 'latest'
     'Sampler.GitHubTasks'       = 'latest'
+    PSFramework                 = '1.15.479'
 
 
 
 }
-

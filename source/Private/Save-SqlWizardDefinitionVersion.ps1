@@ -92,6 +92,7 @@ function Save-SqlWizardDefinitionVersion {
             $validationErrors = @(Test-SqlWizardDefinition @validationParameters)
             if ($validationErrors.Count -gt 0) {
                 $details = ($validationErrors | ForEach-Object -Process { "step $($_.Step) $($_.Field): $($_.Message)" }) -join ' '
+                Write-PSFMessage -Level Verbose -Message "Refused to save an invalid version of definition $DefinitionId for $($Context.UserName): $($validationErrors.Count) error(s)." -Tag 'Definition', 'Validation' -Data @{ DefinitionId = $DefinitionId; UserName = $Context.UserName; ErrorCount = $validationErrors.Count }
                 $exception = [System.ArgumentException]::new("The definition is not valid and was not saved. $details")
                 $exception.Data['ValidationErrors'] = $validationErrors
                 throw $exception
@@ -128,5 +129,6 @@ function Save-SqlWizardDefinitionVersion {
         $connection.Dispose()
     }
 
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) saved definition version $versionId of definition $DefinitionId." -Tag 'Definition', 'Audit' -Data @{ DefinitionId = $DefinitionId; DefinitionVersionId = $versionId; UserName = $Context.UserName }
     Get-SqlWizardDefinitionVersion -Context $Context -Id $versionId
 }

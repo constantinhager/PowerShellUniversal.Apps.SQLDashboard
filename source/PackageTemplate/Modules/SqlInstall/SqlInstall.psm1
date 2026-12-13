@@ -4,7 +4,13 @@ Set-StrictMode -Version 1.0
 
 $script:PhaseName = @('PreInstall', 'Cluster', 'Install', 'HighAvailability', 'PostInstall', 'Validate')
 $script:PackageRoot = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath '..\..'))
-$script:NodeMediaRoot = 'C:\SqlInstallWizard\Media'
+
+# Run-host settings; a run host administrator overrides them with Set-PSFConfig and Register-PSFConfig.
+# What is installed comes only from the package data, never from these settings.
+Set-PSFConfig -Module 'SqlInstall' -Name 'RunRoot' -Value (Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath 'SqlInstallWizard\runs') -Initialize -Validation 'string' -Description 'Folder below which each package run keeps its logs, checkpoints, and test results.'
+Set-PSFConfig -Module 'SqlInstall' -Name 'ThrottleLimit' -Value 8 -Initialize -Validation 'integerpositive' -Description 'Number of nodes that install at the same time.'
+Set-PSFConfig -Module 'SqlInstall' -Name 'Restart.TimeoutSeconds' -Value 1800 -Initialize -Validation 'integerpositive' -Description 'Seconds to wait for a node to answer over WinRM after a restart.'
+Set-PSFConfig -Module 'SqlInstall' -Name 'Node.MediaRoot' -Value 'C:\SqlInstallWizard\Media' -Initialize -Validation 'string' -Description 'Folder on each node that receives the copied setup and update media.'
 
 # Every step is Steps/<Name>/<Name>.ps1; its functions become private functions of this module.
 foreach ($stepScript in Get-ChildItem -Path (Join-Path -Path $script:PackageRoot -ChildPath 'Steps') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue) {
@@ -233,11 +239,15 @@ function Import-SqlInstallRequiredModule {
     [System.Array]::Sort($moduleNames, [System.StringComparer]::Ordinal)
     foreach ($moduleName in $moduleNames) {
         $version = [version]$RequiredModules[$moduleName]
+        # Reloading a loaded module, PSFramework above all, would reset its state.
+        if (Get-Module -Name $moduleName | Where-Object -FilterScript { $_.Version -eq $version }) {
+            continue
+        }
         $available = Get-Module -Name $moduleName -ListAvailable | Where-Object -FilterScript { $_.Version -eq $version } | Select-Object -First 1
         if (-not $available) {
             throw "The run host needs the module $moduleName $version. Install it with: Install-PSResource -Name $moduleName -Version $version"
         }
-        Import-Module -Name $moduleName -RequiredVersion $version -Global -Force -ErrorAction Stop
+        Import-Module -Name $moduleName -RequiredVersion $version -Global -ErrorAction Stop
     }
 }
 
@@ -377,7 +387,14 @@ function Find-SqlInstallLogSecret {
     }
 
     foreach ($file in Get-ChildItem -LiteralPath $Path -Recurse -File) {
-        $text = [System.IO.File]::ReadAllText($file.FullName)
+        # A logging provider may still hold the file open for writing.
+        $stream = [System.IO.FileStream]::new($file.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $text = [System.IO.StreamReader]::new($stream).ReadToEnd()
+        }
+        finally {
+            $stream.Dispose()
+        }
         $foundRule = [System.Collections.Generic.List[string]]::new()
         foreach ($value in $SecretValue) {
             if ($value.Length -ge 4 -and $text.Contains($value, [System.StringComparison]::Ordinal)) {
@@ -487,7 +504,7 @@ function Restart-SqlInstallNode {
         ComputerName = $Context.ComputerName
         Wait         = $true
         For          = 'WinRM'
-        Timeout      = 1800
+        Timeout      = [int](Get-PSFConfigValue -FullName 'SqlInstall.Restart.TimeoutSeconds')
         Delay        = 15
         Force        = $true
         ErrorAction  = 'Stop'
@@ -1040,7 +1057,7 @@ function Initialize-SqlInstallContext {
         Topology      = [string]$Package.Definition['Topology']
         SqlInstance   = $names.SqlInstance
         SqlConnection = $names.SqlConnection
-        NodeMediaRoot = $script:NodeMediaRoot
+        NodeMediaRoot = [string](Get-PSFConfigValue -FullName 'SqlInstall.Node.MediaRoot')
         Session       = $Session
         Credential    = $Credential
         Secrets       = $Secrets
@@ -1140,37 +1157,121 @@ function Save-SqlInstallCheckpoint {
     [System.IO.File]::Move($temporaryPath, $Path, $true)
 }
 
-function Write-SqlInstallLog {
+function Open-SqlInstallLog {
     <#
     .SYNOPSIS
-        Appends one JSON line to the log of a node.
+        Starts the PSFramework logfile instances of a run.
 
-    .PARAMETER Path
-        JSON log file of the node.
+    .DESCRIPTION
+        Starts one instance that writes every message of this module to
+        run-<RunId>.jsonl and one per node that writes the messages tagged
+        with the node name to <ComputerName>.jsonl, all as JSON lines with
+        UTC ISO 8601 times. PSFramework collects messages from every thread
+        job of the process, so parallel nodes log safely. Returns the
+        instance names for Close-SqlInstallLog.
 
-    .PARAMETER Entry
-        Fields of the log entry; the time is added.
+    .PARAMETER LogRoot
+        Logs folder of the run.
+
+    .PARAMETER ComputerName
+        Nodes of the run.
+
+    .PARAMETER RunId
+        Identifier of the run, part of the file and instance names.
 
     .EXAMPLE
-        Write-SqlInstallLog -Path $logPath -Entry @{ Event = 'NodeStart' }
+        $instances = Open-SqlInstallLog -LogRoot $logRoot -ComputerName SQL1, SQL2 -RunId 20261213-120000
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $LogRoot,
+
+        [Parameter(Mandatory)]
+        [string[]]
+        $ComputerName,
+
+        [Parameter(Mandatory)]
+        [string]
+        $RunId
+    )
+
+    $null = [System.IO.Directory]::CreateDirectory($LogRoot)
+    $common = @{
+        Name           = 'logfile'
+        FileType       = 'Json'
+        JsonCompress   = $true
+        JsonNoComma    = $true
+        UTC            = $true
+        TimeFormat     = 'yyyy-MM-ddTHH:mm:ss.fffZ'
+        Headers        = @('Timestamp', 'Level', 'Message', 'Tags', 'Data', 'FunctionName')
+        IncludeModules = @('SqlInstall')
+        Enabled        = $true
+        Wait           = $true
+    }
+
+    $runInstance = "SqlInstall-$RunId-run"
+    Set-PSFLoggingProvider @common -InstanceName $runInstance -FilePath (Join-Path -Path $LogRoot -ChildPath "run-$RunId.jsonl")
+    $runInstance
+
+    foreach ($name in $ComputerName) {
+        $nodeInstance = "SqlInstall-$RunId-$name"
+        Set-PSFLoggingProvider @common -InstanceName $nodeInstance -FilePath (Join-Path -Path $LogRoot -ChildPath "$name.jsonl") -IncludeTags $name
+        $nodeInstance
+    }
+}
+
+function Close-SqlInstallLog {
+    <#
+    .SYNOPSIS
+        Flushes and stops the logfile instances of a run.
+
+    .DESCRIPTION
+        Waits until PSFramework has written every queued message, disables
+        the instances, and waits up to 30 seconds until their files are
+        closed, so the log scan and a cleanup can read and delete them.
+
+    .PARAMETER InstanceName
+        Instance names from Open-SqlInstallLog.
+
+    .PARAMETER LogRoot
+        Logs folder of the run.
+
+    .EXAMPLE
+        Close-SqlInstallLog -InstanceName $instances -LogRoot $logRoot
     #>
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)]
-        [string]
-        $Path,
+        [AllowEmptyCollection()]
+        [string[]]
+        $InstanceName,
 
         [Parameter(Mandatory)]
-        [System.Collections.IDictionary]
-        $Entry
+        [string]
+        $LogRoot
     )
 
-    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($Path))
-    $line = [ordered]@{ Time = [datetime]::UtcNow.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture) }
-    foreach ($key in $Entry.Keys) {
-        $line[$key] = $Entry[$key]
+    Wait-PSFMessage
+    foreach ($name in $InstanceName) {
+        Set-PSFLoggingProvider -Name 'logfile' -InstanceName $name -Enabled $false
     }
-    [System.IO.File]::AppendAllText($Path, (ConvertTo-Json -InputObject $line -Compress -Depth 4) + "`n")
+    Wait-PSFMessage
+
+    $deadline = [datetime]::UtcNow.AddSeconds(30)
+    foreach ($file in Get-ChildItem -LiteralPath $LogRoot -Filter '*.jsonl' -File -ErrorAction SilentlyContinue) {
+        while ([datetime]::UtcNow -lt $deadline) {
+            try {
+                [System.IO.File]::Open($file.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None).Dispose()
+                break
+            }
+            catch {
+                Start-Sleep -Milliseconds 250
+            }
+        }
+    }
 }
 
 function Invoke-SqlInstallStep {
@@ -1322,7 +1423,6 @@ function Invoke-SqlInstallNode {
 
     $computerName = [string]$Node['ComputerName']
     $preview = [bool]$WhatIfPreference
-    $logPath = Join-Path -Path $RunRoot -ChildPath "logs\$computerName.jsonl"
     $statePath = Join-Path -Path $RunRoot -ChildPath "state\$computerName.json"
     $results = [System.Collections.Generic.List[object]]::new()
     $status = 'Succeeded'
@@ -1333,7 +1433,7 @@ function Invoke-SqlInstallNode {
     try {
         $session = Open-SqlInstallSession -ComputerName $computerName -Credential $Credential -RetryCount 3
         $context = Initialize-SqlInstallContext -Package $Package -Node $Node -Secrets $Secrets -Credential $Credential -Session $session -State $state
-        Write-SqlInstallLog -Path $logPath -Entry ([ordered]@{ Event = 'NodeStart'; ComputerName = $computerName; ContentHash = $Package.ContentHash; Preview = $preview; Resumed = $state.Resumed })
+        Write-PSFMessage -Level Verbose -Message "[$computerName] Started$(if ($state.Resumed) { ', resuming an interrupted run' })$(if ($preview) { ', preview only' })." -Tag $computerName, 'NodeStart' -Data @{ Event = 'NodeStart'; ComputerName = $computerName; ContentHash = $Package.ContentHash; Preview = $preview; Resumed = $state.Resumed }
 
         foreach ($step in $Package.Steps) {
             $result = if ($state.CompletedSteps -ccontains $step.Name) {
@@ -1351,8 +1451,9 @@ function Invoke-SqlInstallNode {
             }
 
             $results.Add($result)
-            Write-SqlInstallLog -Path $logPath -Entry ([ordered]@{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Status = $result.Status; Message = $result.Message; DurationMs = $result.DurationMs })
-            Write-Information -MessageData ("[{0}] {1}/{2}: {3}{4}" -f $computerName, $result.Phase, $result.Step, $result.Status, $(if ($result.Message) { " - $($result.Message)" }))
+            $stepLevel = if ($result.Status -cin 'Failed', 'Warning') { 'Warning' } else { 'Host' }
+            $stepMessage = '[{0}] {1}/{2}: {3}{4}' -f $computerName, $result.Phase, $result.Step, $result.Status, $(if ($result.Message) { " - $($result.Message)" })
+            Write-PSFMessage -Level $stepLevel -Message $stepMessage -Tag $computerName, 'Step' -Data @{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Status = $result.Status; Message = $result.Message; DurationMs = $result.DurationMs }
 
             if ($result.Status -ceq 'Failed') {
                 $status = 'Failed'
@@ -1373,7 +1474,6 @@ function Invoke-SqlInstallNode {
     catch {
         $status = 'Failed'
         $errorMessage = $_.Exception.Message
-        Write-Information -MessageData "[$computerName] Failed: $errorMessage"
     }
     finally {
         if ($context -and $context.Session) {
@@ -1381,7 +1481,8 @@ function Invoke-SqlInstallNode {
         }
     }
 
-    Write-SqlInstallLog -Path $logPath -Entry ([ordered]@{ Event = 'NodeEnd'; ComputerName = $computerName; Status = $status; Error = $errorMessage })
+    $endLevel = if ($status -ceq 'Succeeded') { 'Verbose' } else { 'Warning' }
+    Write-PSFMessage -Level $endLevel -Message "[$computerName] $status$(if ($errorMessage) { ": $errorMessage" })" -Tag $computerName, 'NodeEnd' -Data @{ Event = 'NodeEnd'; ComputerName = $computerName; Status = $status; Error = $errorMessage }
     $changeStatus = if ($preview) { 'WouldChange' } else { 'Changed' }
     [pscustomobject]@{
         PSTypeName   = 'SqlInstall.NodeResult'
@@ -1482,7 +1583,8 @@ function Invoke-SqlInstall {
 
     .PARAMETER RunRoot
         Folder for logs, checkpoints, and test results. Defaults to
-        %ProgramData%\SqlInstallWizard\runs\<DefinitionName>-v<Version>.
+        <setting SqlInstall.RunRoot>\<DefinitionName>-v<Version>, by default below
+        %ProgramData%\SqlInstallWizard\runs.
 
     .PARAMETER ComputerName
         Runs only these nodes of the package.
@@ -1491,7 +1593,8 @@ function Invoke-SqlInstall {
         WinRM credential for the nodes; the run identity when omitted.
 
     .PARAMETER ThrottleLimit
-        Number of nodes that run at the same time.
+        Number of nodes that run at the same time. Defaults to the setting
+        SqlInstall.ThrottleLimit.
 
     .EXAMPLE
         Invoke-SqlInstall -PackagePath . -WhatIf
@@ -1519,12 +1622,12 @@ function Invoke-SqlInstall {
         [Parameter()]
         [ValidateRange(1, 64)]
         [int]
-        $ThrottleLimit = 8
+        $ThrottleLimit = (Get-PSFConfigValue -FullName 'SqlInstall.ThrottleLimit')
     )
 
     $package = Import-SqlInstallPackage -Path $PackagePath
     if (-not $RunRoot) {
-        $RunRoot = Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath ('SqlInstallWizard\runs\{0}-v{1}' -f $package.Definition['DefinitionName'], $package.Definition['Version'])
+        $RunRoot = Join-Path -Path (Get-PSFConfigValue -FullName 'SqlInstall.RunRoot') -ChildPath ('{0}-v{1}' -f $package.Definition['DefinitionName'], $package.Definition['Version'])
     }
 
     $nodes = @($package.Nodes)
@@ -1539,15 +1642,16 @@ function Invoke-SqlInstall {
     $preview = [bool]$WhatIfPreference
     $logRoot = Join-Path -Path $RunRoot -ChildPath 'logs'
     $null = [System.IO.Directory]::CreateDirectory($logRoot)
-    $transcriptPath = Join-Path -Path $logRoot -ChildPath ('transcript-{0}.txt' -f [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [System.Globalization.CultureInfo]::InvariantCulture))
-    $null = Start-Transcript -LiteralPath $transcriptPath -WhatIf:$false
+    $runId = [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [System.Globalization.CultureInfo]::InvariantCulture)
+    $logInstances = @(Open-SqlInstallLog -LogRoot $logRoot -ComputerName @($nodes | ForEach-Object -Process { [string]$_['ComputerName'] }) -RunId $runId)
+    $null = Start-Transcript -LiteralPath (Join-Path -Path $logRoot -ChildPath "transcript-$runId.txt") -WhatIf:$false
 
     $secretCache = @{}
     $nodeResults = [System.Collections.Generic.List[object]]::new()
     $validationResults = [System.Collections.Generic.List[object]]::new()
     $runError = $null
     try {
-        Write-Information -MessageData "Package $($package.Definition['DefinitionName']) version $($package.Definition['Version']), content hash $($package.ContentHash), $($nodes.Count) node(s)$(if ($preview) { ', preview only' })."
+        Write-PSFMessage -Level Host -Message "Package $($package.Definition['DefinitionName']) version $($package.Definition['Version']), content hash $($package.ContentHash), $($nodes.Count) node(s)$(if ($preview) { ', preview only' })." -Tag 'Run' -Data @{ Event = 'RunStart'; ContentHash = $package.ContentHash; Nodes = @($nodes | ForEach-Object -Process { [string]$_['ComputerName'] }); Preview = $preview }
         Import-SqlInstallRequiredModule -RequiredModules $package.RequiredModules
 
         $secretsByNode = @{}
@@ -1563,7 +1667,6 @@ function Invoke-SqlInstall {
             # Everything the thread needs comes in through its parameters.
             $nodeJob = {
                 param ([string]$ModulePath, [object]$Package, [hashtable]$Node, [object]$Secrets, [pscredential]$Credential, [string]$RunRoot, [bool]$Preview)
-                $InformationPreference = 'Continue'
                 Import-Module -Name $ModulePath -ErrorAction Stop
                 Import-SqlInstallRequiredModule -RequiredModules $Package.RequiredModules
                 Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -Credential $Credential -RunRoot $RunRoot -WhatIf:$Preview
@@ -1600,10 +1703,12 @@ function Invoke-SqlInstall {
     }
     catch {
         $runError = $_.Exception.Message
-        Write-Information -MessageData "Run failed: $runError"
+        Write-PSFMessage -Level Warning -Message "Run failed: $runError" -Tag 'Run' -Data @{ Event = 'RunError'; Error = $runError }
     }
     finally {
+        Write-PSFMessage -Level Verbose -Message 'Run finished; closing the logs.' -Tag 'Run' -Data @{ Event = 'RunEnd'; Nodes = @($nodeResults | ForEach-Object -Process { '{0}={1}' -f $_.ComputerName, $_.Status }); ValidationFailed = @($validationResults | Where-Object -FilterScript { $_.Failed -gt 0 }).Count; Error = $runError }
         $null = Stop-Transcript
+        Close-SqlInstallLog -InstanceName $logInstances -LogRoot $logRoot
     }
 
     $secretValues = foreach ($secureValue in $secretCache.Values) {
@@ -1616,7 +1721,7 @@ function Invoke-SqlInstall {
         @($validationResults | Where-Object -FilterScript { $_.Failed -gt 0 }).Count -gt 0 -or
         $logFindings.Count -gt 0
     if ($logFindings.Count -gt 0) {
-        Write-Information -MessageData "Secrets found in the logs: $(($logFindings | ForEach-Object -Process { "$($_.File) ($($_.Rule))" }) -join ', '). Delete these logs."
+        Write-PSFMessage -Level Warning -Message "Secrets found in the logs: $(($logFindings | ForEach-Object -Process { "$($_.File) ($($_.Rule))" }) -join ', '). Delete these logs."
     }
 
     $changed = ($nodeResults | Measure-Object -Property Changed -Sum).Sum
@@ -1633,7 +1738,7 @@ function Invoke-SqlInstall {
     }
 
     $verb = if ($preview) { 'would change' } else { 'changed' }
-    Write-Information -MessageData ("{0}: {1} step(s) {2}{3}." -f $summary.Status, $summary.Changed, $verb, $(if ($summary.Changed -eq 0 -and -not $failed) { '; the nodes are in the desired state' }))
+    Write-PSFMessage -Level Host -Message ("{0}: {1} step(s) {2}{3}." -f $summary.Status, $summary.Changed, $verb, $(if ($summary.Changed -eq 0 -and -not $failed) { '; the nodes are in the desired state' }))
     $summary
 }
 

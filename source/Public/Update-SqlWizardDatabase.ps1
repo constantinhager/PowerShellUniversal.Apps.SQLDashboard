@@ -14,8 +14,8 @@ function Update-SqlWizardDatabase {
         version created it.
 
     .PARAMETER DatabasePath
-        Full path of the SQLite database. Defaults to
-        %ProgramData%\SqlInstallWizard\wizard.db. The file is created when it
+        Full path of the SQLite database.         Defaults to the setting
+                SqlInstallWizard.Database.Path, %ProgramData%\SqlInstallWizard\wizard.db. The file is created when it
         does not exist.
 
     .EXAMPLE
@@ -40,7 +40,7 @@ function Update-SqlWizardDatabase {
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [string]
-        $DatabasePath = (Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath 'SqlInstallWizard\wizard.db')
+        $DatabasePath = (Get-PSFConfigValue -FullName 'SqlInstallWizard.Database.Path')
     )
 
     $dataPath = Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'Data'
@@ -108,6 +108,7 @@ function Update-SqlWizardDatabase {
             }
 
             $appliedNow.Add($migrationFile.Name)
+            Write-PSFMessage -Level Verbose -Message "Applied migration $($migrationFile.Name) to $DatabasePath." -Tag 'Database', 'Audit' -Data @{ Migration = $migrationFile.Name; DatabasePath = $DatabasePath }
         }
 
         $seedRowsInserted = 0

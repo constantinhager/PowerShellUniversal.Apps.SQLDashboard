@@ -62,5 +62,6 @@ function New-SqlWizardCustomer {
         $connection.Dispose()
     }
 
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) added customer $Name." -Tag 'Customer', 'Audit' -Data @{ CustomerId = $customerId; UserName = $Context.UserName }
     Get-SqlWizardCustomer -Context $Context -Id $customerId
 }

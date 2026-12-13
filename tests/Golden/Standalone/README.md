@@ -9,6 +9,7 @@ SQL Server 2022, topology Standalone, 2 node(s):
 
 Required modules on the run host:
 
+- PSFramework 1.15.479
 - Pester 6.3.0
 - dbatools 2.9.3
 

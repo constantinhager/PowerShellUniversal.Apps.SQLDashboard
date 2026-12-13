@@ -87,10 +87,13 @@ function Resolve-SqlWizardItemAccess {
 
     $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $Connection -Transaction $Transaction
     if (-not $access.ContainsKey($customerId)) {
+        # The caller sees "not found", the log the real reason.
+        Write-PSFMessage -Level Warning -Message "$($Context.UserName) asked for $ItemType $Id of a customer they have no role for." -Tag 'Access', 'Denied' -Data @{ ItemType = $ItemType; Id = $Id; UserName = $Context.UserName }
         return
     }
 
     if ($Permission -eq 'Author' -and $access[$customerId] -ne 'Author') {
+        Write-PSFMessage -Level Warning -Message "$($Context.UserName) needs Author on the customer of $ItemType $Id and has Read." -Tag 'Access', 'Denied' -Data @{ ItemType = $ItemType; Id = $Id; UserName = $Context.UserName }
         throw [System.UnauthorizedAccessException]::new("This action needs the Author permission on the customer of $ItemType '$Id'.")
     }
 

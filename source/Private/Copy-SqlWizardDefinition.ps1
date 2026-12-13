@@ -108,5 +108,6 @@ function Copy-SqlWizardDefinition {
         $connection.Dispose()
     }
 
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) copied definition version $DefinitionVersionId to definition $newDefinitionId." -Tag 'Definition', 'Audit' -Data @{ SourceVersionId = $DefinitionVersionId; DefinitionId = $newDefinitionId; UserName = $Context.UserName }
     Get-SqlWizardDefinition -Context $Context -Id $newDefinitionId
 }

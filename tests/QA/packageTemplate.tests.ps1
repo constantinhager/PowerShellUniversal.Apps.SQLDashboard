@@ -48,4 +48,12 @@ Describe 'Package template quality' -Tags 'TestQuality' {
 
         $nonAscii.Name | Should -BeNullOrEmpty
     }
+
+    It 'Should require the PSFramework version the package pins' {
+        $packagePins = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath '..\Data\PackageDependencies.psd1')
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:templatePath -ChildPath 'Modules\SqlInstall\SqlInstall.psd1')
+
+        $requirement = $manifest.RequiredModules | Where-Object -FilterScript { $_.ModuleName -eq 'PSFramework' }
+        $requirement.RequiredVersion | Should -Be $packagePins.PSFramework
+    }
 }

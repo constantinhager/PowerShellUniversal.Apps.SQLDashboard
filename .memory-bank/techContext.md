@@ -17,6 +17,10 @@ source: docs/spec/sql-install-wizard-spec.md
   `Sampler.GitHubTasks`. GitVersion 5.12 is installed locally.
 - Runtime: PowerShell 7.4+ Core only (P11). Lab: AutomatedLab 5.61 on
   Hyper-V, scripts in `lab/`.
+- PSFramework 1.15.479 (pinned in the module manifest, `RequiredModules.psd1`,
+  `Data/PackageDependencies.psd1`, and `SqlInstall.psd1`) for logging and
+  configuration (P13). Run packages pin dbatools 2.9.3, Pester 6.3.0, and
+  PSFramework 1.15.479.
 
 ## Environment
 

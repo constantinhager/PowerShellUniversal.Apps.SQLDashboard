@@ -9,7 +9,8 @@
         on the lab's PSU host, where PSU loads the .universal folder. The
         script stops the PowerShell Universal service and its host processes
         first, because they keep the module's DLLs loaded and locked. It then
-        replaces the version folder, never editing it in place, and starts
+        replaces the version folder, never editing it in place, copies the
+        pinned PSFramework version the module requires next to it, and starts
         PSU again, because PSU picks up a copied module only when it starts.
 
         Build the module first with .\build.ps1 -Tasks build. The script must
@@ -111,6 +112,26 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universa
 
 Write-Information -MessageData "Copying $ModuleVersionPath to $psuHost." -InformationAction Continue
 Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
+
+# The module requires its pinned PSFramework version; PSU loads it from the same repository folder.
+$manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $ModuleVersionPath -ChildPath "$moduleName.psd1")
+foreach ($requirement in @($manifest.RequiredModules)) {
+    $dependencyPath = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath "output\RequiredModules\$($requirement.ModuleName)\$($requirement.RequiredVersion)"
+    if (-not (Test-Path -LiteralPath $dependencyPath)) {
+        throw "$($requirement.ModuleName) $($requirement.RequiredVersion) is missing under output\RequiredModules. Run .\build.ps1 -ResolveDependency -Tasks build first."
+    }
+    $dependencyFolder = "C:\ProgramData\UniversalAutomation\Repository\Modules\$($requirement.ModuleName)"
+    Write-Information -MessageData "Copying $($requirement.ModuleName) $($requirement.RequiredVersion) to $psuHost." -InformationAction Continue
+    Invoke-LabCommand -ComputerName $psuHost -ActivityName "Replace $($requirement.ModuleName) $($requirement.RequiredVersion)" -NoDisplay -ArgumentList $dependencyFolder, $requirement.RequiredVersion -ScriptBlock {
+        param ($DependencyFolder, $Version)
+        $versionFolder = Join-Path -Path $DependencyFolder -ChildPath $Version
+        if (Test-Path -LiteralPath $versionFolder) {
+            Remove-Item -LiteralPath $versionFolder -Recurse -Force
+        }
+        $null = New-Item -Path $DependencyFolder -ItemType Directory -Force
+    }
+    Copy-LabFileItem -Path $dependencyPath -ComputerName $psuHost -DestinationFolderPath $dependencyFolder -Recurse
+}
 
 Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ArgumentList $destinationFolder, $version, $moduleName -ScriptBlock {
     param ($DestinationFolder, $Version, $ModuleName)

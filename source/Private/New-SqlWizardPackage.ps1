@@ -27,7 +27,8 @@ function New-SqlWizardPackage {
         Id of the saved definition version to package.
 
     .PARAMETER OutputPath
-        Folder that receives the zip file. Defaults to
+        Folder that receives the zip file.         Defaults to the setting
+                SqlInstallWizard.Package.OutputPath,
         %ProgramData%\SqlInstallWizard\packages.
 
     .PARAMETER TemplatePath
@@ -58,7 +59,7 @@ function New-SqlWizardPackage {
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [string]
-        $OutputPath = (Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath 'SqlInstallWizard\packages'),
+        $OutputPath = (Get-PSFConfigValue -FullName 'SqlInstallWizard.Package.OutputPath'),
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
@@ -102,6 +103,7 @@ function New-SqlWizardPackage {
     if ($validationErrors.Count -gt 0) {
         $exception = [System.ArgumentException]::new("Definition version $($version.Version) of '$($definition.Name)' cannot be packaged: $($validationErrors.Count) setting(s) are invalid.")
         $exception.Data['ValidationErrors'] = $validationErrors.ToArray()
+        Write-PSFMessage -Level Verbose -Message $exception.Message -Tag 'Package', 'Validation' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName; ErrorCount = $validationErrors.Count }
         throw $exception
     }
 
@@ -217,6 +219,7 @@ function New-SqlWizardPackage {
         $secretFindings = @(Find-SqlWizardSecret -Path $stagingPath)
         if ($secretFindings.Count -gt 0) {
             $details = ($secretFindings | ForEach-Object -Process { "$($_.File) line $($_.Line) ($($_.Rule))" }) -join '; '
+            Write-PSFMessage -Level Warning -Message "Blocked the package of definition version $DefinitionVersionId for $($Context.UserName): it would contain a secret ($details)." -Tag 'Package', 'Secret' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName }
             throw [System.InvalidOperationException]::new("The package was not generated because it would contain a secret: $details")
         }
 
@@ -238,6 +241,7 @@ function New-SqlWizardPackage {
         }
 
         if ($existing) {
+            Write-PSFMessage -Level Verbose -Message "$($Context.UserName) generated definition version $DefinitionVersionId again; content hash $($hash.ContentHash) unchanged, returned package $($existing.Id)." -Tag 'Package', 'Audit' -Data @{ DefinitionVersionId = $DefinitionVersionId; PackageId = $existing.Id; ContentHash = $hash.ContentHash; UserName = $Context.UserName }
             return $existing
         }
 
@@ -246,7 +250,9 @@ function New-SqlWizardPackage {
         if ($module.PrivateData.PSData.Prerelease) {
             $generatorVersion += '-' + $module.PrivateData.PSData.Prerelease
         }
-        Add-SqlWizardPackage -Context $Context -DefinitionVersionId $DefinitionVersionId -ContentHash $hash.ContentHash -GeneratorVersion $generatorVersion -FilePath $zipPath
+        $package = Add-SqlWizardPackage -Context $Context -DefinitionVersionId $DefinitionVersionId -ContentHash $hash.ContentHash -GeneratorVersion $generatorVersion -FilePath $zipPath
+        Write-PSFMessage -Level Verbose -Message "$($Context.UserName) generated package $($package.Id) of definition version $DefinitionVersionId with content hash $($hash.ContentHash)." -Tag 'Package', 'Audit' -Data @{ DefinitionVersionId = $DefinitionVersionId; PackageId = $package.Id; ContentHash = $hash.ContentHash; FilePath = $zipPath; UserName = $Context.UserName }
+        $package
     }
     finally {
         Remove-Item -LiteralPath $stagingPath -Recurse -Force -ErrorAction SilentlyContinue

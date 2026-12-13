@@ -95,5 +95,6 @@ function New-SqlWizardDefinition {
         $connection.Dispose()
     }
 
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) created install definition $Name for customer $CustomerId." -Tag 'Definition', 'Audit' -Data @{ DefinitionId = $definitionId; CustomerId = $CustomerId; UserName = $Context.UserName }
     Get-SqlWizardDefinition -Context $Context -Id $definitionId
 }

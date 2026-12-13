@@ -153,7 +153,6 @@ $facts = Invoke-LabCommand -ComputerName $machines.SQL -ActivityName 'Read node 
 }
 
 & $progress 'Generating the package with the built module.'
-$module = Import-Module -Name (Join-Path -Path $moduleVersionPath -ChildPath "$moduleName.psd1") -Force -PassThru
 $workRoot = Join-Path -Path $repositoryRoot -ChildPath 'output\lab-run'
 if (Test-Path -LiteralPath $workRoot) {
     Remove-Item -LiteralPath $workRoot -Recurse -Force
@@ -180,16 +179,36 @@ $answers = @{
 }
 $node = @{ ComputerName = $machines.SQL; MemoryGB = $facts.MemoryGB; LogicalCores = $facts.LogicalCores; Volumes = @(@{ Letter = 'S'; SizeGB = 40 }, @{ Letter = 'L'; SizeGB = 20 }, @{ Letter = 'T'; SizeGB = 20 }) }
 
-$package = & $module {
-    param ($WorkRoot, $Answers, $Node)
-    $databasePath = Join-Path -Path $WorkRoot -ChildPath 'wizard.db'
-    $null = Update-SqlWizardDatabase -DatabasePath $databasePath
-    $context = New-SqlWizardDataContext -UserName 'lab' -Role 'Administrator' -DatabasePath $databasePath
-    $customer = New-SqlWizardCustomer -Context $context -Name 'Lab'
-    $definition = New-SqlWizardDefinition -Context $context -CustomerId $customer.Id -Name 'Lab-Standalone' -Owner 'Lab'
-    $version = Save-SqlWizardDefinitionVersion -Context $context -DefinitionId $definition.Id -Topology 'Standalone' -SqlVersion '2022' -Answers $Answers -Node @($Node)
-    New-SqlWizardPackage -Context $context -DefinitionVersionId $version.Id -OutputPath (Join-Path -Path $WorkRoot -ChildPath 'packages')
-} $workRoot $answers $node
+# AutomatedLab has loaded its own PSFramework; the module needs its pinned version, so generate in a new process.
+$null = New-Item -Path $workRoot -ItemType Directory -Force
+$resultPath = Join-Path -Path $workRoot -ChildPath 'package.json'
+$generator = {
+    param ($ModuleManifest, $RequiredModulesPath, $WorkRoot, $Answers, $Node, $ResultPath)
+    $ErrorActionPreference = 'Stop'
+    $env:PSModulePath = $RequiredModulesPath + [System.IO.Path]::PathSeparator + $env:PSModulePath
+    $module = Import-Module -Name $ModuleManifest -PassThru
+    $package = & $module {
+        param ($WorkRoot, $Answers, $Node)
+        $databasePath = Join-Path -Path $WorkRoot -ChildPath 'wizard.db'
+        $null = Update-SqlWizardDatabase -DatabasePath $databasePath
+        $context = New-SqlWizardDataContext -UserName 'lab' -Role 'Administrator' -DatabasePath $databasePath
+        $customer = New-SqlWizardCustomer -Context $context -Name 'Lab'
+        $definition = New-SqlWizardDefinition -Context $context -CustomerId $customer.Id -Name 'Lab-Standalone' -Owner 'Lab'
+        $version = Save-SqlWizardDefinitionVersion -Context $context -DefinitionId $definition.Id -Topology 'Standalone' -SqlVersion '2022' -Answers $Answers -Node @($Node)
+        New-SqlWizardPackage -Context $context -DefinitionVersionId $version.Id -OutputPath (Join-Path -Path $WorkRoot -ChildPath 'packages')
+    } $WorkRoot $Answers $Node
+    $package | Select-Object -Property FilePath, ContentHash | ConvertTo-Json | Set-Content -LiteralPath $ResultPath
+}
+$generatorArguments = @(
+    (Join-Path -Path $moduleVersionPath -ChildPath "$moduleName.psd1")
+    (Join-Path -Path $repositoryRoot -ChildPath 'output\RequiredModules')
+    $workRoot, $answers, $node, $resultPath
+)
+& (Join-Path -Path $PSHOME -ChildPath 'pwsh.exe') -NoProfile -NonInteractive -Command $generator -args $generatorArguments
+if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $resultPath)) {
+    throw 'Generating the package failed; see the error above.'
+}
+$package = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
 
 $packageName = [System.IO.Path]::GetFileNameWithoutExtension($package.FilePath)
 & $progress "Copying $packageName to $($machines.RUN)."

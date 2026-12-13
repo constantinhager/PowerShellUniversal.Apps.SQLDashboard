@@ -18,8 +18,9 @@ function New-SqlWizardDataContext {
         Customer roles from the CustomerRole table grant access to customers.
 
     .PARAMETER DatabasePath
-        Full path of the SQLite database. Defaults to
-        %ProgramData%\SqlInstallWizard\wizard.db on the PSU host (spec A5).
+        Full path of the SQLite database.         Defaults to the setting
+                SqlInstallWizard.Database.Path, %ProgramData%\SqlInstallWizard\wizard.db
+                on the PSU host (spec A5).
 
     .EXAMPLE
         $context = New-SqlWizardDataContext -UserName $User -Role $Roles
@@ -49,7 +50,7 @@ function New-SqlWizardDataContext {
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [string]
-        $DatabasePath = (Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath 'SqlInstallWizard\wizard.db')
+        $DatabasePath = (Get-PSFConfigValue -FullName 'SqlInstallWizard.Database.Path')
     )
 
     [pscustomobject]@{

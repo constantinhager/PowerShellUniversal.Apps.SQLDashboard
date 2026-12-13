@@ -90,6 +90,7 @@ function Add-SqlWizardCustomerRole {
         $connection.Dispose()
     }
 
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) granted $Permission on customer $CustomerId to role $RoleName ($IdentityGroup)." -Tag 'Customer', 'Audit' -Data @{ CustomerId = $CustomerId; RoleName = $RoleName; Permission = $Permission; UserName = $Context.UserName }
     [pscustomobject]@{
         PSTypeName    = 'SqlWizard.CustomerRole'
         Id            = $roleId

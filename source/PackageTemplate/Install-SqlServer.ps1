@@ -14,7 +14,10 @@
     every node, runs the end-state tests, and scans its logs for secrets. A
     second run changes nothing on installed nodes. A run that stopped
     resumes after the last completed step. Logs, checkpoints, and test
-    results go to RunRoot. The exit code is 0 on success and 1 on failure.
+    results go to RunRoot; the logs are PSFramework JSON lines, one file
+    per node and one per run, plus a transcript. Run-host settings such as
+    SqlInstall.RunRoot can be changed with Set-PSFConfig and kept with
+    Register-PSFConfig. The exit code is 0 on success and 1 on failure.
 
 .PARAMETER ComputerName
     Runs only these nodes of the package.
@@ -24,10 +27,12 @@
 
 .PARAMETER RunRoot
     Folder for logs, checkpoints, and test results. Defaults to
-    %ProgramData%\SqlInstallWizard\runs\<DefinitionName>-v<Version>.
+    <setting SqlInstall.RunRoot>\<DefinitionName>-v<Version>, by default below
+    %ProgramData%\SqlInstallWizard\runs.
 
 .PARAMETER ThrottleLimit
-    Number of nodes that install at the same time.
+    Number of nodes that install at the same time. Defaults to the setting
+    SqlInstall.ThrottleLimit, 8 unless the run host changed it.
 
 .EXAMPLE
     .\Install-SqlServer.ps1 -WhatIf
@@ -57,15 +62,26 @@ param (
     [Parameter()]
     [ValidateRange(1, 64)]
     [int]
-    $ThrottleLimit = 8
+    $ThrottleLimit
 )
 
 $ErrorActionPreference = 'Stop'
 try {
+    # The orchestrator module needs PSFramework at import; name every missing pinned module up front.
+    $requiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath 'RequiredModules.psd1')
+    $missingModules = foreach ($moduleName in $requiredModules.Keys) {
+        if (-not (Get-Module -Name $moduleName -ListAvailable | Where-Object -FilterScript { $_.Version -eq [version]$requiredModules[$moduleName] })) {
+            "Install-PSResource -Name $moduleName -Version $($requiredModules[$moduleName])"
+        }
+    }
+    if ($missingModules) {
+        throw "The run host misses pinned modules. Install them with: $($missingModules -join '; ')"
+    }
+
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'Modules\SqlInstall\SqlInstall.psd1') -Force
 
-    $runParameters = @{ PackagePath = $PSScriptRoot; ThrottleLimit = $ThrottleLimit; InformationAction = 'Continue'; WhatIf = [bool]$WhatIfPreference }
-    foreach ($name in 'ComputerName', 'Credential', 'RunRoot') {
+    $runParameters = @{ PackagePath = $PSScriptRoot; WhatIf = [bool]$WhatIfPreference }
+    foreach ($name in 'ComputerName', 'Credential', 'RunRoot', 'ThrottleLimit') {
         if ($PSBoundParameters.ContainsKey($name)) {
             $runParameters[$name] = $PSBoundParameters[$name]
         }
