@@ -125,10 +125,11 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universa
 Write-Information -MessageData "Copying $ModuleVersionPath to $psuHost." -InformationAction Continue
 Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
 
-# The module requires PSFramework in at least its ModuleVersion; PSU loads it from the same repository folder.
+# The app imports the modules of Data\AppDependencies.psd1 itself, in at least their MinimumVersion; PSU loads them from the same repository folder.
 # The build fetches the newest version into output\RequiredModules, and that one is copied.
-$manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $ModuleVersionPath -ChildPath "$moduleName.psd1")
-foreach ($requirement in @($manifest.RequiredModules)) {
+$appDependencies = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $ModuleVersionPath -ChildPath 'Data\AppDependencies.psd1')
+foreach ($dependencyName in @($appDependencies.Keys)) {
+    $requirement = [pscustomobject]@{ ModuleName = $dependencyName; ModuleVersion = $appDependencies[$dependencyName].MinimumVersion }
     $dependencyRoot = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath "output\RequiredModules\$($requirement.ModuleName)"
     $dependency = Get-ChildItem -Path $dependencyRoot -Directory -ErrorAction SilentlyContinue |
         Where-Object -FilterScript { $_.Name -as [version] -and [version]$_.Name -ge [version]$requirement.ModuleVersion } |

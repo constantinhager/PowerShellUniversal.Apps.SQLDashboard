@@ -15,11 +15,12 @@ WP6 on `ai/wp6-app-pages`, slice 1 done (not merged): exported app commands
 `Get-SqlWizardCallerContext`), customer admin page `10-Customers.ps1`
 (Administrator only), start page with definitions; app migrates the DB at. Build green, 669 tests.
 
-Blocker on LAB PSU (2026-12-15): the app does not start; PSU logs "The module
-'PowerShellUniversal.Apps.SQLDashboard' could not be loaded". First PSU load
-since PSFramework became a RequiredModule; locally the built module imports.
-`lab/Copy-SqlWizardModule.ps1` now imports the module on SQLLabPSU1 in a new
-pwsh and prints the exception chain; waiting for that output.
+Fixed on LAB PSU (2026-12-15): the app did not start ("module could not be
+loaded"). Cause: PSFramework.dll method signatures use System.Data.SqlClient,
+which PSU's PowerShell 7 host does not ship. The manifest no longer has
+RequiredModules; `prefix.ps1` loads the bundled `lib\System.Data.SqlClient.dll`
+when needed and imports PSFramework (`Data/AppDependencies.psd1`). App starts on
+LAB. Next: the user checks the customer page on LAB, then slice 2 (wizard).
 
 ## Evidence
 

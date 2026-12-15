@@ -135,6 +135,11 @@ Delivered as a Universal module. Full rationale lives in the spec.
    generate packages in a child `pwsh`. A session that loaded and removed
    PSFramework (the build's tests do) cannot load it again (type data stays):
    run the build with `pwsh -NoProfile -File .\build.ps1` before lab scripts.
+   The app manifest has no `RequiredModules`: `prefix.ps1` loads
+   `System.Data.SqlClient` (bundled in `lib/` for PSU's PowerShell 7 host,
+   which lacks it; PSFramework.dll signatures need it) and then imports
+   PSFramework at the version in `Data/AppDependencies.psd1`. RequiredModules
+   load before any module code, so they cannot do this.
 1. Anything on a node that needs Active Directory (SQL setup validating gMSA
    and groups, Test-ADServiceAccount) runs as SYSTEM in a short-lived scheduled
    task: a WinRM session cannot pass credentials on (double hop, setup says

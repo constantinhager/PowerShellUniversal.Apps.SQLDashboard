@@ -105,6 +105,10 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
 - 2026-12-15: LAB PSU: app fails to start, "module could not be loaded" (first
   PSU load since PSFramework was added). Copy script now runs an import check
   on SQLLabPSU1 and prints the full exception chain; cause still open.
+- 2026-12-15: Cause found by instrumenting on LAB: PSFramework.dll needs
+  System.Data.SqlClient, missing in PSU's PowerShell 7 host. App imports
+  PSFramework itself after loading bundled SqlClient 4.9.1; app starts on LAB;
+  670 tests.
 
 ## Stable capabilities
 

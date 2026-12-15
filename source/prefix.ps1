@@ -1,3 +1,18 @@
+# PSFramework is imported here, not through RequiredModules. Its assembly has
+# method signatures with System.Data.SqlClient types; PowerShell 7 ships that
+# assembly, but the PowerShell 7 host of PSU does not, so PSFramework's import
+# fails there. RequiredModules load before any module code runs, so the module
+# loads its own copy first when the host has none.
+try {
+    $null = [System.Reflection.Assembly]::Load('System.Data.SqlClient')
+}
+catch {
+    $null = [System.Reflection.Assembly]::LoadFrom((Join-Path -Path $PSScriptRoot -ChildPath 'lib\System.Data.SqlClient.dll'))
+}
+$sqlWizardAppDependencies = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath 'Data\AppDependencies.psd1')
+Import-Module -Name 'PSFramework' -MinimumVersion $sqlWizardAppDependencies.PSFramework.MinimumVersion -Global -ErrorAction Stop
+Remove-Variable -Name sqlWizardAppDependencies
+
 # Configuration of the app, read with Get-PSFConfigValue. An administrator
 # overrides a value for the PSU service with Set-PSFConfig and
 # Register-PSFConfig -Scope SystemDefault; -Initialize keeps such values.

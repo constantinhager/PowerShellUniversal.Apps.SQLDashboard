@@ -51,7 +51,8 @@ PowerShellVersion = '7.4'
 # ProcessorArchitecture = ''
 
 # Modules that must be imported into the global environment prior to importing this module
-RequiredModules = @(@{ ModuleName = 'PSFramework'; ModuleVersion = '1.15.479'; GUID = '8028b914-132b-431f-baa9-94a6952f21ff' })
+# PSFramework is imported by prefix.ps1 instead, at the version in Data\AppDependencies.psd1, because the PSU PowerShell 7 host cannot load it before the module runs.
+# RequiredModules = @()
 
 # Assemblies that must be loaded prior to importing this module
 # RequiredAssemblies = @()

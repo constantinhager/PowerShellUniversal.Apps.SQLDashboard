@@ -59,4 +59,14 @@ Describe 'PowerShell Universal app files in the built module' -Tag 'UniversalApp
         $commandName | Should -Be 'New-UDSQLDashboardApp'
         $script:builtModule.ExportedFunctions.Keys | Should -Contain $commandName
     }
+
+    It 'Imports PSFramework itself instead of through RequiredModules' {
+        # RequiredModules load before prefix.ps1 can supply System.Data.SqlClient, which the PSU PowerShell 7 host lacks and PSFramework needs.
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:moduleBase -ChildPath "$script:moduleName.psd1")
+        $dependencies = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:moduleBase -ChildPath 'Data\AppDependencies.psd1')
+
+        $manifest.RequiredModules | Should -BeNullOrEmpty
+        $dependencies.PSFramework.MinimumVersion | Should -Not -BeNullOrEmpty
+        Join-Path -Path $script:moduleBase -ChildPath 'lib\System.Data.SqlClient.dll' | Should -Exist
+    }
 }

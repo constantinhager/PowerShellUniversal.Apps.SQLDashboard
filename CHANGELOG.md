@@ -83,7 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Node.MediaRoot`, `Setup.TimeoutMinutes`) as PSFramework settings.
 - Module versions: packages and manifests require dbatools 2.9.3 and
   PSFramework 1.15.479 or later, and the run host uses its newest installed
-  version; only Pester is pinned, to 6.3.0.
+  version; only Pester is pinned, to 6.3.0. The app module imports
+  PSFramework itself, at the version in `Data/AppDependencies.psd1`.
 - App commands `Get-SqlWizardAppCustomer`, `Get-SqlWizardAppDefinition`, and
   `New-SqlWizardAppCustomer` for the app's pages. They take the signed-in
   user from PowerShell Universal's `$User` and `$Roles`, never from a
