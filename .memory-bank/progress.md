@@ -113,6 +113,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   group SIDs, start page); page text, form hint, and date display polished.
 - 2026-12-15: Pages restyled after the spec mockups; definition list gets
   Topology, Environment, Status, last package; 672 tests; deployed to LAB.
+- 2026-12-15: Customer removal was not planned; plan decision P15 proposed
+  (delete empty customers, deactivate customers with data).
 
 ## Stable capabilities
 

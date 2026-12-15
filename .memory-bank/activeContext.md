@@ -22,6 +22,10 @@ RequiredModules; `prefix.ps1` loads the bundled `lib\System.Data.SqlClient.dll`
 when needed and imports PSFramework (`Data/AppDependencies.psd1`). App starts on
 LAB. LAB check of slice 1 passed. Pages now follow the spec mockups (docs/spec/images) for the phase 1 scope; start page buttons are disabled placeholders until slice 2. Next: slice 2 (wizard steps).
 
+Open decision P15 (Proposed): removing a customer = delete when it has no
+ definitions, otherwise deactivate (remove PSU roles, keep data). Waiting for
+ the user's confirmation before implementing.
+
 ## Evidence
 
 - `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on
