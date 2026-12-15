@@ -31,6 +31,9 @@ Describe 'Get-SqlWizardAppNodeFact' -Tag 'Unit' -Skip:(-not $IsWindows) {
         Mock -ModuleName $script:moduleName -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_ComputerSystem' } -MockWith {
             [pscustomobject]@{ TotalPhysicalMemory = 34359738368; NumberOfLogicalProcessors = 8 }
         }
+        Mock -ModuleName $script:moduleName -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_OperatingSystem' } -MockWith {
+            [pscustomobject]@{ Caption = 'Microsoft Windows Server 2025 Datacenter' }
+        }
         Mock -ModuleName $script:moduleName -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_LogicalDisk' } -MockWith {
             [pscustomobject]@{ DeviceID = 'S:'; Size = 42949672960 }
             [pscustomobject]@{ DeviceID = 'C:'; Size = 136365211648 }
@@ -45,6 +48,7 @@ Describe 'Get-SqlWizardAppNodeFact' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         $facts.MemoryGB | Should -Be 32
         $facts.LogicalCores | Should -Be 8
+        $facts.OperatingSystem | Should -Be 'Microsoft Windows Server 2025 Datacenter'
         $facts.Volumes.Letter | Should -Be @('C', 'S')
         $facts.Volumes[1].SizeGB | Should -Be 40
         Should -Invoke -ModuleName $script:moduleName -CommandName New-CimSession -Times 1 -Exactly -ParameterFilter { $ComputerName -eq 'SQL01.contoso.com' }

@@ -34,7 +34,7 @@ Describe 'Save-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
     It 'Saves a valid step 1 and records the next step' {
         $User = 'alice'
         $Roles = @('SqlWizard-User', 'Contoso-Author')
-        $value = @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '16'; Volumes = 'S=40' }) }
+        $value = @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '16' }) }
 
         $result = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value $value -NextStep 2 -Confirm:$false
 
@@ -43,7 +43,23 @@ Describe 'Save-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $state.CurrentStep | Should -Be 2
         $state.Answers.domain | Should -Be 'contoso.com'
         $state.Nodes[0].MemoryGB | Should -Be 16
-        $state.Nodes[0].Volumes[0].Letter | Should -Be 'S'
+    }
+
+    It 'Stores the volume table of step 5 and keeps it when step 1 is saved again' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $nodes = @(@{ ComputerName = 'SQL01' }, @{ ComputerName = 'SQL02' })
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = $nodes } -Confirm:$false
+        $paths = @{ dataPath = 'D:\Data'; logPath = 'D:\Log'; tempDbPath = 'D:\TempDB'; backupPath = 'D:\Backup' }
+
+        $missing = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 5 -Value ($paths + @{ nodeVolumes = @(@{ D = '100' }, @{ E = '50' }) }) -Confirm:$false
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL02'; MemoryGB = '8' }, @{ ComputerName = 'SQL01' }) } -Confirm:$false
+
+        $missing.Errors.Message | Should -Contain 'Drive D: is not among the volumes of node SQL02.'
+        $state = Get-SqlWizardAppDraft -DefinitionId $script:definition.Id
+        $state.Nodes[0].ComputerName | Should -Be 'SQL02'
+        $state.Nodes[0].Volumes[0].Letter | Should -Be 'E'
+        $state.Nodes[1].Volumes[0].SizeGB | Should -Be 100
     }
 
     It 'Saves an invalid step, returns its errors, and keeps the user on that step' {

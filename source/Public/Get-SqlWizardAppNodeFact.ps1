@@ -7,7 +7,7 @@ function Get-SqlWizardAppNodeFact {
         Called from step 1 of the wizard page; the user comes from the app's
         $User and $Roles. Opens a CIM session from the PSU host to the node,
         with a time limit, and reads its total memory, logical processors, and
-        local fixed disks. Nothing is changed on the node. The lookup is
+        local fixed disks, and its operating system. Nothing is changed on the node. The lookup is
         optional: in many networks the PSU host cannot reach the nodes, and
         the user types the facts instead. Only an Administrator or an Author
         of at least one customer may look up nodes.
@@ -25,7 +25,7 @@ function Get-SqlWizardAppNodeFact {
     .EXAMPLE
         Get-SqlWizardAppNodeFact -ComputerName 'SQL01' -Domain 'contoso.com'
 
-        Returns MemoryGB, LogicalCores, and Volumes of SQL01.contoso.com.
+        Returns MemoryGB, LogicalCores, OperatingSystem, and Volumes of SQL01.contoso.com.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -75,6 +75,7 @@ function Get-SqlWizardAppNodeFact {
 
     try {
         $system = Get-CimInstance -CimSession $session -ClassName Win32_ComputerSystem -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop
+        $operatingSystem = Get-CimInstance -CimSession $session -ClassName Win32_OperatingSystem -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop
         $disks = @(Get-CimInstance -CimSession $session -ClassName Win32_LogicalDisk -Filter 'DriveType = 3' -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop)
     }
     finally {
@@ -83,11 +84,12 @@ function Get-SqlWizardAppNodeFact {
 
     Write-PSFMessage -Level Verbose -Message "$($context.UserName) looked up the facts of node $target." -Tag 'Node' -Data @{ ComputerName = $target; UserName = $context.UserName }
     [pscustomobject]@{
-        PSTypeName   = 'SqlWizard.NodeFact'
-        ComputerName = $ComputerName
-        MemoryGB     = [int][Math]::Round([double]$system.TotalPhysicalMemory / 1GB)
-        LogicalCores = [int]$system.NumberOfLogicalProcessors
-        Volumes      = @(foreach ($disk in $disks | Sort-Object -Property DeviceID) {
+        PSTypeName      = 'SqlWizard.NodeFact'
+        ComputerName    = $ComputerName
+        MemoryGB        = [int][Math]::Round([double]$system.TotalPhysicalMemory / 1GB)
+        LogicalCores    = [int]$system.NumberOfLogicalProcessors
+        OperatingSystem = [string]$operatingSystem.Caption
+        Volumes         = @(foreach ($disk in $disks | Sort-Object -Property DeviceID) {
                 @{ Letter = ([string]$disk.DeviceID).TrimEnd(':'); SizeGB = [int][Math]::Floor([double]$disk.Size / 1GB) }
             })
     }

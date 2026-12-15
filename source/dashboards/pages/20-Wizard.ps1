@@ -46,6 +46,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $nodeCount = [Math]::Max(1, @($state.Nodes).Count)
         $errors = @($Session:SqlWizardErrors[$DefinitionId])
 
+        # Columns of the volume table of step 5: the drives of the paths and of the volumes entered so far.
+        $pathLetters = foreach ($pathField in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
+            if ([string]$state.Answers[$pathField] -match '^([A-Za-z]):') { $Matches[1].ToUpperInvariant() }
+        }
+        $nodeLetters = @($state.Nodes | ForEach-Object -Process { $_['Volumes'] } | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process { ([string]$_['Letter']).ToUpperInvariant() })
+        $volumeLetters = @(@($pathLetters) + $nodeLetters | Where-Object -FilterScript { $_ -match '^[A-Z]$' } | Sort-Object -Unique)
+
         New-UDCard -Content {
             New-UDStack -Direction 'row' -Spacing 1 -Children {
                 foreach ($wizardStep in $wizardSteps) {
@@ -60,7 +67,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     else {
                         New-UDChip -Label $label -Variant 'outlined' -Color 'primary' -Size 'small' -OnClick {
                             if ($isAuthor) {
-                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount) -CurrentStep $target -Confirm:$false
+                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $target -Confirm:$false
                             }
                             $Session:SqlWizardStep[$DefinitionId] = $target
                             $Session:SqlWizardErrors[$DefinitionId] = @()
@@ -92,16 +99,18 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     New-UDTextbox -Id 'wizard-domain' -Label 'Domain' -HelperText 'DNS domain of the nodes, for example contoso.com' -Value $state.Answers['domain'] -FullWidth -Disabled:(-not $isAuthor)
 
                     New-UDTypography -Text 'Nodes' -Variant 'subtitle1' -Sx @{ mt = 2 }
-                    New-UDTypography -Text 'Memory, cores, and volumes are optional; the install recomputes its defaults from the real hardware. Look up reads them over WinRM when the PSU host can reach the node; nothing is changed on it.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                    New-UDTypography -Text 'Memory and cores are optional; step 8 computes its defaults from them, and the install recomputes them from the real hardware. Look up reads them over WinRM when the PSU host can reach the node; nothing is changed on it. Volumes follow on step 5.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                    $largeMemoryNodes = @($state.Nodes | Where-Object -FilterScript { ($_['MemoryGB'] -is [int] -or $_['MemoryGB'] -is [long]) -and $_['MemoryGB'] -ge 1024 })
+                    if ($largeMemoryNodes) {
+                        New-UDAlert -Severity 'warning' -Text "Memory is entered in GB: $(@($largeMemoryNodes | ForEach-Object -Process { "$($_['ComputerName']) has $($_['MemoryGB']) GB" }) -join ', '). If you meant MB, enter for example 4096 MB or 4."
+                    }
                     for ($index = 0; $index -lt $nodeCount; $index++) {
                         $node = if ($index -lt @($state.Nodes).Count) { @($state.Nodes)[$index] } else { @{} }
-                        $volumesText = (@($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process { if ($null -ne $_['SizeGB']) { "$($_['Letter'])=$($_['SizeGB'])" } else { "$($_['Letter'])" } }) -join ', ')
                         $nodeIndex = $index
                         New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Children {
-                            New-UDTextbox -Id "wizard-node-$index-computerName" -Label 'Computer name' -Value $node['ComputerName'] -Disabled:(-not $isAuthor)
-                            New-UDTextbox -Id "wizard-node-$index-memoryGB" -Label 'Memory (GB)' -Value $(if ($null -ne $node['MemoryGB']) { [string]$node['MemoryGB'] }) -Disabled:(-not $isAuthor)
-                            New-UDTextbox -Id "wizard-node-$index-logicalCores" -Label 'Logical cores' -Value $(if ($null -ne $node['LogicalCores']) { [string]$node['LogicalCores'] }) -Disabled:(-not $isAuthor)
-                            New-UDTextbox -Id "wizard-node-$index-volumes" -Label 'Volumes' -HelperText 'S=40, T=100 (GB)' -Value $volumesText -Disabled:(-not $isAuthor)
+                            New-UDTextbox -Id "wizard-node-$index-computerName" -Label 'Computer name' -HelperText 'NetBIOS name' -Value $node['ComputerName'] -Disabled:(-not $isAuthor)
+                            New-UDTextbox -Id "wizard-node-$index-memoryGB" -Label 'Memory (GB)' -HelperText 'For example 32, or 4096 MB' -Value $(if ($null -ne $node['MemoryGB']) { [string]$node['MemoryGB'] }) -Disabled:(-not $isAuthor)
+                            New-UDTextbox -Id "wizard-node-$index-logicalCores" -Label 'Logical cores' -HelperText 'For example 8' -Value $(if ($null -ne $node['LogicalCores']) { [string]$node['LogicalCores'] }) -Disabled:(-not $isAuthor)
                             if ($isAuthor) {
                                 New-UDButton -Text 'Look up' -Variant 'outlined' -Size 'small' -ShowLoading -OnClick {
                                     $computerName = (Get-UDElement -Id "wizard-node-$nodeIndex-computerName").value
@@ -110,8 +119,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         $facts = Get-SqlWizardAppNodeFact -ComputerName $computerName -Domain $domain
                                         Set-UDElement -Id "wizard-node-$nodeIndex-memoryGB" -Properties @{ value = [string]$facts.MemoryGB }
                                         Set-UDElement -Id "wizard-node-$nodeIndex-logicalCores" -Properties @{ value = [string]$facts.LogicalCores }
-                                        Set-UDElement -Id "wizard-node-$nodeIndex-volumes" -Properties @{ value = (@($facts.Volumes | ForEach-Object -Process { "$($_.Letter)=$($_.SizeGB)" }) -join ', ') }
-                                        Show-UDToast -Message "Read the facts of $computerName. Save the draft to keep them."
+                                        Show-UDToast -Message "$computerName is reachable: $($facts.OperatingSystem), $($facts.MemoryGB) GB, $($facts.LogicalCores) cores. Save the draft to keep the values."
                                     }
                                     catch {
                                         Show-UDToast -Message $_.Exception.Message -Duration 10000
@@ -204,18 +212,77 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 }
                 5 {
                     New-UDTypography -Text '5  Storage layout' -Variant 'h6' -GutterBottom
-                    $volumeSummary = @(foreach ($node in @($state.Nodes)) {
-                            $letters = @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process { if ($null -ne $_['SizeGB']) { "$($_['Letter']): $($_['SizeGB']) GB" } else { "$($_['Letter']):" } })
-                            "$($node['ComputerName']): $(if ($letters) { $letters -join ', ' } else { 'no volumes entered' })"
-                        })
-                    New-UDAlert -Severity 'info' -Text "Volumes from step 1 - $($volumeSummary -join '; '). Each path must be on a drive every node has; nodes without volumes are not checked."
+                    New-UDTypography -Text 'Paths' -Variant 'subtitle1'
                     foreach ($pathField in @(
-                            @{ Name = 'dataPath'; Label = 'Data files'; Example = 'D:\MSSQL\Data' }
-                            @{ Name = 'logPath'; Label = 'Log files'; Example = 'L:\MSSQL\Log' }
+                            @{ Name = 'dataPath'; Label = 'Data'; Example = 'D:\MSSQL\Data' }
+                            @{ Name = 'logPath'; Label = 'Log'; Example = 'L:\MSSQL\Log' }
                             @{ Name = 'tempDbPath'; Label = 'TempDB'; Example = 'T:\MSSQL\TempDB' }
-                            @{ Name = 'backupPath'; Label = 'Backups'; Example = 'B:\MSSQL\Backup' }
+                            @{ Name = 'backupPath'; Label = 'Backup'; Example = 'B:\MSSQL\Backup' }
                         )) {
-                        New-UDTextbox -Id "wizard-$($pathField.Name)" -Label $pathField.Label -HelperText "Local path on the node, for example $($pathField.Example)" -Value $state.Answers[$pathField.Name] -FullWidth -Disabled:(-not $isAuthor)
+                        $pathId = "wizard-$($pathField.Name)"
+                        New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Children {
+                            New-UDTypography -Text $pathField.Label -Style @{ width = '90px' }
+                            # A path on a new drive adds a column to the volume table below.
+                            New-UDTextbox -Id $pathId -Label "$($pathField.Label) path" -HelperText "Local path on every node, for example $($pathField.Example)" -Value $state.Answers[$pathField.Name] -FullWidth -Disabled:(-not $isAuthor) -OnBlur {
+                                if (-not $isAuthor) {
+                                    return
+                                }
+                                $path = [string](Get-UDElement -Id $pathId).value
+                                if ($path -match '^([A-Za-z]):' -and $Matches[1].ToUpperInvariant() -notin $volumeLetters) {
+                                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 5 -Value (Get-SqlWizardAppStepInput -Step 5 -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep 5 -Confirm:$false
+                                    Sync-UDElement -Id 'wizardBody'
+                                }
+                            }
+                        }
+                    }
+
+                    New-UDTypography -Text 'Volume check per node' -Variant 'subtitle1' -Sx @{ mt = 2 }
+                    New-UDTypography -Text 'Size in GB of each drive the paths use, per node. Look up reads them over WinRM. A node with sizes must have every drive of the paths; a node without any size is not checked. Nothing is changed on the nodes.' -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 1 }
+                    if ($volumeLetters.Count -eq 0) {
+                        New-UDAlert -Severity 'info' -Text 'Enter the paths first: the table gets one column per drive they use.'
+                    }
+                    else {
+                        New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Children {
+                            New-UDTypography -Text 'Node' -FontWeight 'bold' -Style @{ width = '160px' }
+                            foreach ($letter in $volumeLetters) {
+                                New-UDTypography -Text "$($letter):" -FontWeight 'bold' -Style @{ width = '120px' }
+                            }
+                        }
+                        for ($index = 0; $index -lt @($state.Nodes).Count; $index++) {
+                            $node = @($state.Nodes)[$index]
+                            $nodeIndex = $index
+                            New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Children {
+                                New-UDTypography -Text $node['ComputerName'] -Style @{ width = '160px' }
+                                foreach ($letter in $volumeLetters) {
+                                    $volume = @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ -and ([string]$_['Letter']).ToUpperInvariant() -eq $letter }) | Select-Object -First 1
+                                    New-UDTextbox -Id "wizard-volume-$index-$letter" -Label 'GB' -Value $(if ($volume -and $null -ne $volume['SizeGB']) { [string]$volume['SizeGB'] }) -Style @{ width = '120px' } -Disabled:(-not $isAuthor)
+                                }
+                                if ($isAuthor) {
+                                    New-UDButton -Text 'Look up' -Variant 'outlined' -Size 'small' -ShowLoading -OnClick {
+                                        try {
+                                            $facts = Get-SqlWizardAppNodeFact -ComputerName $node['ComputerName'] -Domain $state.Answers['domain']
+                                            $missing = foreach ($letter in $volumeLetters) {
+                                                $found = @($facts.Volumes | Where-Object -FilterScript { $_.Letter -eq $letter }) | Select-Object -First 1
+                                                if ($found) {
+                                                    Set-UDElement -Id "wizard-volume-$nodeIndex-$letter" -Properties @{ value = [string]$found.SizeGB }
+                                                }
+                                                else {
+                                                    "$($letter):"
+                                                }
+                                            }
+                                            $message = if ($missing) { "$($node['ComputerName']) has no drive $($missing -join ', ')." } else { "Read the volumes of $($node['ComputerName'])." }
+                                            Show-UDToast -Message "$message Save the draft to keep the sizes."
+                                        }
+                                        catch {
+                                            Show-UDToast -Message $_.Exception.Message -Duration 10000
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (@($state.Nodes).Count -eq 0) {
+                            New-UDAlert -Severity 'info' -Text 'Add the nodes on step 1 first.'
+                        }
                     }
                 }
                 6 {
@@ -227,21 +294,34 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 }
                 8 {
                     New-UDTypography -Text '8  Instance configuration' -Variant 'h6' -GutterBottom
-                    $computedText = @(foreach ($computedDefault in @($state.ComputedDefaults)) {
-                            $memoryText = if ($null -ne $computedDefault.MaxMemoryMB) { "$($computedDefault.MaxMemoryMB) MB" } else { 'at run time' }
-                            $dopText = if ($null -ne $computedDefault.MaxDop) { $computedDefault.MaxDop } else { 'at run time' }
-                            "$($computedDefault.ComputerName): max memory $memoryText, MAXDOP $dopText, TempDB files $(if ($null -ne $computedDefault.TempDbFileCount) { $computedDefault.TempDbFileCount } else { 'at run time' })"
-                        })
-                    New-UDAlert -Severity 'info' -Text "Leave a field empty to use the computed default, recomputed from the real hardware during the install. From the node facts of step 1: $(if ($computedText) { $computedText -join '; ' } else { 'no nodes yet' })."
-                    New-UDStack -Direction 'row' -Spacing 2 -Children {
-                        New-UDTextbox -Id 'wizard-maxMemoryMB' -Label 'Max server memory (MB)' -HelperText 'At least 512, at most the smallest node' -Value $(if ($null -ne $state.Answers['maxMemoryMB']) { [string]$state.Answers['maxMemoryMB'] }) -Disabled:(-not $isAuthor)
-                        New-UDTextbox -Id 'wizard-maxDop' -Label 'MAXDOP' -HelperText '0 to 64' -Value $(if ($null -ne $state.Answers['maxDop']) { [string]$state.Answers['maxDop'] }) -Disabled:(-not $isAuthor)
-                        New-UDTextbox -Id 'wizard-costThreshold' -Label 'Cost threshold for parallelism' -HelperText '0 to 32767' -Value $(if ($null -ne $state.Answers['costThreshold']) { [string]$state.Answers['costThreshold'] }) -Disabled:(-not $isAuthor)
+                    New-UDTypography -Text 'Leave a field empty to keep the default shown below it. Computed defaults are recomputed from the real hardware during the install; a value you enter applies to every node as entered.' -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 2 }
+                    $computedHint = {
+                        param ($Property, $Unit)
+                        $parts = foreach ($computedDefault in @($state.ComputedDefaults)) {
+                            if ($null -ne $computedDefault.$Property) { "$($computedDefault.ComputerName) $($computedDefault.$Property)$Unit" } else { "$($computedDefault.ComputerName) at run time" }
+                        }
+                        if ($parts) { "Empty: computed - $($parts -join ', ')" } else { 'Empty: computed at run time' }
                     }
-                    New-UDStack -Direction 'row' -Spacing 2 -Children {
-                        New-UDTextbox -Id 'wizard-tempDbFileCount' -Label 'TempDB data files' -HelperText '1 to 64' -Value $(if ($null -ne $state.Answers['tempDbFileCount']) { [string]$state.Answers['tempDbFileCount'] }) -Disabled:(-not $isAuthor)
-                        New-UDTextbox -Id 'wizard-tempDbFileSizeMB' -Label 'TempDB file size (MB)' -HelperText '8 to 1048576' -Value $(if ($null -ne $state.Answers['tempDbFileSizeMB']) { [string]$state.Answers['tempDbFileSizeMB'] }) -Disabled:(-not $isAuthor)
-                        New-UDTextbox -Id 'wizard-errorLogCount' -Label 'Error log files' -HelperText '6 to 99' -Value $(if ($null -ne $state.Answers['errorLogCount']) { [string]$state.Answers['errorLogCount'] }) -Disabled:(-not $isAuthor)
+                    $memoryHint = & $computedHint 'MaxMemoryMB' ' MB'
+                    $singleNode = @($state.Nodes)
+                    if ($singleNode.Count -eq 1 -and ($singleNode[0]['MemoryGB'] -is [int] -or $singleNode[0]['MemoryGB'] -is [long]) -and $null -ne @($state.ComputedDefaults)[0].MaxMemoryMB) {
+                        $reserveMB = [long]$singleNode[0]['MemoryGB'] * 1024 - @($state.ComputedDefaults)[0].MaxMemoryMB
+                        $memoryHint = "Empty: computed $(@($state.ComputedDefaults)[0].MaxMemoryMB) MB (RAM $($singleNode[0]['MemoryGB']) GB - $reserveMB MB for the OS)"
+                    }
+                    $fields = @(
+                        @{ Name = 'maxMemoryMB'; Label = 'Max server memory (MB)'; Hint = $memoryHint }
+                        @{ Name = 'maxDop'; Label = 'MAXDOP'; Hint = (& $computedHint 'MaxDop' '') }
+                        @{ Name = 'costThreshold'; Label = 'Cost threshold'; Hint = 'Cost threshold for parallelism. Empty: SQL Server default (5)' }
+                        @{ Name = 'tempDbFileCount'; Label = 'TempDB data files'; Hint = (& $computedHint 'TempDbFileCount' '') }
+                        @{ Name = 'tempDbFileSizeMB'; Label = 'TempDB file size (MB)'; Hint = 'Empty: setup default (8 MB)' }
+                        @{ Name = 'errorLogCount'; Label = 'Error log files'; Hint = 'Empty: SQL Server default (6); 6 to 99' }
+                    )
+                    New-UDGrid -Container -Spacing 2 -Children {
+                        foreach ($field in $fields) {
+                            New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
+                                New-UDTextbox -Id "wizard-$($field.Name)" -Label $field.Label -HelperText $field.Hint -Value $(if ($null -ne $state.Answers[$field.Name]) { [string]$state.Answers[$field.Name] }) -FullWidth -Disabled:(-not $isAuthor)
+                            }
+                        }
                     }
                     $tools = @($state.Answers['optionalTools'])
                     New-UDTypography -Text 'Optional tools' -Variant 'subtitle1' -Sx @{ mt = 2 }
@@ -256,7 +336,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             $previous = @($wizardSteps | Where-Object -FilterScript { $_.Number -lt $current } | Select-Object -Last 1).Number
             New-UDButton -Text 'Back' -Variant 'outlined' -Disabled:(-not $previous) -OnClick {
                 if ($isAuthor) {
-                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount) -CurrentStep $previous -Confirm:$false
+                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $previous -Confirm:$false
                 }
                 $Session:SqlWizardStep[$DefinitionId] = $previous
                 $Session:SqlWizardErrors[$DefinitionId] = @()
@@ -269,7 +349,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             New-UDStack -Direction 'row' -Spacing 2 -Children {
                 if ($isAuthor) {
                     New-UDButton -Text 'Save draft' -Variant 'outlined' -OnClick {
-                        $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount) -CurrentStep $current -Confirm:$false
+                        $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
                         $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
                         Show-UDToast -Message $(if ($result.Valid) { 'Draft saved.' } else { "Draft saved; step $current has $(@($result.Errors).Count) problem(s) to fix." })
                         Sync-UDElement -Id 'wizardBody'
@@ -285,7 +365,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         return
                     }
 
-                    $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount) -NextStep $(if ($current -lt $lastReadyStep) { $next } else { $current }) -Confirm:$false
+                    $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -NextStep $(if ($current -lt $lastReadyStep) { $next } else { $current }) -Confirm:$false
                     if (-not $result.Valid) {
                         $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
                     }

@@ -82,7 +82,26 @@ function Save-SqlWizardAppDraft {
     }
     $stepValues = ConvertTo-SqlWizardStepValue -Step $Step -Value $Value
     foreach ($name in $stepValues.Keys) {
-        if ($name -in 'topology', 'sqlVersion', 'nodes') {
+        if ($name -eq 'nodes') {
+            # Step 1 does not carry volumes: keep them for a node with the same name, otherwise at the same position.
+            $oldNodes = @($document.nodes)
+            $document.nodes = @(for ($index = 0; $index -lt @($stepValues.nodes).Count; $index++) {
+                    $newNode = @($stepValues.nodes)[$index]
+                    $oldNode = $oldNodes | Where-Object -FilterScript { $_['ComputerName'] -and $_['ComputerName'] -eq $newNode['ComputerName'] } | Select-Object -First 1
+                    if (-not $oldNode -and $index -lt $oldNodes.Count) {
+                        $oldNode = $oldNodes[$index]
+                    }
+                    $newNode['Volumes'] = @(if ($oldNode) { $oldNode['Volumes'] | Where-Object -FilterScript { $null -ne $_ } })
+                    $newNode
+                })
+        }
+        elseif ($name -eq 'nodeVolumes') {
+            $nodeVolumes = @($stepValues.nodeVolumes)
+            for ($index = 0; $index -lt @($document.nodes).Count -and $index -lt $nodeVolumes.Count; $index++) {
+                @($document.nodes)[$index]['Volumes'] = @($nodeVolumes[$index])
+            }
+        }
+        elseif ($name -in 'topology', 'sqlVersion') {
             $document[$name] = $stepValues[$name]
         }
         elseif ($null -eq $stepValues[$name]) {

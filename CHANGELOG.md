@@ -102,8 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Database migration `0002-customer-deactivation.sql` adds the status.
 - Wizard, part 1: "+ New definition" on the start page creates a definition
   and opens the wizard page; definition names link to it. Steps 1 to 3
-  (topology and nodes with an optional CIM lookup of memory, cores, and
-  volumes; SQL Server version, edition, and media; features, instance, and
+  (topology and nodes with memory and cores, optionally looked up over CIM; SQL Server version, edition, and media; features, instance, and
   collation) save the user's draft on Next, Back, and Save draft, and Next
   moves on only when the step is valid. Readers see the wizard read-only.
   New app commands `New-SqlWizardAppDefinition`, `Get-SqlWizardAppDraft`,
@@ -112,10 +111,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wizard, part 2: step 4 (one account type for the Database Engine and SQL
   Server Agent: gMSA, domain user with a password secret, or virtual
   accounts; Windows or mixed authentication; sysadmin groups), step 5 (data,
-  log, TempDB, and backup paths, checked against the node volumes), step 6
-  (port, firewall rule, SPN registration, TLS thumbprint), and step 8
-  (optional overrides next to the computed defaults per node, and optional
-  tools).
+  log, TempDB, and backup paths, and a volume check per node with one column
+  per drive the paths use, optionally looked up over CIM), step 6 (port,
+  firewall rule, SPN registration, TLS thumbprint), and step 8 (optional
+  overrides, each showing its computed or SQL Server default, and optional
+  tools). Node memory accepts a unit, so 4096 MB is read as 4 GB.
 - The start page lists the install definitions the user may see. The app
   creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table

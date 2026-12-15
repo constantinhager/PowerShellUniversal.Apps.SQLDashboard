@@ -383,12 +383,13 @@ is refused on save.
 | Step | Answer | Rule |
 | --- | --- | --- |
 | 1 | `domain` | Fully qualified domain name |
-| 1 | nodes: `ComputerName`, `MemoryGB`, `LogicalCores`, `Volumes` | NetBIOS name, unique; optional whole numbers; volumes with a drive letter and size |
+| 1 | nodes: `ComputerName`, `MemoryGB`, `LogicalCores` | NetBIOS name, unique; optional whole numbers (memory also as `4096 MB`) |
 | 2 | `edition`, `mediaPath`, `updatePath`, `productKeySecret` | Express, Developer, Evaluation, Standard, or Enterprise; UNC paths; secret reference name |
 | 3 | `features`, `instanceName`, `collation` | Engine required, plus Replication or FullText; instance name pattern |
 | 4 | `engineAccount`, `agentAccount` | `type` Gmsa (`DOMAIN\name$`), DomainUser (`DOMAIN\user` and `secretName`), or Virtual (standalone only); Express has no SQL Server Agent and needs no agent account |
 | 4 | `authenticationMode`, `saSecretName`, `sysadminGroups` | Windows or Mixed; Mixed needs the sa secret reference; at least one `DOMAIN\group` |
 | 5 | `dataPath`, `logPath`, `tempDbPath`, `backupPath` | Local paths without `.` or `..`, on a drive the node's volumes list |
+| 5 | nodes: `Volumes` | Volume check per node: drive letter and size in GB for each drive the paths use; a node without volumes is not checked |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
 | 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
 
@@ -430,8 +431,9 @@ scheduled task on the node: a WinRM session cannot pass the user's
 credentials on to the domain controller, and the computer account is the
 one that must retrieve the password.
 
-Node facts (RAM, logical cores, volumes) are wizard inputs on step 1, with an
-optional lookup over CIM when the PSU host can reach the node. In the MSP case
+Node facts are wizard inputs with an optional lookup over CIM when the PSU host
+can reach the node: RAM and logical cores on step 1, volume sizes on step 5 in
+a table with one column per drive the paths use (spec mockups). In the MSP case
 it often cannot, so the engineer types them. The orchestrator recomputes every
 computed default from the real hardware at run time; explicit overrides are
 kept as entered.

@@ -163,15 +163,6 @@ function Test-SqlWizardDefinition {
             & $checkValue 1 "$prefix.ComputerName" 'ComputerName' $nodeItem.ComputerName
             & $checkInteger 1 "$prefix.MemoryGB" $nodeItem.MemoryGB 1 24576 -Optional
             & $checkInteger 1 "$prefix.LogicalCores" $nodeItem.LogicalCores 1 1024 -Optional
-
-            $volumeNumber = 0
-            foreach ($volume in @($nodeItem.Volumes | Where-Object -FilterScript { $null -ne $_ })) {
-                $volumeNumber++
-                if ($volume.Letter -isnot [string] -or $volume.Letter -cnotmatch '^[A-Za-z]$') {
-                    & $addError 1 "$prefix.Volumes[$volumeNumber].Letter" 'Enter a single drive letter.'
-                }
-                & $checkInteger 1 "$prefix.Volumes[$volumeNumber].SizeGB" $volume.SizeGB 1 1048576 -Optional
-            }
         }
     }
 
@@ -251,6 +242,20 @@ function Test-SqlWizardDefinition {
     }
 
     if (5 -in $Step) {
+        # Node volumes are entered on step 5, in the volume check per node.
+        $nodeNumber = 0
+        foreach ($nodeItem in $Node) {
+            $nodeNumber++
+            $volumeNumber = 0
+            foreach ($volume in @($nodeItem.Volumes | Where-Object -FilterScript { $null -ne $_ })) {
+                $volumeNumber++
+                if ($volume.Letter -isnot [string] -or $volume.Letter -cnotmatch '^[A-Za-z]$') {
+                    & $addError 5 "nodes[$nodeNumber].Volumes[$volumeNumber].Letter" 'Enter a single drive letter.'
+                }
+                & $checkInteger 5 "nodes[$nodeNumber].Volumes[$volumeNumber].SizeGB" $volume.SizeGB 1 1048576 -Optional
+            }
+        }
+
         foreach ($pathField in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
             $path = $Answers[$pathField]
             $message = Test-SqlWizardValue -Kind LocalPath -Value $path

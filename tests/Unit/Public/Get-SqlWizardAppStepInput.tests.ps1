@@ -33,7 +33,8 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
             'wizard-node-0-computerName'    = @{ value = 'SQL01' }
             'wizard-node-0-memoryGB'        = @{ value = '32' }
             'wizard-node-0-logicalCores'    = @{ value = '8' }
-            'wizard-node-0-volumes'         = @{ value = 'S=40' }
+            'wizard-volume-0-D'             = @{ value = '100' }
+            'wizard-volume-1-L'             = @{ value = '20' }
             'wizard-node-1-computerName'    = @{ value = 'SQL02' }
             'wizard-feature-Engine'         = @{ checked = $true }
             'wizard-feature-Replication'    = @{ checked = $false }
@@ -52,7 +53,7 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $result.nodes.Count | Should -Be 2
         $result.nodes[0].MemoryGB | Should -Be '32'
         $result.nodes[1].ComputerName | Should -Be 'SQL02'
-        $result.nodes[1].Volumes | Should -BeNullOrEmpty
+        $result.nodes[1].ContainsKey('Volumes') | Should -BeFalse
     }
 
     It 'Reads the checked features and the instance fields of step 3' {
@@ -61,6 +62,15 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $result.features | Should -Be @('Engine', 'FullText')
         $result.instanceType | Should -Be 'Named'
         $result.instanceName | Should -Be 'SALES'
+    }
+
+    It 'Reads one row per node with one size per drive letter for step 5' {
+        $result = Get-SqlWizardAppStepInput -Step 5 -NodeCount 2 -VolumeLetter 'D', 'L'
+
+        $result.nodeVolumes.Count | Should -Be 2
+        $result.nodeVolumes[0].D | Should -Be '100'
+        $result.nodeVolumes[0].L | Should -BeNullOrEmpty
+        $result.nodeVolumes[1].L | Should -Be '20'
     }
 
     It 'Reads the check boxes of step 6 as flags and the checked tools of step 8' {

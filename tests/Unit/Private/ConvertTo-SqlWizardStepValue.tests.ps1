@@ -10,13 +10,13 @@ AfterAll {
 }
 
 Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
-    It 'Trims text, reads numbers and volumes, and turns empty fields into $null' {
+    It 'Trims text, reads numbers, and turns empty fields into $null' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
             $value = @{
                 topology = 'Standalone'
                 domain   = ' contoso.com '
                 nodes    = @(
-                    @{ ComputerName = ' SQL01 '; MemoryGB = '32'; LogicalCores = ''; Volumes = 'S=40, t:=100; L' }
+                    @{ ComputerName = ' SQL01 '; MemoryGB = '32'; LogicalCores = '' }
                 )
             }
 
@@ -27,17 +27,41 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
             $result.nodes[0].MemoryGB | Should -Be 32
             $result.nodes[0].MemoryGB | Should -BeOfType [int]
             $result.nodes[0].LogicalCores | Should -BeNullOrEmpty
-            $result.nodes[0].Volumes.Letter | Should -Be @('S', 't', 'L')
-            $result.nodes[0].Volumes.SizeGB[0..1] | Should -Be @(40, 100)
-            $result.nodes[0].Volumes[2].SizeGB | Should -BeNullOrEmpty
+            $result.nodes[0].ContainsKey('Volumes') | Should -BeFalse
+        }
+    }
+
+    It 'Reads node memory <Text> as <Expected> GB' -ForEach @(
+        @{ Text = '4096 MB'; Expected = 4 }
+        @{ Text = '4096MB'; Expected = 4 }
+        @{ Text = '16 GB'; Expected = 16 }
+        @{ Text = '64'; Expected = 64 }
+    ) {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Text = $Text; Expected = $Expected } -ScriptBlock {
+            param ($Text, $Expected)
+            (ConvertTo-SqlWizardStepValue -Step 1 -Value @{ nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = $Text }) }).nodes[0].MemoryGB | Should -Be $Expected
+        }
+    }
+
+    It 'Turns the volume table of step 5 into one volume list per node, leaving empty sizes out' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $value = @{ dataPath = 'D:\Data'; nodeVolumes = @(@{ D = '100'; L = ' ' }, @{ D = ''; L = '' }) }
+
+            $result = ConvertTo-SqlWizardStepValue -Step 5 -Value $value
+
+            $result.nodeVolumes.Count | Should -Be 2
+            $result.nodeVolumes[0].Count | Should -Be 1
+            $result.nodeVolumes[0][0].Letter | Should -Be 'D'
+            $result.nodeVolumes[0][0].SizeGB | Should -Be 100
+            $result.nodeVolumes[1].Count | Should -Be 0
         }
     }
 
     It 'Keeps a number it cannot read as text, so validation reports it' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
-            $result = ConvertTo-SqlWizardStepValue -Step 1 -Value @{ nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '32 GB' }) }
+            $result = ConvertTo-SqlWizardStepValue -Step 1 -Value @{ nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '32 gigabytes' }) }
 
-            $result.nodes[0].MemoryGB | Should -Be '32 GB'
+            $result.nodes[0].MemoryGB | Should -Be '32 gigabytes'
             Test-SqlWizardDefinition -Topology 'Standalone' -SqlVersion '' -Answers @{ domain = 'contoso.com' } -Node $result.nodes -SupportedSqlVersion @() -Step 1 |
                 Select-Object -ExpandProperty Message | Should -Be 'Enter a whole number.'
         }

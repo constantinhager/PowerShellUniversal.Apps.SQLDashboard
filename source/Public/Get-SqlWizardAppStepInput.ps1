@@ -9,6 +9,7 @@ function Get-SqlWizardAppStepInput {
         as Save-SqlWizardAppDraft expects them. The field IDs of the page are
         defined here and nowhere else: wizard-<field> for single fields,
         wizard-node-<index>-<field> for the node rows of step 1,
+        wizard-volume-<index>-<letter> for the volume table of step 5,
         wizard-feature-<feature> for the feature check boxes of step 3, and
         wizard-tool-<tool> for the optional tools of step 8.
 
@@ -16,7 +17,11 @@ function Get-SqlWizardAppStepInput {
         Wizard step to read: 1 to 6, or 8.
 
     .PARAMETER NodeCount
-        Number of node rows step 1 shows. Ignored for other steps.
+        Number of node rows steps 1 and 5 show. Ignored for other steps.
+
+    .PARAMETER VolumeLetter
+        Drive letters of the volume table of step 5, one column each.
+        Ignored for other steps.
 
     .EXAMPLE
         $raw = Get-SqlWizardAppStepInput -Step 1 -NodeCount 2
@@ -37,7 +42,13 @@ function Get-SqlWizardAppStepInput {
         [Parameter()]
         [ValidateRange(0, 64)]
         [int]
-        $NodeCount = 0
+        $NodeCount = 0,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [ValidatePattern('^[A-Za-z]$')]
+        [string[]]
+        $VolumeLetter = @()
     )
 
     $read = {
@@ -56,7 +67,6 @@ function Get-SqlWizardAppStepInput {
                         ComputerName = & $read "wizard-node-$index-computerName"
                         MemoryGB     = & $read "wizard-node-$index-memoryGB"
                         LogicalCores = & $read "wizard-node-$index-logicalCores"
-                        Volumes      = & $read "wizard-node-$index-volumes"
                     }
                 })
         }
@@ -84,6 +94,13 @@ function Get-SqlWizardAppStepInput {
             foreach ($name in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
                 $stepInput[$name] = & $read "wizard-$name"
             }
+            $stepInput['nodeVolumes'] = @(for ($index = 0; $index -lt $NodeCount; $index++) {
+                    $row = @{}
+                    foreach ($letter in $VolumeLetter) {
+                        $row[$letter] = & $read "wizard-volume-$index-$letter"
+                    }
+                    $row
+                })
         }
         6 {
             $stepInput['tcpPort'] = & $read 'wizard-tcpPort'

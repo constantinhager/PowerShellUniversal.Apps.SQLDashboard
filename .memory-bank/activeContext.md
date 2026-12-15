@@ -26,7 +26,9 @@ P15 confirmed and built: customers are only deactivated/reactivated
  (Disable-/Enable-SqlWizardAppCustomer, migration 0002); deployed to LAB and
  checked by the user.
 
-WP6 slice 2 checked by the user on LAB; slice 3 (steps 4, 5, 6, 8) built and deployed, not yet checked: wizard page
+WP6 slice 2 checked by the user on LAB; slice 3 (steps 4, 5, 6, 8) built; after the user's review volumes moved from step 1
+ to a per-node volume table on step 5 (spec mockups), memory accepts units,
+ step 8 shows defaults per field; deployed, not yet checked: wizard page
  `20-Wizard.ps1` (`/wizard/:definitionId`, own step bar, steps 1-3, draft
  saved on Next/Back/Save draft, Next gated by step validation via
  `Save-SqlWizardAppDraft -NextStep`), start page '+ New definition' and name

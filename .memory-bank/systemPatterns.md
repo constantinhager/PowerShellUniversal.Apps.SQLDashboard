@@ -175,3 +175,6 @@ Delivered as a Universal module. Full rationale lives in the spec.
    (`wizard-<field>`, `wizard-node-<i>-<field>`, `wizard-feature-<name>`);
    raw input goes through `Save-SqlWizardAppDraft` -> `ConvertTo-SqlWizardStepValue`.
    Draft document: `@{ topology; sqlVersion; nodes; answers }`.
+1. Lists stored as JSON must stay arrays: wrap `if`/pipeline results in `@()`
+   (`@(if (...) { ... })`); a one-element result otherwise unrolls to an object
+   and reads back as a dictionary. Nested lists need `, @(...)`.

@@ -122,6 +122,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   six app commands; 778 tests; deployed to LAB; checked by the user.
 - 2026-12-15: WP6 slice 3: wizard steps 4, 5, 6, 8 with computed defaults per
   node; 783 tests; deployed to LAB.
+- 2026-12-15: User review: volumes in step 1 and step 8 (4096 read as GB) not
+  right. Volumes now on step 5 per spec, memory units, step 8 hints; 790 tests.
 
 ## Stable capabilities
 

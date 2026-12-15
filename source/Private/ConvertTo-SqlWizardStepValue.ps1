@@ -9,31 +9,34 @@ function ConvertTo-SqlWizardStepValue {
         expects them: trimmed text, whole numbers, lists, and node records. An
         empty field becomes $null, which removes the answer from the draft. A
         number that cannot be read stays text, so validation reports it instead
-        of losing the input. Node volumes are entered as "S=40, T=100" (drive
-        letter and size in GB; the size is optional). Steps 1 to 6 and 8 are
-        supported; the keys topology, sqlVersion, and nodes are draft fields,
-        every other key is an answer. Step 4 applies one account type to both
-        services; an empty SQL Agent account takes the Database Engine's.
+        of losing the input. Node memory accepts a unit, so "4096 MB" is read
+        as 4 GB. Node volumes come from the volume table of step 5: one row
+        per node, drive letter to size in GB; an empty size leaves the volume
+        out. Steps 1 to 6 and 8 are supported; the keys topology,
+        sqlVersion, nodes, and nodeVolumes are draft fields, every other key
+        is an answer. Step 4 applies one account type to both services; an
+        empty SQL Agent account takes the Database Engine's.
 
     .PARAMETER Step
         Wizard step the input belongs to: 1 to 6, or 8.
 
     .PARAMETER Value
         Raw input of the step, keyed by field name. Step 1 takes topology,
-        domain, and nodes (each with ComputerName, MemoryGB, LogicalCores, and
-        Volumes); step 2 sqlVersion, edition, mediaPath, updatePath, and
+        domain, and nodes (each with ComputerName, MemoryGB, and
+        LogicalCores); step 2 sqlVersion, edition, mediaPath, updatePath, and
         productKeySecret; step 3 features, instanceType (Default or Named),
         instanceName, and collation; step 4 accountType (Gmsa, DomainUser,
         or Virtual), engineAccountName, engineAccountSecret, agentAccountName,
         agentAccountSecret, authenticationMode, saSecretName, and
         sysadminGroups (a list, or text separated by commas or lines); step 5
-        the four paths; step 6 tcpPort, openFirewall, tlsThumbprint, and
-        registerSpn; step 8 the six numeric overrides and optionalTools.
+        the four paths and optionally nodeVolumes; step 6 tcpPort,
+        openFirewall, tlsThumbprint, and registerSpn; step 8 the six numeric
+        overrides and optionalTools.
 
     .EXAMPLE
-        ConvertTo-SqlWizardStepValue -Step 1 -Value @{ domain = ' contoso.com '; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '32'; Volumes = 'S=40' }) }
+        ConvertTo-SqlWizardStepValue -Step 1 -Value @{ domain = ' contoso.com '; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '4096 MB' }) }
 
-        Returns domain 'contoso.com' and one node with MemoryGB 32 and volume S of 40 GB.
+        Returns domain 'contoso.com' and one node with MemoryGB 4.
 
     .OUTPUTS
         System.Collections.Hashtable
@@ -88,28 +91,30 @@ function ConvertTo-SqlWizardStepValue {
         if ($null -eq $text) { $null } elseif ($text -in 'true', '1', 'yes') { $true } elseif ($text -in 'false', '0', 'no') { $false } else { $text }
     }
 
+    $toMemoryGB = {
+        param ($InputValue)
+        $text = & $toText $InputValue
+        if ($null -eq $text -or $text -notmatch '^(?<amount>\d+)\s*(?<unit>GB|MB)$') {
+            return (& $toInteger $text)
+        }
+        $amount = [long]$Matches['amount']
+        if ($Matches['unit'] -eq 'MB') { [int][Math]::Round($amount / 1024) } else { [int]$amount }
+    }
+
     $result = @{}
     switch ($Step) {
         1 {
             $result['topology'] = & $toText $Value['topology']
             $result['domain'] = & $toText $Value['domain']
+            # Volumes belong to step 5; Save-SqlWizardAppDraft keeps them for nodes that stay.
             $result['nodes'] = @(foreach ($node in @($Value['nodes'])) {
                     if ($null -eq $node) {
                         continue
                     }
-                    $volumes = @(foreach ($entry in @(([string]$node['Volumes']) -split '[,;]')) {
-                            $entryText = $entry.Trim()
-                            if ($entryText.Length -eq 0) {
-                                continue
-                            }
-                            $letter, $size = $entryText -split '=', 2
-                            @{ Letter = $letter.Trim().TrimEnd(':'); SizeGB = & $toInteger $size }
-                        })
                     @{
                         ComputerName = & $toText $node['ComputerName']
-                        MemoryGB     = & $toInteger $node['MemoryGB']
+                        MemoryGB     = & $toMemoryGB $node['MemoryGB']
                         LogicalCores = & $toInteger $node['LogicalCores']
-                        Volumes      = $volumes
                     }
                 })
         }
@@ -154,6 +159,17 @@ function ConvertTo-SqlWizardStepValue {
         5 {
             foreach ($name in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
                 $result[$name] = & $toText $Value[$name]
+            }
+            if ($Value.Contains('nodeVolumes')) {
+                # One table row per node: drive letter to size in GB; an empty size leaves the volume out.
+                $result['nodeVolumes'] = @(foreach ($row in @($Value['nodeVolumes'])) {
+                        , @(foreach ($letter in @($row.Keys | Sort-Object)) {
+                                $size = & $toInteger $row[$letter]
+                                if ($null -ne $size) {
+                                    @{ Letter = ([string]$letter).Trim().TrimEnd(':').ToUpperInvariant(); SizeGB = $size }
+                                }
+                            })
+                    })
             }
         }
         6 {
