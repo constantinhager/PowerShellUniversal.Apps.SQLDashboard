@@ -1,6 +1,6 @@
 New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
     # Layout, sections, and texts follow the spec mockups in docs/spec/images (wizard-01 to wizard-08).
-    # Steps of phase 1; 7 and 9 follow in later phases and keep their numbers. Ready marks the steps built so far.
+    # Steps of phase 1; 7 (phase 3) and 9 (phase 2) show greyed out and keep their numbers. Ready marks the steps built so far.
     $wizardSteps = @(
         @{ Number = 1; Label = 'Topology'; Ready = $true }
         @{ Number = 2; Label = 'Media'; Ready = $true }
@@ -8,7 +8,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         @{ Number = 4; Label = 'Accounts'; Ready = $true }
         @{ Number = 5; Label = 'Storage'; Ready = $true }
         @{ Number = 6; Label = 'Network'; Ready = $true }
+        @{ Number = 7; Label = 'HA'; Ready = $false }
         @{ Number = 8; Label = 'Configuration'; Ready = $true }
+        @{ Number = 9; Label = 'Custom steps'; Ready = $false }
         @{ Number = 10; Label = 'Review'; Ready = $false }
         @{ Number = 11; Label = 'Generate'; Ready = $false }
     )
@@ -63,6 +65,18 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             param ([string]$Text)
             New-UDTypography -Text $Text -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginTop = '16px'; marginBottom = '8px' }
         }
+        # Check boxes and radio buttons in the same label and control columns as the fields, one per line. PSU draws them a few
+        # pixels left of its container (the negative label margin of Material UI); the padding lines it up with the fields.
+        $optionRow = {
+            param ([string]$Label, [scriptblock]$Boxes, [string]$Note)
+            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'flex-start'; gap = '16px'; marginBottom = '12px' } } -Content {
+                New-UDTypography -Text $Label -Variant 'body2' -Style @{ width = '200px'; flexShrink = '0'; fontWeight = '600'; paddingTop = '9px' }
+                New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexDirection = 'column'; alignItems = 'flex-start'; paddingLeft = '5px' } } -Content $Boxes
+                if ($Note) {
+                    New-UDTypography -Text $Note -Variant 'caption' -Style @{ paddingTop = '11px' } -Sx @{ color = 'text.secondary' }
+                }
+            }
+        }
         $tableStyle = @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px'; marginBottom = '8px' } }
         $headStyle = @{ style = @{ backgroundColor = '#eef1f5'; textAlign = 'left'; padding = '6px 8px'; fontWeight = '600' } }
         $cellStyle = @{ style = @{ padding = '4px 8px'; borderBottom = '1px solid #e5e7eb'; verticalAlign = 'middle' } }
@@ -71,22 +85,24 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = $Color; borderRadius = '4px'; padding = '10px 14px'; margin = '12px 0'; fontSize = '13px' } } -Content { $Text }
         }
 
-        # Header: definition and step bar
+        # Header: definition and step bar (spec image wizard-01: numbered circles with the step name below)
         New-UDCard -Content {
             $versionText = if ($state.Definition.LatestVersion -gt 0) { "v$($state.Definition.LatestVersion)" } else { 'v1' }
-            New-UDTypography -Text "Definition: $($state.Definition.Name)  |  $versionText draft  |  Topology: $($state.Topology)  |  Customer $($state.Definition.CustomerName)" -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '12px' }
-            New-UDStack -Direction 'row' -Spacing 1 -Children {
+            New-UDTypography -Text "Definition: $($state.Definition.Name)  |  $versionText draft  |  Topology: $($state.Topology)  |  Customer $($state.Definition.CustomerName)" -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '16px' }
+            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; justifyContent = 'space-between'; alignItems = 'flex-start' } } -Content {
                 foreach ($wizardStep in $wizardSteps) {
                     $target = $wizardStep.Number
-                    $label = "$($wizardStep.Number)  $($wizardStep.Label)"
-                    if (-not $wizardStep.Ready) {
-                        New-UDChip -Label $label -Variant 'outlined' -Size 'small'
+                    $isCurrent = $target -eq $current
+                    $circleColor = if ($isCurrent) { '#1f6feb' } elseif ($wizardStep.Ready) { '#c3cad5' } else { '#e5e7eb' }
+                    $labelColor = if ($isCurrent) { '#1f6feb' } elseif ($wizardStep.Ready) { '#1f2937' } else { '#9ca3af' }
+                    $stepContent = {
+                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexDirection = 'column'; alignItems = 'center'; minWidth = '80px' } } -Content {
+                            New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '28px'; height = '28px'; borderRadius = '50%'; backgroundColor = $circleColor; color = '#ffffff'; display = 'flex'; alignItems = 'center'; justifyContent = 'center'; fontSize = '13px'; fontWeight = '700' } } -Content { [string]$target }
+                            New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '6px'; fontSize = '13px'; color = $labelColor; fontWeight = $(if ($isCurrent) { '600' } else { '400' }) } } -Content { $wizardStep.Label }
+                        }
                     }
-                    elseif ($target -eq $current) {
-                        New-UDChip -Label $label -Color 'primary' -Size 'small'
-                    }
-                    else {
-                        New-UDChip -Label $label -Variant 'outlined' -Color 'primary' -Size 'small' -OnClick {
+                    if ($wizardStep.Ready -and -not $isCurrent) {
+                        New-UDLink -Underline 'none' -Children $stepContent -OnClick {
                             if ($isAuthor) {
                                 $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $target -Confirm:$false
                             }
@@ -95,6 +111,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             Sync-UDElement -Id 'wizardBody'
                         }
                     }
+                    else {
+                        & $stepContent
+                    }
                 }
             }
             if (-not $isAuthor) {
@@ -102,9 +121,11 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             }
         }
 
+        # Steps 1 and 5 show an information panel on the right (spec images); the other steps use the full width.
+        $hasSidePanel = $current -in 1, 5
         New-UDGrid -Container -Spacing 2 -Children {
             # Left: the form of the step
-            New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 8 -Children {
+            New-UDGrid -Item -ExtraSmallSize 12 -MediumSize $(if ($hasSidePanel) { 8 } else { 12 }) -Children {
                 New-UDCard -Content {
                     if ($errors.Count -gt 0) {
                         New-UDAlert -Severity 'warning' -Title 'Please check these fields' -Children {
@@ -117,11 +138,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     switch ($current) {
                         1 {
                             New-UDTypography -Text '1  Topology and nodes' -Variant 'h6' -GutterBottom
-                            New-UDRadioGroup -Id 'wizard-topology' -Value $(if ($state.Topology) { $state.Topology } else { 'Standalone' }) -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row'; mb = 2 } -Children {
-                                New-UDRadio -Label 'Standalone (one server)' -Value 'Standalone'
-                                New-UDRadio -Label 'FCI (phase 3)' -Value 'FCI' -Disabled
-                                New-UDRadio -Label 'Availability group (phase 3)' -Value 'AG' -Disabled
-                                New-UDRadio -Label 'AG on FCI (phase 3)' -Value 'AGOnFCI' -Disabled
+                            & $optionRow 'Topology' {
+                                New-UDRadioGroup -Id 'wizard-topology' -Value $(if ($state.Topology) { $state.Topology } else { 'Standalone' }) -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row' } -Children {
+                                    New-UDRadio -Label 'Standalone (one server)' -Value 'Standalone'
+                                    New-UDRadio -Label 'FCI (phase 3)' -Value 'FCI' -Disabled
+                                    New-UDRadio -Label 'Availability group (phase 3)' -Value 'AG' -Disabled
+                                    New-UDRadio -Label 'AG on FCI (phase 3)' -Value 'AGOnFCI' -Disabled
+                                }
                             }
                             & $fieldRow 'Definition name' { New-UDTypography -Text $state.Definition.Name -Variant 'body2' }
                             & $fieldRow 'Environment' { New-UDTypography -Text $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'none (profiles follow later)' }) -Variant 'body2' }
@@ -192,11 +215,12 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         2 {
                             New-UDTypography -Text '2  Version and media' -Variant 'h6' -GutterBottom
                             $versions = @(Get-SqlWizardAppSqlVersion | Sort-Object -Property Version -Descending)
-                            & $sectionTitle 'SQL Server version'
-                            New-UDRadioGroup -Id 'wizard-sqlVersion' -Value $state.SqlVersion -Disabled:(-not $isAuthor) -Children {
-                                foreach ($version in $versions) {
-                                    $status = if ($version.EndOfSupportWarning) { 'extended support ends within 12 months' } else { 'supported' }
-                                    New-UDRadio -Label "$($version.Name)  -  extended support until $($version.ExtendedEnd.ToString('yyyy-MM-dd')), $status" -Value $version.Version
+                            & $optionRow 'SQL Server version' {
+                                New-UDRadioGroup -Id 'wizard-sqlVersion' -Value $state.SqlVersion -Disabled:(-not $isAuthor) -Children {
+                                    foreach ($version in $versions) {
+                                        $status = if ($version.EndOfSupportWarning) { 'extended support ends within 12 months' } else { 'supported' }
+                                        New-UDRadio -Label "$($version.Name)  -  extended support until $($version.ExtendedEnd.ToString('yyyy-MM-dd')), $status" -Value $version.Version
+                                    }
                                 }
                             }
                             & $infoBox 'SQL Server 2016 and older are hidden: they are out of extended support.' '#f9fafb'
@@ -218,23 +242,23 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         3 {
                             New-UDTypography -Text '3  Features and instance' -Variant 'h6' -GutterBottom
                             $features = @($answers['features'])
-                            & $sectionTitle 'Features'
-                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'grid'; gridTemplateColumns = '1fr 1fr'; columnGap = '24px' } } -Content {
-                                New-UDElement -Tag 'div' -Content { New-UDCheckBox -Id 'wizard-feature-Engine' -Label 'Database Engine (required)' -Checked $true -Disabled }
-                                New-UDElement -Tag 'div' -Content { New-UDCheckBox -Id 'wizard-feature-Replication' -Label 'Replication' -Checked ('Replication' -in $features) -Disabled:(-not $isAuthor) }
-                                New-UDElement -Tag 'div' -Content { New-UDCheckBox -Id 'wizard-feature-FullText' -Label 'Full-Text Search' -Checked ('FullText' -in $features) -Disabled:(-not $isAuthor) }
+                            & $optionRow 'Features' {
+                                New-UDCheckBox -Id 'wizard-feature-Engine' -Label 'Database Engine (required)' -Checked $true -Disabled
+                                New-UDCheckBox -Id 'wizard-feature-Replication' -Label 'Replication' -Checked ('Replication' -in $features) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-feature-FullText' -Label 'Full-Text Search' -Checked ('FullText' -in $features) -Disabled:(-not $isAuthor)
                             }
 
-                            & $sectionTitle 'Instance'
                             $isDefault = $instanceName -eq 'MSSQLSERVER'
-                            New-UDRadioGroup -Id 'wizard-instanceType' -Value $(if ($isDefault) { 'Default' } else { 'Named' }) -Disabled:(-not $isAuthor) -Children {
-                                New-UDRadio -Label 'Default instance (MSSQLSERVER)' -Value 'Default'
-                                New-UDRadio -Label 'Named instance' -Value 'Named'
-                            } -OnChange {
-                                $stepInput = Get-SqlWizardAppStepInput -Step 3
-                                $stepInput['instanceType'] = $EventData
-                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 3 -Value $stepInput -CurrentStep 3 -Confirm:$false
-                                Sync-UDElement -Id 'wizardBody'
+                            & $optionRow 'Instance' {
+                                New-UDRadioGroup -Id 'wizard-instanceType' -Value $(if ($isDefault) { 'Default' } else { 'Named' }) -Disabled:(-not $isAuthor) -Children {
+                                    New-UDRadio -Label 'Default instance (MSSQLSERVER)' -Value 'Default'
+                                    New-UDRadio -Label 'Named instance' -Value 'Named'
+                                } -OnChange {
+                                    $stepInput = Get-SqlWizardAppStepInput -Step 3
+                                    $stepInput['instanceType'] = $EventData
+                                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 3 -Value $stepInput -CurrentStep 3 -Confirm:$false
+                                    Sync-UDElement -Id 'wizardBody'
+                                }
                             }
                             if (-not $isDefault) {
                                 & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor) } 'Up to 16 letters, digits, or underscores'
@@ -249,16 +273,17 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             $engineAccount = $answers['engineAccount']
                             $agentAccount = $answers['agentAccount']
                             $accountType = if ($engineAccount -is [System.Collections.IDictionary] -and $engineAccount['type']) { $engineAccount['type'] } else { 'Gmsa' }
-                            & $sectionTitle 'Account type'
-                            New-UDRadioGroup -Id 'wizard-accountType' -Value $accountType -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row' } -Children {
-                                New-UDRadio -Label 'gMSA (default)' -Value 'Gmsa'
-                                New-UDRadio -Label 'Domain user: password from a secret' -Value 'DomainUser'
-                                New-UDRadio -Label 'Virtual accounts (standalone only)' -Value 'Virtual'
-                            } -OnChange {
-                                $stepInput = Get-SqlWizardAppStepInput -Step 4
-                                $stepInput['accountType'] = $EventData
-                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 4 -Value $stepInput -CurrentStep 4 -Confirm:$false
-                                Sync-UDElement -Id 'wizardBody'
+                            & $optionRow 'Account type' {
+                                New-UDRadioGroup -Id 'wizard-accountType' -Value $accountType -Disabled:(-not $isAuthor) -Children {
+                                    New-UDRadio -Label 'gMSA (default)' -Value 'Gmsa'
+                                    New-UDRadio -Label 'Domain user: password from a secret' -Value 'DomainUser'
+                                    New-UDRadio -Label 'Virtual accounts (standalone only)' -Value 'Virtual'
+                                } -OnChange {
+                                    $stepInput = Get-SqlWizardAppStepInput -Step 4
+                                    $stepInput['accountType'] = $EventData
+                                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 4 -Value $stepInput -CurrentStep 4 -Confirm:$false
+                                    Sync-UDElement -Id 'wizardBody'
+                                }
                             }
 
                             $hasAgent = $answers['edition'] -ne 'Express'
@@ -317,15 +342,16 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             & $infoBox $accountNote '#f5f3ff'
 
-                            & $sectionTitle 'Authentication'
-                            New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row' } -Children {
-                                New-UDRadio -Label 'Windows authentication' -Value 'Windows'
-                                New-UDRadio -Label 'Mixed mode' -Value 'Mixed'
-                            } -OnChange {
-                                $stepInput = Get-SqlWizardAppStepInput -Step 4
-                                $stepInput['authenticationMode'] = $EventData
-                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 4 -Value $stepInput -CurrentStep 4 -Confirm:$false
-                                Sync-UDElement -Id 'wizardBody'
+                            & $optionRow 'Authentication' {
+                                New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor) -Children {
+                                    New-UDRadio -Label 'Windows authentication' -Value 'Windows'
+                                    New-UDRadio -Label 'Mixed mode (Windows and SQL Server logins)' -Value 'Mixed'
+                                } -OnChange {
+                                    $stepInput = Get-SqlWizardAppStepInput -Step 4
+                                    $stepInput['authenticationMode'] = $EventData
+                                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 4 -Value $stepInput -CurrentStep 4 -Confirm:$false
+                                    Sync-UDElement -Id 'wizardBody'
+                                }
                             }
                             if ($answers['authenticationMode'] -eq 'Mixed') {
                                 & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor) } 'Name of the secret on the run host'
@@ -375,18 +401,16 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     }
                                 }
                             }
-                            New-UDElement -Tag 'div' -Content {
-                                New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check the 64 KB allocation unit of the data, log, and TempDB volumes (PreInstall step; warns, never formats)' -Checked $(if ($null -ne $answers['checkAllocationUnit']) { [bool]$answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor)
-                            }
+                            & $optionRow 'Allocation unit' {
+                                New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check 64 KB on the data, log, and TempDB volumes' -Checked $(if ($null -ne $answers['checkAllocationUnit']) { [bool]$answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor)
+                            } 'PreInstall step; warns, never formats'
                             & $infoBox 'Each path must be on a drive every node has. Enter the volume sizes in the volume check per node on the right, or look them up; a node without sizes is not checked.'
                         }
                         6 {
                             New-UDTypography -Text '6  Network' -Variant 'h6' -GutterBottom
                             & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor) } 'Static; 1024 to 65535, not 1434, 5985, or 5986'
-                            New-UDElement -Tag 'div' -Content {
+                            & $optionRow 'Firewall and SPNs' {
                                 New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor)
-                            }
-                            New-UDElement -Tag 'div' -Content {
                                 New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor)
                             }
                             & $sectionTitle 'TLS certificate'
@@ -444,96 +468,93 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor) } $field.Note
                             }
                             $tools = @($answers['optionalTools'])
-                            & $sectionTitle 'Optional tooling'
-                            foreach ($tool in @(
-                                    @{ Name = 'MaintenanceSolution'; Label = 'Ola Hallengren maintenance solution' }
-                                    @{ Name = 'WhoIsActive'; Label = 'sp_WhoIsActive' }
-                                    @{ Name = 'FirstResponderKit'; Label = 'First Responder Kit' }
-                                )) {
-                                New-UDElement -Tag 'div' -Content {
-                                    New-UDCheckBox -Id "wizard-tool-$($tool.Name)" -Label $tool.Label -Checked ($tool.Name -in $tools) -Disabled:(-not $isAuthor)
-                                }
+                            & $optionRow 'Optional tooling' {
+                                New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
                             }
                         }
                     }
                 }
             }
 
-            # Right: preview of the generated configuration, or the information the step needs
-            New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
-                switch ($current) {
-                    1 {
-                        New-UDCard -Content {
-                            New-UDTypography -Text 'Profile layers applied' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
-                            foreach ($layer in @(
-                                    @{ Name = 'Global baseline'; Note = 'company standards' }
-                                    @{ Name = $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'No environment' }); Note = 'environment profile' }
-                                    @{ Name = 'No site'; Note = 'site and domain profile' }
-                                    @{ Name = $state.Definition.Name; Note = 'this definition' }
-                                )) {
-                                New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; marginBottom = '8px' } } -Content {
-                                    New-UDTypography -Text $layer.Name -Variant 'body2' -Style @{ fontWeight = '600' }
-                                    New-UDTypography -Text $layer.Note -Variant 'caption' -Sx @{ color = 'text.secondary' }
-                                }
-                            }
-                            & $infoBox 'Reachability is a hint only; nothing is changed on the nodes. Look up needs read access over WinRM for the PSU service account; otherwise enter the facts by hand.'
-                        }
-                    }
-                    5 {
-                        New-UDCard -Content {
-                            New-UDTypography -Text 'Volume check per node' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
-                            if ($volumeLetters.Count -eq 0) {
-                                & $infoBox 'Enter the paths first: the table gets one column per drive they use.'
-                            }
-                            elseif ($nodes.Count -eq 0) {
-                                & $infoBox 'Add the nodes on step 1 first.'
-                            }
-                            else {
-                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
-                                    New-UDElement -Tag 'thead' -Content {
-                                        New-UDElement -Tag 'tr' -Content {
-                                            New-UDElement -Tag 'th' -Attributes $headStyle -Content { 'Node' }
-                                            foreach ($letter in $volumeLetters) {
-                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { "$($letter): GB" }
-                                            }
-                                            New-UDElement -Tag 'th' -Attributes $headStyle -Content { '' }
-                                        }
+            # Right: the information panel of steps 1 and 5
+            if ($hasSidePanel) {
+                New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
+                    switch ($current) {
+                        1 {
+                            New-UDCard -Content {
+                                New-UDTypography -Text 'Profile layers applied' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
+                                foreach ($layer in @(
+                                        @{ Name = 'Global baseline'; Note = 'company standards' }
+                                        @{ Name = $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'No environment' }); Note = 'environment profile' }
+                                        @{ Name = 'No site'; Note = 'site and domain profile' }
+                                        @{ Name = $state.Definition.Name; Note = 'this definition' }
+                                    )) {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; marginBottom = '8px' } } -Content {
+                                        New-UDTypography -Text $layer.Name -Variant 'body2' -Style @{ fontWeight = '600' }
+                                        New-UDTypography -Text $layer.Note -Variant 'caption' -Sx @{ color = 'text.secondary' }
                                     }
-                                    New-UDElement -Tag 'tbody' -Content {
-                                        for ($index = 0; $index -lt $nodes.Count; $index++) {
-                                            $node = $nodes[$index]
-                                            $nodeIndex = $index
+                                }
+                                & $infoBox 'Reachability is a hint only; nothing is changed on the nodes. Look up needs read access over WinRM for the PSU service account; otherwise enter the facts by hand.'
+                            }
+                        }
+                        5 {
+                            New-UDCard -Content {
+                                New-UDTypography -Text 'Volume check per node' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
+                                if ($volumeLetters.Count -eq 0) {
+                                    & $infoBox 'Enter the paths first: the table gets one column per drive they use.'
+                                }
+                                elseif ($nodes.Count -eq 0) {
+                                    & $infoBox 'Add the nodes on step 1 first.'
+                                }
+                                else {
+                                    New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                        New-UDElement -Tag 'thead' -Content {
                                             New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $node['ComputerName'] }
+                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { 'Node' }
                                                 foreach ($letter in $volumeLetters) {
-                                                    $volume = @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ -and ([string]$_['Letter']).ToUpperInvariant() -eq $letter }) | Select-Object -First 1
-                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
-                                                        New-UDTextbox -Id "wizard-volume-$nodeIndex-$letter" -Value $(if ($volume -and $null -ne $volume['SizeGB']) { [string]$volume['SizeGB'] }) -Placeholder '-' -Disabled:(-not $isAuthor)
-                                                    }
+                                                    New-UDElement -Tag 'th' -Attributes $headStyle -Content { "$($letter): GB" }
                                                 }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
-                                                    if ($isAuthor) {
-                                                        New-UDButton -Text 'Look up' -Variant 'outlined' -Size 'small' -ShowLoading -OnClick {
-                                                            try {
-                                                                $facts = Get-SqlWizardAppNodeFact -ComputerName $node['ComputerName'] -Domain $answers['domain']
-                                                                $missing = foreach ($letter in $volumeLetters) {
-                                                                    $found = @($facts.Volumes | Where-Object -FilterScript { $_.Letter -eq $letter }) | Select-Object -First 1
-                                                                    if ($found) {
-                                                                        Set-UDElement -Id "wizard-volume-$nodeIndex-$letter" -Properties @{ value = [string]$found.SizeGB }
+                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { '' }
+                                            }
+                                        }
+                                        New-UDElement -Tag 'tbody' -Content {
+                                            for ($index = 0; $index -lt $nodes.Count; $index++) {
+                                                $node = $nodes[$index]
+                                                $nodeIndex = $index
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $node['ComputerName'] }
+                                                    foreach ($letter in $volumeLetters) {
+                                                        $volume = @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ -and ([string]$_['Letter']).ToUpperInvariant() -eq $letter }) | Select-Object -First 1
+                                                        New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                            New-UDTextbox -Id "wizard-volume-$nodeIndex-$letter" -Value $(if ($volume -and $null -ne $volume['SizeGB']) { [string]$volume['SizeGB'] }) -Placeholder '-' -Disabled:(-not $isAuthor)
+                                                        }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                        if ($isAuthor) {
+                                                            New-UDButton -Text 'Look up' -Variant 'outlined' -Size 'small' -ShowLoading -OnClick {
+                                                                try {
+                                                                    $facts = Get-SqlWizardAppNodeFact -ComputerName $node['ComputerName'] -Domain $answers['domain']
+                                                                    $missing = foreach ($letter in $volumeLetters) {
+                                                                        $found = @($facts.Volumes | Where-Object -FilterScript { $_.Letter -eq $letter }) | Select-Object -First 1
+                                                                        if ($found) {
+                                                                            Set-UDElement -Id "wizard-volume-$nodeIndex-$letter" -Properties @{ value = [string]$found.SizeGB }
+                                                                        }
+                                                                        else {
+                                                                            "$($letter):"
+                                                                        }
                                                                     }
-                                                                    else {
-                                                                        "$($letter):"
+                                                                    $allocation = @($facts.Volumes | Where-Object -FilterScript { $_.Letter -in $volumeLetters -and $_.AllocationUnitKB } | ForEach-Object -Process { "$($_.Letter): $($_.AllocationUnitKB) KB" }) -join ', '
+                                                                    $message = if ($missing) { "$($node['ComputerName']) has no drive $($missing -join ', ')." } else { "Read the volumes of $($node['ComputerName'])." }
+                                                                    if ($allocation) {
+                                                                        $message += " Allocation unit: $allocation."
                                                                     }
+                                                                    Show-UDToast -Message "$message Save the draft to keep the sizes."
                                                                 }
-                                                                $allocation = @($facts.Volumes | Where-Object -FilterScript { $_.Letter -in $volumeLetters -and $_.AllocationUnitKB } | ForEach-Object -Process { "$($_.Letter): $($_.AllocationUnitKB) KB" }) -join ', '
-                                                                $message = if ($missing) { "$($node['ComputerName']) has no drive $($missing -join ', ')." } else { "Read the volumes of $($node['ComputerName'])." }
-                                                                if ($allocation) {
-                                                                    $message += " Allocation unit: $allocation."
+                                                                catch {
+                                                                    Show-UDToast -Message $_.Exception.Message -Duration 10000
                                                                 }
-                                                                Show-UDToast -Message "$message Save the draft to keep the sizes."
-                                                            }
-                                                            catch {
-                                                                Show-UDToast -Message $_.Exception.Message -Duration 10000
                                                             }
                                                         }
                                                     }
@@ -541,18 +562,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                             }
                                         }
                                     }
+                                    New-UDTypography -Text 'Sizes in GB, typed or read with Look up; nothing is changed on the nodes.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
                                 }
-                                New-UDTypography -Text 'Sizes in GB, typed or read with Look up; nothing is changed on the nodes.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
                             }
-                        }
-                    }
-                    default {
-                        $nodeFile = if ($nodes.Count -eq 1 -and $nodes[0]['ComputerName']) { "config/$($nodes[0]['ComputerName']).psd1" } else { 'config/node.psd1' }
-                        $previewFile = if ($current -in 2, 3, 6) { 'config/topology.psd1' } else { $nodeFile }
-                        $previewText = Get-SqlWizardAppStepPreview -DefinitionId $DefinitionId -Step $current
-                        New-UDCard -Style @{ backgroundColor = '#0f172a'; color = '#e2e8f0'; minHeight = '420px' } -Content {
-                            New-UDTypography -Text "Preview: $previewFile" -Variant 'subtitle2' -Style @{ color = '#93c5fd'; marginBottom = '8px' }
-                            New-UDElement -Tag 'pre' -Attributes @{ style = @{ margin = '0'; whiteSpace = 'pre-wrap'; fontFamily = 'Consolas, monospace'; fontSize = '12px'; color = '#e2e8f0' } } -Content { $previewText }
                         }
                     }
                 }
@@ -562,7 +574,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         # Footer: navigation
         New-UDCard -Content {
             New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
-                $previous = @($wizardSteps | Where-Object -FilterScript { $_.Number -lt $current } | Select-Object -Last 1).Number
+                $previous = @($wizardSteps | Where-Object -FilterScript { $_.Ready -and $_.Number -lt $current } | Select-Object -Last 1).Number
                 New-UDButton -Text 'Back' -Variant 'outlined' -Disabled:(-not $previous) -OnClick {
                     if ($isAuthor) {
                         $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $previous -Confirm:$false
@@ -584,7 +596,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             Sync-UDElement -Id 'wizardBody'
                         }
                     }
-                    $next = @($wizardSteps | Where-Object -FilterScript { $_.Number -gt $current } | Select-Object -First 1).Number
+                    $next = @($wizardSteps | Where-Object -FilterScript { $_.Number -gt $current -and ($_.Ready -or $_.Number -ge 10) } | Select-Object -First 1).Number
                     New-UDButton -Text 'Next' -Variant 'contained' -OnClick {
                         if (-not $isAuthor) {
                             if ($current -lt $lastReadyStep) {

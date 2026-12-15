@@ -128,6 +128,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   Access is denied explained; grant script for LAB prepared; 796 tests.
 - 2026-12-15: Wizard page rebuilt after the mockups (layout, dynamic account and
   instance fields, collation list, previews); 815 tests; deployed.
+- 2026-12-15: Step bar as numbered circles, check boxes and radios aligned in
+  columns, script preview removed (user review); 805 tests; deployed.
 
 ## Stable capabilities
 
