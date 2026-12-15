@@ -99,6 +99,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   step (first LAB run).
 - 2026-12-13: WP5 merged into `main` (1e54406). Lab kept: SQLLabSQL1 has SQL 2022
   installed (reference for rerun tests), SQLLabSQL2 is still clean.
+- 2026-12-15: WP6 slice 1: app commands (identity from PSU caller scope),
+  customer admin page creating PSU roles with group SID claims, start page;
+  669 tests.
 
 ## Stable capabilities
 

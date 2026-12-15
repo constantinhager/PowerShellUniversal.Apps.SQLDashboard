@@ -150,3 +150,8 @@ Delivered as a Universal module. Full rationale lives in the spec.
    `@{ MinimumVersion }` (dbatools, PSFramework: newest installed is used) or
    `@{ RequiredVersion }` (Pester only); manifests use `ModuleVersion`; the
    build fetches `latest`. `Select-SqlInstallModuleVersion` holds the rule.
+1. App layer: pages call only exported `*-SqlWizardApp*` commands; they build
+   the context with `Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState`,
+   which reads `$User`/`$Roles` of the calling endpoint (module scope cannot
+   see them). No user/role parameters. Tests set `$User`/`$Roles` in the It
+   block and point `SqlInstallWizard.Database.Path` at the test database.

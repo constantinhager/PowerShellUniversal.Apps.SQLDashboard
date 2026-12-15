@@ -8,7 +8,7 @@ BeforeAll {
     $script:stubbedCommands = foreach ($commandName in 'New-UDApp', 'New-UDPage', 'New-UDTypography') {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
             $null = New-Item -Path "Function:\global:$commandName" -Value {
-                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant)
+                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant, $Role)
             }
             $commandName
         }
@@ -26,6 +26,7 @@ AfterAll {
 Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -MockWith { }
+        Mock -ModuleName $script:moduleName -CommandName Update-SqlWizardDatabase -MockWith { }
 
         Mock -ModuleName $script:moduleName -CommandName New-UDPage -MockWith {
             "page:$Name"
@@ -45,11 +46,14 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
         $app.Title | Should -Be 'SQL Server Install Wizard'
         Should -Invoke -ModuleName $script:moduleName -CommandName New-UDApp -Times 1 -Exactly
         Should -Invoke -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -Times 1 -Exactly
+        Should -Invoke -ModuleName $script:moduleName -CommandName Update-SqlWizardDatabase -Times 1 -Exactly
     }
 
     It 'Passes every page under dashboards/pages to the app' {
         $app = New-UDSQLDashboardApp
 
         $app.Pages | Should -Contain 'page:Start'
+        $app.Pages | Should -Contain 'page:Customers'
+        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDPage -Times 1 -Exactly -ParameterFilter { $Name -eq 'Customers' -and $Role -eq 'Administrator' }
     }
 }

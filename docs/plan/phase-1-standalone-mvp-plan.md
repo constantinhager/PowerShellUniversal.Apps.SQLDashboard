@@ -259,6 +259,15 @@ The app creates its roles inside PSU (P9).
 - The `CustomerRole` table maps every created role to its customer and
   permission. A member of a customer role also needs `SqlWizard-User`; the
   admin page shows both groups.
+- Each created role carries one claim: by default the Windows group SID
+  claim, with the SID looked up from the `DOMAIN\Group` the administrator
+  enters. An OpenID Connect setup changes the setting
+  `SqlInstallWizard.Role.ClaimType` to its groups claim and enters the claim
+  value as it is. PSU roles and database rows are created together: a
+  failure removes the roles the call created (WP6).
+- Pages call only the exported `*-SqlWizardApp*` commands. These read the
+  signed-in user from PSU's `$User` and `$Roles` in the calling endpoint and
+  have no user or role parameters, so a page cannot act for anybody else.
 - Every read and every write in the data access layer resolves the caller's
   PSU roles to allowed customers and permissions. Saving, cloning,
   generating, and downloading by ID are checked like reads, so a guessed ID

@@ -9,15 +9,12 @@ source: repository evidence
 
 ## Current focus
 
-WP4 on `main`. WP5 on `ai/wp5-orchestrator` (not merged): package template
-in `source/PackageTemplate` with `Install-SqlServer.ps1`, the orchestrator
-module `Modules/SqlInstall`, 13 built-in steps under `Steps/`, and
-`Tests/SqlServer.Tests.ps1`. Unit part done, build green with 577 tests. LAB
-part open: `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab (gMSA,
-SQL-Admins, SQL 2022 media, pinned modules on SQLLabRUN1, package in
-C:\Packages); the user runs it, then the orchestrator on SQLLabRUN1.
-PSFramework 1.15.479 now does logging and configuration in app and
-orchestrator (plan P13, Confirmed); build green with 587 tests.
+WP6 on `ai/wp6-app-pages`, slice 1 done (not merged): exported app commands
+`Get-SqlWizardAppCustomer`, `Get-SqlWizardAppDefinition`,
+`New-SqlWizardAppCustomer` (user from caller `$User`/`$Roles` via
+`Get-SqlWizardCallerContext`), customer admin page `10-Customers.ps1`
+(Administrator only), start page with definitions; app migrates the DB at. Build green, 669 tests.
+
 ## Evidence
 
 - `docs/plan/phase-1-standalone-mvp-plan.md`: P1 to P12, S1 now depends on
@@ -49,5 +46,4 @@ orchestrator (plan P13, Confirmed); build green with 587 tests.
 
 ## Next step
 
-WP5 merged into `main` (1e54406). Next: WP6, the PSU app pages, on branch
-`ai/wp6-app-pages`. Lab: SQLLabSQL1 holds an installed SQL 2022 (rerun tests), is clean for the next fresh install (WP8).
+Verify slice 1 on LAB PSU (customer page creates roles with caller rights inside a module function; `$Roles` visible). Then WP6 slice 2: wizard 1-6 and 8 on `New-UDStepper` with drafts, then review (step 10), and download (step 11), version admin page, timing test (N3).

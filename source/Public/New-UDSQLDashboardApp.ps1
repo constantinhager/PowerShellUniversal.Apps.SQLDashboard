@@ -6,7 +6,8 @@ function New-UDSQLDashboardApp {
     .DESCRIPTION
         Builds the PowerShell Universal app of the SQL Server install wizard
         from dashboards/App.ps1 in the module folder, after enabling the app
-        log. PowerShell Universal calls this command through the New-PSUApp
+        log and bringing the database to the module's schema version.
+        PowerShell Universal calls this command through the New-PSUApp
         registration in .universal/dashboards.ps1 when it loads the app.
 
     .EXAMPLE
@@ -31,5 +32,7 @@ function New-UDSQLDashboardApp {
     $appPath = Join-Path -Path (Join-Path -Path $moduleBase -ChildPath 'dashboards') -ChildPath 'App.ps1'
 
     Enable-SqlWizardLogging
+    # Creates the database on first start and applies new migrations after a module update.
+    $null = Update-SqlWizardDatabase
     & $appPath
 }

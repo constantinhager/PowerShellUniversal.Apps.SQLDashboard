@@ -82,6 +82,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Module versions: packages and manifests require dbatools 2.9.3 and
   PSFramework 1.15.479 or later, and the run host uses its newest installed
   version; only Pester is pinned, to 6.3.0.
+- App commands `Get-SqlWizardAppCustomer`, `Get-SqlWizardAppDefinition`, and
+  `New-SqlWizardAppCustomer` for the app's pages. They take the signed-in
+  user from PowerShell Universal's `$User` and `$Roles`, never from a
+  parameter, and keep every access check in the data layer.
+- Customer admin page for administrators: adding a customer creates its PSU
+  roles `<Customer>-Reader` and `<Customer>-Author` with the
+  administrator's own rights, mapped to the group SIDs of the identity groups
+  (claim type in the setting `SqlInstallWizard.Role.ClaimType`), and
+  records the customer and its roles in one transaction; a failure removes
+  the roles again.
+- The start page lists the install definitions the user may see. The app
+  creates or migrates its database when it starts.
 - `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab for an orchestrator
   run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
   share, the required modules on the run host, and a generated package on
