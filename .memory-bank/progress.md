@@ -109,6 +109,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   System.Data.SqlClient, missing in PSU's PowerShell 7 host. App imports
   PSFramework itself after loading bundled SqlClient 4.9.1; app starts on LAB;
   670 tests.
+- 2026-12-15: LAB check of WP6 slice 1 passed (customer Lab, roles with
+  group SIDs, start page); page text, form hint, and date display polished.
 
 ## Stable capabilities
 
