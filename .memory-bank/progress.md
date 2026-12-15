@@ -130,6 +130,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   instance fields, collation list, previews); 815 tests; deployed.
 - 2026-12-15: Step bar as numbered circles, check boxes and radios aligned in
   columns, script preview removed (user review); 805 tests; deployed.
+- 2026-12-15: WP6 slice 4: step 10 review (errors with links, checks, merged
+  settings per node with origin, diff to latest version) and step 11 (save
+  version, generate, download, package content); 4 app commands.
 
 ## Stable capabilities
 

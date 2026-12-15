@@ -78,5 +78,11 @@ Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/no
  rows, HTML tables), no script preview (user: not needed); info
  panel only on step 1 (layers) and step 5 (volume check); step bar with numbered circles
  for all 11 steps; check boxes and radios in label/control columns ($optionRow); dynamic fields via radio OnChange
- -> save draft + Sync wizardBody; collations from Data/Collations.txt. Not yet
- seen by the user; I cannot sign in to the lab PSU myself.
+ -> save draft + Sync wizardBody; collations from Data/Collations.txt. Checked by the user.
+
+WP6 slice 4 (2026-12-15): steps 10 and 11 built (Get-SqlWizardAppReview,
+ Save-SqlWizardAppVersion, New-SqlWizardAppPackage, Get-SqlWizardAppPackage;
+ private Get-SqlWizardReview, Get-SqlWizardProfileLayer,
+ Compare-SqlWizardDefinition). Steps 10/11 never save step input ($savesInput).
+ Next: user checks on LAB, then merge ai/wp6-app-pages into main (user's
+ condition), then slice 5 (versions page, clone, N3 timing, isolation checks).

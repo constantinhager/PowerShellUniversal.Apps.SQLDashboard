@@ -11,10 +11,10 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         @{ Number = 7; Label = 'HA'; Ready = $false }
         @{ Number = 8; Label = 'Configuration'; Ready = $true }
         @{ Number = 9; Label = 'Custom steps'; Ready = $false }
-        @{ Number = 10; Label = 'Review'; Ready = $false }
-        @{ Number = 11; Label = 'Generate'; Ready = $false }
+        @{ Number = 10; Label = 'Review'; Ready = $true }
+        @{ Number = 11; Label = 'Generate'; Ready = $true }
     )
-    $lastReadyStep = 8
+    $lastReadyStep = 11
 
     try {
         $state = Get-SqlWizardAppDraft -DefinitionId $DefinitionId
@@ -37,6 +37,8 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $state = Get-SqlWizardAppDraft -DefinitionId $DefinitionId
         $isAuthor = $state.Permission -eq 'Author'
         $current = $Session:SqlWizardStep[$DefinitionId]
+        # Steps 10 and 11 have no input of their own; only the steps before them save the form.
+        $savesInput = $isAuthor -and $current -le 8
         $nodes = @($state.Nodes)
         $nodeCount = [Math]::Max(1, $nodes.Count)
         $errors = @($Session:SqlWizardErrors[$DefinitionId])
@@ -103,7 +105,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     }
                     if ($wizardStep.Ready -and -not $isCurrent) {
                         New-UDLink -Underline 'none' -Children $stepContent -OnClick {
-                            if ($isAuthor) {
+                            if ($savesInput) {
                                 $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $target -Confirm:$false
                             }
                             $Session:SqlWizardStep[$DefinitionId] = $target
@@ -474,6 +476,239 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
                             }
                         }
+                        10 {
+                            New-UDTypography -Text '10  Review and validate' -Variant 'h6' -GutterBottom
+                            $review = Get-SqlWizardAppReview -DefinitionId $DefinitionId
+                            $resultStyle = @{
+                                Passed  = @{ backgroundColor = '#dcfce7'; color = '#166534' }
+                                Warning = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
+                                Failed  = @{ backgroundColor = '#fee2e2'; color = '#991b1b' }
+                            }
+
+                            & $sectionTitle 'Policy and topology checks'
+                            New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                New-UDElement -Tag 'thead' -Content {
+                                    New-UDElement -Tag 'tr' -Content {
+                                        foreach ($header in 'Check', 'Result', 'Detail') {
+                                            New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                                        }
+                                    }
+                                }
+                                New-UDElement -Tag 'tbody' -Content {
+                                    foreach ($check in $review.Checks) {
+                                        New-UDElement -Tag 'tr' -Content {
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $check.Check }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                New-UDElement -Tag 'span' -Attributes @{ style = $resultStyle[$check.Result] + @{ borderRadius = '10px'; padding = '2px 10px'; fontSize = '12px'; fontWeight = '600' } } -Content { $check.Result }
+                                            }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$check.Detail }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if ($review.Errors.Count -gt 0) {
+                                & $sectionTitle 'Errors to fix'
+                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                    New-UDElement -Tag 'thead' -Content {
+                                        New-UDElement -Tag 'tr' -Content {
+                                            foreach ($header in 'Step', 'Field', 'Problem') {
+                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                                            }
+                                        }
+                                    }
+                                    New-UDElement -Tag 'tbody' -Content {
+                                        foreach ($reviewError in $review.Errors) {
+                                            $errorStep = [int]$reviewError.Step
+                                            $stepReady = @($wizardSteps | Where-Object -FilterScript { $_.Number -eq $errorStep -and $_.Ready }).Count -gt 0
+                                            New-UDElement -Tag 'tr' -Content {
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                    if ($stepReady) {
+                                                        New-UDButton -Text "Step $errorStep" -Variant 'text' -Size 'small' -OnClick {
+                                                            $Session:SqlWizardStep[$DefinitionId] = $errorStep
+                                                            $Session:SqlWizardErrors[$DefinitionId] = @()
+                                                            Sync-UDElement -Id 'wizardBody'
+                                                        }
+                                                    }
+                                                    else {
+                                                        "Step $errorStep"
+                                                    }
+                                                }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$reviewError.Field }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$reviewError.Message }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            $changeTitle = if ($review.LatestVersion -gt 0) { "Changes since version $($review.LatestVersion)" } else { 'Changes' }
+                            & $sectionTitle $changeTitle
+                            if ($review.LatestVersion -eq 0) {
+                                New-UDTypography -Text 'No version is saved yet; generating saves version 1.' -Variant 'body2'
+                            }
+                            elseif ($review.Changes.Count -eq 0) {
+                                New-UDTypography -Text "No changes: the draft matches version $($review.LatestVersion)." -Variant 'body2'
+                            }
+                            else {
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; fontSize = '13px'; backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; whiteSpace = 'pre-wrap'; wordBreak = 'break-all' } } -Content {
+                                    $review.Changes -join "`n"
+                                }
+                            }
+
+                            & $sectionTitle 'Effective settings per node'
+                            New-UDTypography -Text 'Baseline, environment, and site profiles merged with this definition; "From" names the layer each value comes from.' -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 1 }
+                            foreach ($configuration in $review.Configurations) {
+                                New-UDTypography -Text $configuration.ComputerName -Variant 'body2' -Style @{ fontWeight = '600'; marginTop = '8px' }
+                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                    New-UDElement -Tag 'thead' -Content {
+                                        New-UDElement -Tag 'tr' -Content {
+                                            foreach ($header in 'Setting', 'Value', 'From') {
+                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                                            }
+                                        }
+                                    }
+                                    New-UDElement -Tag 'tbody' -Content {
+                                        foreach ($key in @($configuration.Settings.Keys | Sort-Object)) {
+                                            $value = $configuration.Settings[$key]
+                                            $valueText = if ($null -eq $value) { 'computed at run time' } elseif ($value -is [string]) { $value } else { ConvertTo-Json -InputObject $value -Depth 8 -Compress }
+                                            New-UDElement -Tag 'tr' -Content {
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $key }
+                                                New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '4px 8px'; borderBottom = '1px solid #e5e7eb'; fontFamily = 'Consolas, monospace'; fontSize = '13px'; wordBreak = 'break-all' } } -Content { $valueText }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$configuration.Origin[$key] }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            & $infoBox $(if ($review.Errors.Count -gt 0) { 'Errors block saving and generating. Warnings are allowed.' } else { 'No blocking errors; warnings are allowed. Continue to Generate to save the version and build the package.' })
+                        }
+                        11 {
+                            New-UDTypography -Text '11  Generate' -Variant 'h6' -GutterBottom
+                            $review = Get-SqlWizardAppReview -DefinitionId $DefinitionId
+                            $packages = @(Get-SqlWizardAppPackage -DefinitionId $DefinitionId -IncludeContent)
+                            $latestVersion = $review.LatestVersion
+
+                            & $sectionTitle 'Version'
+                            if ($review.HasChanges -and $latestVersion -gt 0) {
+                                New-UDTypography -Text "The draft differs from version $latestVersion. Save it as version $($latestVersion + 1) to package the changes." -Variant 'body2' -Sx @{ mb = 1 }
+                            }
+                            elseif ($latestVersion -gt 0) {
+                                New-UDTypography -Text "Version $latestVersion is saved and matches the draft." -Variant 'body2' -Sx @{ mb = 1 }
+                            }
+                            else {
+                                New-UDTypography -Text 'No version is saved yet.' -Variant 'body2' -Sx @{ mb = 1 }
+                            }
+                            if ($review.Errors.Count -gt 0) {
+                                New-UDAlert -Severity 'warning' -Text "The draft has $($review.Errors.Count) error(s); fix them on step 10 before saving."
+                            }
+                            New-UDStack -Direction 'row' -Spacing 2 -Children {
+                                if ($isAuthor -and $review.HasChanges) {
+                                    New-UDButton -Text "Save as version $($latestVersion + 1)" -Variant 'contained' -Disabled:(-not $review.CanSave) -ShowLoading -OnClick {
+                                        try {
+                                            $saved = Save-SqlWizardAppVersion -DefinitionId $DefinitionId -Confirm:$false
+                                            Show-UDToast -Message "Version $($saved.Version) saved."
+                                        }
+                                        catch {
+                                            Show-UDToast -Message $_.Exception.Message -Duration 10000
+                                        }
+                                        Sync-UDElement -Id 'wizardBody'
+                                    }
+                                }
+                                if ($isAuthor -and $latestVersion -gt 0) {
+                                    $packaged = @($packages | Where-Object -FilterScript { $_.Version -eq $latestVersion -and $_.Exists }).Count -gt 0
+                                    New-UDButton -Text $(if ($packaged) { "Generate package v$latestVersion again" } else { "Generate package v$latestVersion" }) -Variant $(if ($review.HasChanges) { 'outlined' } else { 'contained' }) -ShowLoading -OnClick {
+                                        try {
+                                            $package = New-SqlWizardAppPackage -DefinitionId $DefinitionId -Version $latestVersion -Confirm:$false
+                                            Show-UDToast -Message "Package $(Split-Path -Path $package.FilePath -Leaf) is ready."
+                                        }
+                                        catch {
+                                            $details = @($_.Exception.Data['ValidationErrors'] | Where-Object -FilterScript { $_ } | ForEach-Object -Process { "step $($_.Step) $($_.Field): $($_.Message)" }) -join ' '
+                                            Show-UDToast -Message "$($_.Exception.Message) $details" -Duration 15000
+                                        }
+                                        Sync-UDElement -Id 'wizardBody'
+                                    }
+                                }
+                            }
+
+                            & $sectionTitle 'Packages'
+                            if ($packages.Count -eq 0) {
+                                New-UDTypography -Text 'No package is generated yet.' -Variant 'body2'
+                            }
+                            else {
+                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                    New-UDElement -Tag 'thead' -Content {
+                                        New-UDElement -Tag 'tr' -Content {
+                                            foreach ($header in 'Version', 'File', 'SHA-256', 'Generated', 'By', '') {
+                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                                            }
+                                        }
+                                    }
+                                    New-UDElement -Tag 'tbody' -Content {
+                                        foreach ($package in $packages) {
+                                            $packageId = $package.Id
+                                            $generated = ([datetime]::Parse($package.CreatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
+                                            New-UDElement -Tag 'tr' -Content {
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { "v$($package.Version)" }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$package.FileName }
+                                                New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '4px 8px'; borderBottom = '1px solid #e5e7eb'; fontFamily = 'Consolas, monospace'; fontSize = '13px' } } -Content { ([string]$package.ContentHash).Substring(0, [Math]::Min(12, ([string]$package.ContentHash).Length)) + '...' }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $generated }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$package.CreatedBy }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                    if ($package.Exists) {
+                                                        New-UDButton -Text 'Download (.zip)' -Variant 'outlined' -Size 'small' -OnClick {
+                                                            # Looked up again on click, so the download follows the user's current access.
+                                                            $download = Get-SqlWizardAppPackage -DefinitionId $DefinitionId | Where-Object -FilterScript { $_.Id -eq $packageId -and $_.Exists } | Select-Object -First 1
+                                                            if ($download) {
+                                                                Start-UDDownload -Path $download.FilePath -FileName $download.FileName -ContentType 'application/zip'
+                                                            }
+                                                            else {
+                                                                Show-UDToast -Message 'The package file is no longer available.'
+                                                            }
+                                                        }
+                                                    }
+                                                    else {
+                                                        'file missing'
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                $newest = $packages[0]
+                                & $sectionTitle "Package contents (v$($newest.Version))"
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; fontSize = '13px'; backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; whiteSpace = 'pre-wrap' } } -Content {
+                                    (@($newest.Files) -join "`n") + "`n`nSHA-256 $($newest.ContentHash)  |  generator $($newest.GeneratorVersion)"
+                                }
+
+                                & $sectionTitle 'Validation'
+                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                    New-UDElement -Tag 'thead' -Content {
+                                        New-UDElement -Tag 'tr' -Content {
+                                            foreach ($header in 'Check', 'Result') {
+                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                                            }
+                                        }
+                                    }
+                                    New-UDElement -Tag 'tbody' -Content {
+                                        foreach ($row in @(
+                                                @('Settings of every node', 'Valid')
+                                                @('PowerShell parse of all scripts', '0 errors')
+                                                @('Secret scan', 'Clean')
+                                                @('Content hash', 'Same content gives the same hash and file')
+                                            )) {
+                                            New-UDElement -Tag 'tr' -Content {
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row[0] }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row[1] }
+                                            }
+                                        }
+                                    }
+                                }
+                                New-UDTypography -Text 'A package is only written when every check passes; otherwise Generate reports the problem and writes nothing.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                            }
+                        }
                     }
                 }
             }
@@ -576,7 +811,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
                 $previous = @($wizardSteps | Where-Object -FilterScript { $_.Ready -and $_.Number -lt $current } | Select-Object -Last 1).Number
                 New-UDButton -Text 'Back' -Variant 'outlined' -Disabled:(-not $previous) -OnClick {
-                    if ($isAuthor) {
+                    if ($savesInput) {
                         $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $previous -Confirm:$false
                     }
                     $Session:SqlWizardStep[$DefinitionId] = $previous
@@ -588,7 +823,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 New-UDTypography -Text $savedText -Variant 'body2' -Sx @{ color = 'text.secondary' }
 
                 New-UDStack -Direction 'row' -Spacing 2 -Children {
-                    if ($isAuthor) {
+                    if ($savesInput) {
                         New-UDButton -Text 'Save draft' -Variant 'outlined' -OnClick {
                             $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
                             $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
@@ -596,29 +831,31 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             Sync-UDElement -Id 'wizardBody'
                         }
                     }
-                    $next = @($wizardSteps | Where-Object -FilterScript { $_.Number -gt $current -and ($_.Ready -or $_.Number -ge 10) } | Select-Object -First 1).Number
-                    New-UDButton -Text 'Next' -Variant 'contained' -OnClick {
-                        if (-not $isAuthor) {
-                            if ($current -lt $lastReadyStep) {
+                    $next = @($wizardSteps | Where-Object -FilterScript { $_.Number -gt $current -and $_.Ready } | Select-Object -First 1).Number
+                    if ($current -ge $lastReadyStep) {
+                        New-UDButton -Text 'Finish' -Variant 'contained' -OnClick {
+                            Invoke-UDRedirect -Url '/'
+                        }
+                    }
+                    else {
+                        New-UDButton -Text 'Next' -Variant 'contained' -OnClick {
+                            if (-not $savesInput) {
                                 $Session:SqlWizardStep[$DefinitionId] = $next
+                                $Session:SqlWizardErrors[$DefinitionId] = @()
                                 Sync-UDElement -Id 'wizardBody'
+                                return
                             }
-                            return
-                        }
 
-                        $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -NextStep $(if ($current -lt $lastReadyStep) { $next } else { $current }) -Confirm:$false
-                        if (-not $result.Valid) {
-                            $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
+                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -NextStep $next -Confirm:$false
+                            if ($result.Valid) {
+                                $Session:SqlWizardStep[$DefinitionId] = $next
+                                $Session:SqlWizardErrors[$DefinitionId] = @()
+                            }
+                            else {
+                                $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
+                            }
+                            Sync-UDElement -Id 'wizardBody'
                         }
-                        elseif ($current -lt $lastReadyStep) {
-                            $Session:SqlWizardStep[$DefinitionId] = $next
-                            $Session:SqlWizardErrors[$DefinitionId] = @()
-                        }
-                        else {
-                            $Session:SqlWizardErrors[$DefinitionId] = @()
-                            Show-UDToast -Message "Step $current is complete and saved. Steps $next and later follow with the next part of the wizard."
-                        }
-                        Sync-UDElement -Id 'wizardBody'
                     }
                 }
             }

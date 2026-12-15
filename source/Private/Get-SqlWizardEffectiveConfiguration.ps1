@@ -44,37 +44,15 @@ function Get-SqlWizardEffectiveConfiguration {
         return
     }
 
-    $readSettings = {
-        param ($Json)
-        if ($Json) {
-            ConvertFrom-Json -InputObject $Json -AsHashtable -Depth 32
-        }
-    }
-
-    $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
-    try {
-        $baseline = & $readSettings (Invoke-SqlWizardQuery -Connection $connection -As Scalar -CommandText 'SELECT Settings FROM BaselineProfile WHERE Id = 1;')
-
-        $profileRow = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $version.DefinitionId } -CommandText @'
-SELECT s.Settings AS SiteSettings, e.Settings AS EnvironmentSettings, e.MediaMode
-FROM InstallDefinition d
-JOIN SiteProfile s ON s.Id = d.SiteProfileId
-JOIN EnvironmentProfile e ON e.Id = s.EnvironmentProfileId
-WHERE d.Id = $Id;
-'@
-    }
-    finally {
-        $connection.Dispose()
-    }
-
+    $layers = Get-SqlWizardProfileLayer -Context $Context -DefinitionId $version.DefinitionId
     foreach ($node in $version.Nodes) {
         $mergeParameters = @{
-            Baseline    = $baseline
-            Environment = if ($profileRow) { & $readSettings $profileRow.EnvironmentSettings } else { $null }
-            Site        = if ($profileRow) { & $readSettings $profileRow.SiteSettings } else { $null }
+            Baseline    = $layers.Baseline
+            Environment = $layers.Environment
+            Site        = $layers.Site
             Definition  = $version.Answers
             Node        = $node
-            MediaMode   = if ($profileRow) { $profileRow.MediaMode } else { $null }
+            MediaMode   = $layers.MediaMode
         }
         Merge-SqlWizardConfiguration @mergeParameters
     }

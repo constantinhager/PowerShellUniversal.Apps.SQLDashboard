@@ -133,6 +133,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the instance name only for a named instance and offers every SQL Server
   collation in a searchable list (`Get-SqlWizardAppCollation`,
   `Data/Collations.txt`).
+- Wizard, part 3: step 10 (Review and validate) checks the whole draft and
+  the settings of every node after the baseline, environment, and site
+  profiles are merged, lists the errors with a link to their step, shows
+  warnings for memory left for Windows, MAXDOP above the cores, and volume
+  sizes that differ between nodes, the effective settings per node with the
+  layer each value comes from, and the changes since the latest version.
+  Step 11 (Generate) saves the draft as the next version, generates the
+  package of the latest version, lists the packages with a zip download, and
+  shows the content of the newest package. Readers can review and download
+  but not save or generate. New app commands `Get-SqlWizardAppReview`,
+  `Save-SqlWizardAppVersion`, `New-SqlWizardAppPackage`, and
+  `Get-SqlWizardAppPackage`.
 - The start page lists the install definitions the user may see. The app
   creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table

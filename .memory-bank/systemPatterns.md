@@ -160,6 +160,10 @@ Delivered as a Universal module. Full rationale lives in the spec.
    which reads `$User`/`$Roles` of the calling endpoint (module scope cannot
    see them). No user/role parameters. Tests set `$User`/`$Roles` in the It
    block and point `SqlInstallWizard.Database.Path` at the test database.
+   An app command never calls another app command (the caller lookup would see
+   module scope); shared logic goes into a private function taking `-Context`.
+   Access errors: invisible item -> ItemNotFoundException; visible item without
+   Author -> UnauthorizedAccessException.
 1. UI: pages follow the spec mockups in `docs/spec/images` for the phase's scope
    (header `#1f3a5f`, content in `New-UDCard`, `New-UDTable -RemoveCard`,
    status as `New-UDChip`). Form `-OnValidate`: never return an invalid result

@@ -1,0 +1,159 @@
+function Get-SqlWizardReview {
+    <#
+    .SYNOPSIS
+        Returns the step 10 review of the caller's draft.
+
+    .DESCRIPTION
+        Checks the user's draft of an install definition as a whole, the way
+        saving a version does, and then checks the settings of every node after
+        the baseline, environment, and site profiles are merged in, the way
+        generating a package does. Returns the errors (Step, Field, Message),
+        a list of policy checks with the result Passed, Warning, or Failed,
+        the effective settings per node with the layer each value comes from,
+        and the changes since the latest saved version. CanSave is true when
+        the user has the Author permission, nothing is invalid, and something
+        changed. The caller needs the Read permission on the definition's
+        customer.
+
+    .PARAMETER Context
+        Caller context from New-SqlWizardDataContext; its permissions apply.
+
+    .PARAMETER DefinitionId
+        ID of the install definition to review.
+
+    .EXAMPLE
+        $review = Get-SqlWizardReview -Context $Context -DefinitionId $DefinitionId
+
+        Returns the review that step 10 of the wizard shows.
+
+    .OUTPUTS
+        System.Management.Automation.PSCustomObject
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [PSTypeName('SqlWizard.DataContext')]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $DefinitionId
+    )
+
+    $state = Get-SqlWizardDraftState -Context $Context -DefinitionId $DefinitionId
+    $supportedVersions = [string[]]@((Get-SqlWizardSqlVersion -Context $Context).Version)
+
+    $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.Answers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
+
+    $layers = Get-SqlWizardProfileLayer -Context $Context -DefinitionId $DefinitionId
+    $configurations = @(foreach ($node in $state.Nodes) {
+            $mergeParameters = @{
+                Baseline    = $layers.Baseline
+                Environment = $layers.Environment
+                Site        = $layers.Site
+                Definition  = $state.Answers
+                Node        = $node
+                MediaMode   = $layers.MediaMode
+            }
+            Merge-SqlWizardConfiguration @mergeParameters
+        })
+
+    # Profiles can add or override settings, so the merged settings per node are checked again.
+    $nodeErrors = @(if ($draftErrors.Count -eq 0) {
+            foreach ($configuration in $configurations) {
+                $answers = @{}
+                foreach ($key in $configuration.Settings.Keys) {
+                    if ($key -cne 'mediaMode') {
+                        $answers[$key] = $configuration.Settings[$key]
+                    }
+                }
+                $node = $state.Nodes | Where-Object -FilterScript { $_['ComputerName'] -eq $configuration.ComputerName } | Select-Object -First 1
+                foreach ($validationError in Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $answers -Node @($node) -SupportedSqlVersion $supportedVersions) {
+                    [pscustomobject]@{
+                        PSTypeName = 'SqlWizard.ValidationError'
+                        Step       = $validationError.Step
+                        Field      = "$($configuration.ComputerName): $($validationError.Field)"
+                        Message    = $validationError.Message
+                    }
+                }
+            }
+        })
+
+    $checks = [System.Collections.Generic.List[object]]::new()
+    $addCheck = {
+        param ([string]$Name, [string]$Result, [string]$Detail)
+        $checks.Add([pscustomobject]@{ Check = $Name; Result = $Result; Detail = $Detail })
+    }
+    & $addCheck 'Answers of steps 1 to 8' $(if ($draftErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($draftErrors.Count) { "$($draftErrors.Count) error(s)" })
+    if ($draftErrors.Count -eq 0) {
+        & $addCheck 'Settings per node after baseline, environment, and site profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
+    }
+
+    foreach ($configuration in $configurations) {
+        $node = $state.Nodes | Where-Object -FilterScript { $_['ComputerName'] -eq $configuration.ComputerName } | Select-Object -First 1
+        $settings = $configuration.Settings
+        $memoryGB = $node['MemoryGB']
+        $cores = $node['LogicalCores']
+        if (($memoryGB -is [int] -or $memoryGB -is [long]) -and ($settings['maxMemoryMB'] -is [int] -or $settings['maxMemoryMB'] -is [long])) {
+            $leftMB = $memoryGB * 1024 - $settings['maxMemoryMB']
+            if ($leftMB -lt 2048) {
+                & $addCheck "$($configuration.ComputerName): memory left for Windows" 'Warning' "$leftMB MB of $memoryGB GB stay outside SQL Server."
+            }
+            else {
+                & $addCheck "$($configuration.ComputerName): memory left for Windows" 'Passed' "$leftMB MB"
+            }
+        }
+        if (($cores -is [int] -or $cores -is [long]) -and ($settings['maxDop'] -is [int] -or $settings['maxDop'] -is [long]) -and $settings['maxDop'] -gt $cores) {
+            & $addCheck "$($configuration.ComputerName): MAXDOP above logical cores" 'Warning' "MAXDOP $($settings['maxDop']) on $cores cores."
+        }
+    }
+
+    if ($state.Nodes.Count -gt 1) {
+        $sizes = @{}
+        foreach ($node in $state.Nodes) {
+            foreach ($volume in @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ })) {
+                $letter = [string]$volume['Letter']
+                if (-not $sizes.ContainsKey($letter)) {
+                    $sizes[$letter] = [System.Collections.Generic.List[object]]::new()
+                }
+                $sizes[$letter].Add($volume['SizeGB'])
+            }
+        }
+        $different = @($sizes.Keys | Where-Object -FilterScript { @($sizes[$_] | Sort-Object -Unique).Count -gt 1 } | Sort-Object)
+        & $addCheck 'Same volume sizes on all nodes' $(if ($different.Count) { 'Warning' } else { 'Passed' }) $(if ($different.Count) { "Drive(s) $($different -join ', ') differ in size." })
+    }
+
+    $latestVersion = $state.Definition.LatestVersion
+    $previous = if ($latestVersion -gt 0) {
+        Get-SqlWizardDefinitionVersion -Context $Context -DefinitionId $DefinitionId -Version $latestVersion
+    }
+    $changes = @(if ($previous) {
+            $previousState = [pscustomobject]@{
+                Topology   = $previous.Topology
+                SqlVersion = $previous.SqlVersion
+                Answers    = $previous.Answers
+                Nodes      = @(foreach ($node in $previous.Nodes) {
+                        @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
+                    })
+            }
+            Compare-SqlWizardDefinition -Previous $previousState -Current $state
+        })
+
+    $errors = @($draftErrors) + @($nodeErrors)
+    [pscustomobject]@{
+        PSTypeName     = 'SqlWizard.Review'
+        Definition     = $state.Definition
+        Permission     = $state.Permission
+        Source         = $state.Source
+        LatestVersion  = $latestVersion
+        Errors         = $errors
+        Checks         = $checks.ToArray()
+        Configurations = $configurations
+        Changes        = $changes
+        HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
+        CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
+    }
+}
