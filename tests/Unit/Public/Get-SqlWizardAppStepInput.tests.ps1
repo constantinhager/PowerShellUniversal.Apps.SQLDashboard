@@ -1,0 +1,65 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    # PowerShell Universal is not installed on build agents; stub Get-UDElement so it can be mocked.
+    $script:stubbedCommands = foreach ($commandName in 'Get-UDElement') {
+        if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
+            $null = New-Item -Path "Function:\global:$commandName" -Value {
+                [CmdletBinding()]
+                param ($Id, $Property)
+                throw 'Not mocked.'
+            }
+            $commandName
+        }
+    }
+}
+
+AfterAll {
+    foreach ($commandName in $script:stubbedCommands) {
+        Remove-Item -Path "Function:\global:$commandName" -ErrorAction SilentlyContinue
+    }
+    Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
+    BeforeEach {
+        # Field values of the page, keyed by element ID.
+        $script:fields = @{
+            'wizard-topology'               = @{ value = 'Standalone' }
+            'wizard-domain'                 = @{ value = 'contoso.com' }
+            'wizard-node-0-computerName'    = @{ value = 'SQL01' }
+            'wizard-node-0-memoryGB'        = @{ value = '32' }
+            'wizard-node-0-logicalCores'    = @{ value = '8' }
+            'wizard-node-0-volumes'         = @{ value = 'S=40' }
+            'wizard-node-1-computerName'    = @{ value = 'SQL02' }
+            'wizard-feature-Engine'         = @{ checked = $true }
+            'wizard-feature-Replication'    = @{ checked = $false }
+            'wizard-feature-FullText'       = @{ checked = $true }
+            'wizard-instanceType'           = @{ value = 'Named' }
+            'wizard-instanceName'           = @{ value = 'SALES' }
+            'wizard-collation'              = @{ value = 'Latin1_General_CI_AS' }
+        }
+        Mock -ModuleName $script:moduleName -CommandName Get-UDElement -MockWith { $script:fields[$Id] }
+    }
+
+    It 'Reads topology, domain, and one record per node row of step 1' {
+        $result = Get-SqlWizardAppStepInput -Step 1 -NodeCount 2
+
+        $result.domain | Should -Be 'contoso.com'
+        $result.nodes.Count | Should -Be 2
+        $result.nodes[0].MemoryGB | Should -Be '32'
+        $result.nodes[1].ComputerName | Should -Be 'SQL02'
+        $result.nodes[1].Volumes | Should -BeNullOrEmpty
+    }
+
+    It 'Reads the checked features and the instance fields of step 3' {
+        $result = Get-SqlWizardAppStepInput -Step 3
+
+        $result.features | Should -Be @('Engine', 'FullText')
+        $result.instanceType | Should -Be 'Named'
+        $result.instanceName | Should -Be 'SALES'
+    }
+}

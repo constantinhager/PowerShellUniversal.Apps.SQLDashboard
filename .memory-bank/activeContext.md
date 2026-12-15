@@ -24,7 +24,16 @@ LAB. LAB check of slice 1 passed. Pages now follow the spec mockups (docs/spec/i
 
 P15 confirmed and built: customers are only deactivated/reactivated
  (Disable-/Enable-SqlWizardAppCustomer, migration 0002); deployed to LAB and
- checked by the user. Next: slice 2 (wizard).
+ checked by the user.
+
+WP6 slice 2 built and deployed to LAB (not yet checked by the user): wizard page
+ `20-Wizard.ps1` (`/wizard/:definitionId`, own step bar, steps 1-3, draft
+ saved on Next/Back/Save draft, Next gated by step validation via
+ `Save-SqlWizardAppDraft -NextStep`), start page '+ New definition' and name
+ links, navigation via `-LoadNavigation`. Unverified PSU behaviour: relative
+ `Invoke-UDRedirect`, `New-UDListItem -Href`, checkbox `checked` from
+ `Get-UDElement`, `Session:` scope state, endpoint variable capture in loops.
+ Next: slice 3 (steps 4-6, 8).
 
 ## Evidence
 

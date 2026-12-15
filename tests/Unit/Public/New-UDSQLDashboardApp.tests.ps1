@@ -8,7 +8,7 @@ BeforeAll {
     $script:stubbedCommands = foreach ($commandName in 'New-UDApp', 'New-UDPage', 'New-UDTypography') {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
             $null = New-Item -Path "Function:\global:$commandName" -Value {
-                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant, $Role, $HeaderBackgroundColor, $HeaderColor)
+                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant, $Role, $HeaderBackgroundColor, $HeaderColor, $LoadNavigation)
             }
             $commandName
         }
@@ -54,6 +54,7 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
 
         $app.Pages | Should -Contain 'page:Start'
         $app.Pages | Should -Contain 'page:Customers'
+        $app.Pages | Should -Contain 'page:Wizard'
         Should -Invoke -ModuleName $script:moduleName -CommandName New-UDPage -Times 1 -Exactly -ParameterFilter { $Name -eq 'Customers' -and $Role -eq 'Administrator' }
     }
 }

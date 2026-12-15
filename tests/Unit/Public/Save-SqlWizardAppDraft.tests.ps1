@@ -1,0 +1,82 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\SqlWizardTestHelper.ps1')
+}
+
+AfterAll {
+    Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+# The bundled native SQLite library is the Windows x64 build.
+Describe 'Save-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
+    BeforeAll {
+        $script:originalPath = Get-PSFConfigValue -FullName 'SqlInstallWizard.Database.Path'
+        $script:data = Initialize-SqlWizardTestDatabase -DatabasePath (Join-Path -Path $TestDrive -ChildPath 'save-draft.db')
+        Set-PSFConfig -FullName 'SqlInstallWizard.Database.Path' -Value $script:data.DatabasePath
+    }
+
+    AfterAll {
+        if ($script:originalPath) {
+            Set-PSFConfig -FullName 'SqlInstallWizard.Database.Path' -Value $script:originalPath
+        }
+    }
+
+    BeforeEach {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $script:definition = New-SqlWizardAppDefinition -CustomerId $script:data.ContosoId -Name "SQL-$([guid]::NewGuid().ToString('N').Substring(0, 8))" -Confirm:$false
+    }
+
+    It 'Saves a valid step 1 and records the next step' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $value = @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '16'; Volumes = 'S=40' }) }
+
+        $result = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value $value -NextStep 2 -Confirm:$false
+
+        $result.Valid | Should -BeTrue
+        $state = Get-SqlWizardAppDraft -DefinitionId $script:definition.Id
+        $state.CurrentStep | Should -Be 2
+        $state.Answers.domain | Should -Be 'contoso.com'
+        $state.Nodes[0].MemoryGB | Should -Be 16
+        $state.Nodes[0].Volumes[0].Letter | Should -Be 'S'
+    }
+
+    It 'Saves an invalid step, returns its errors, and keeps the user on that step' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $value = @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'NAME-LONGER-THAN-15' }) }
+
+        $result = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value $value -NextStep 2 -Confirm:$false
+
+        $result.Valid | Should -BeFalse
+        $result.Errors.Field | Should -Contain 'nodes[1].ComputerName'
+        $state = Get-SqlWizardAppDraft -DefinitionId $script:definition.Id
+        $state.CurrentStep | Should -Be 1
+        $state.Nodes[0].ComputerName | Should -Be 'NAME-LONGER-THAN-15'
+    }
+
+    It 'Removes an answer whose field is emptied and keeps the answers of other steps' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ sqlVersion = '2022'; edition = 'Developer'; mediaPath = '\\fs\media'; updatePath = '\\fs\cu' } -Confirm:$false
+
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ sqlVersion = '2022'; edition = 'Developer'; mediaPath = '\\fs\media'; updatePath = ' ' } -Confirm:$false
+
+        $state = Get-SqlWizardAppDraft -DefinitionId $script:definition.Id
+        $state.Answers.ContainsKey('updatePath') | Should -BeFalse
+        $state.Answers.features | Should -Be @('Engine')
+        $state.SqlVersion | Should -Be '2022'
+    }
+
+    It 'Refuses a Reader of the customer' {
+        $User = 'bob'
+        $Roles = @('SqlWizard-User', 'Contoso-Reader')
+
+        { Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ edition = 'Express' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+    }
+}

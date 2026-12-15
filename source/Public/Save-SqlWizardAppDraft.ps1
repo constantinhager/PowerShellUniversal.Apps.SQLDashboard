@@ -1,0 +1,125 @@
+function Save-SqlWizardAppDraft {
+    <#
+    .SYNOPSIS
+        Saves the input of one wizard step to the user's draft and checks that step.
+
+    .DESCRIPTION
+        Called from the wizard page; the user comes from the app's $User and
+        $Roles, never from a parameter. Converts the raw input of the step
+        (ConvertTo-SqlWizardStepValue), merges it into the user's draft, and
+        saves the draft with the wizard step to show next, even when the input
+        has errors, so nothing typed is lost. Then checks the step with
+        Test-SqlWizardDefinition and returns the result: Valid and the list
+        of Errors, each with Step, Field, and Message. Needs the Author
+        permission on the definition's customer.
+
+    .PARAMETER DefinitionId
+        ID of the install definition.
+
+    .PARAMETER Step
+        Wizard step the input belongs to: 1, 2, or 3.
+
+    .PARAMETER Value
+        Raw input of the step, as Get-SqlWizardAppStepInput reads it from the
+        page.
+
+    .PARAMETER CurrentStep
+        Wizard step to record in the draft, so the user returns to it later.
+        Defaults to the step that was saved.
+
+    .PARAMETER NextStep
+        Wizard step to record only when the saved step is valid; otherwise the
+        saved step is recorded, so the user returns to the step to fix. The
+        Next button uses it.
+
+    .EXAMPLE
+        $result = Save-SqlWizardAppDraft -DefinitionId $id -Step 1 -Value (Get-SqlWizardAppStepInput -Step 1 -NodeCount 2) -NextStep 2
+
+        Saves step 1 and records step 2 when step 1 is valid; $result.Errors lists what to fix.
+
+    .OUTPUTS
+        System.Management.Automation.PSCustomObject
+    #>
+    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Current')]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $DefinitionId,
+
+        [Parameter(Mandatory)]
+        [ValidateSet(1, 2, 3)]
+        [int]
+        $Step,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Value,
+
+        [Parameter(ParameterSetName = 'Current')]
+        [ValidateRange(1, 11)]
+        [int]
+        $CurrentStep,
+
+        [Parameter(Mandatory, ParameterSetName = 'Next')]
+        [ValidateRange(1, 11)]
+        [int]
+        $NextStep
+    )
+
+    $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
+    $state = Get-SqlWizardDraftState -Context $context -DefinitionId $DefinitionId
+    if ($state.Permission -ne 'Author') {
+        throw [System.UnauthorizedAccessException]::new("You can view install definition $($state.Definition.Name), but only an Author of its customer can change it.")
+    }
+
+    $document = @{
+        topology   = $state.Topology
+        sqlVersion = $state.SqlVersion
+        nodes      = @($state.Nodes)
+        answers    = $state.Answers
+    }
+    $stepValues = ConvertTo-SqlWizardStepValue -Step $Step -Value $Value
+    foreach ($name in $stepValues.Keys) {
+        if ($name -in 'topology', 'sqlVersion', 'nodes') {
+            $document[$name] = $stepValues[$name]
+        }
+        elseif ($null -eq $stepValues[$name]) {
+            $document.answers.Remove($name)
+        }
+        else {
+            $document.answers[$name] = $stepValues[$name]
+        }
+    }
+
+    $testParameters = @{
+        Topology            = [string]$document.topology
+        SqlVersion          = [string]$document.sqlVersion
+        Answers             = $document.answers
+        Node                = @($document.nodes)
+        SupportedSqlVersion = @((Get-SqlWizardSqlVersion -Context $context).Version)
+        Step                = $Step
+    }
+    $errors = @(Test-SqlWizardDefinition @testParameters)
+
+    $recordedStep = if ($PSCmdlet.ParameterSetName -eq 'Next') {
+        if ($errors.Count -eq 0) { $NextStep } else { $Step }
+    }
+    elseif ($PSBoundParameters.ContainsKey('CurrentStep')) {
+        $CurrentStep
+    }
+    else {
+        $Step
+    }
+    if ($PSCmdlet.ShouldProcess($state.Definition.Name, "Save wizard step $Step to the draft")) {
+        Set-SqlWizardDefinitionDraft -Context $context -DefinitionId $DefinitionId -CurrentStep $recordedStep -Answers $document -Confirm:$false
+    }
+
+    [pscustomobject]@{
+        PSTypeName = 'SqlWizard.StepResult'
+        Step       = $Step
+        Valid      = $errors.Count -eq 0
+        Errors     = $errors
+    }
+}

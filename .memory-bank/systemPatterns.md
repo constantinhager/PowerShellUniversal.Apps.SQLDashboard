@@ -170,3 +170,8 @@ Delivered as a Universal module. Full rationale lives in the spec.
    with `-IncludeDeactivated` (admin page) sees them. Deactivate marks the DB
    first, then removes PSU roles; reactivate creates roles first, then clears
    the mark, and removes created roles on failure.
+1. Wizard page: no `New-UDStepper`; own step bar and one `New-UDDynamic
+   wizardBody`. Field IDs live only in `Get-SqlWizardAppStepInput`
+   (`wizard-<field>`, `wizard-node-<i>-<field>`, `wizard-feature-<name>`);
+   raw input goes through `Save-SqlWizardAppDraft` -> `ConvertTo-SqlWizardStepValue`.
+   Draft document: `@{ topology; sqlVersion; nodes; answers }`.
