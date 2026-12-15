@@ -94,6 +94,7 @@ function Get-SqlWizardAppStepInput {
             foreach ($name in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
                 $stepInput[$name] = & $read "wizard-$name"
             }
+            $stepInput['checkAllocationUnit'] = [bool](& $read 'wizard-checkAllocationUnit' 'checked')
             $stepInput['nodeVolumes'] = @(for ($index = 0; $index -lt $NodeCount; $index++) {
                     $row = @{}
                     foreach ($letter in $VolumeLetter) {

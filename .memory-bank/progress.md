@@ -124,6 +124,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   node; 783 tests; deployed to LAB.
 - 2026-12-15: User review: volumes in step 1 and step 8 (4096 read as GB) not
   right. Volumes now on step 5 per spec, memory units, step 8 hints; 790 tests.
+- 2026-12-15: Step 8 placeholders, 64 KB allocation check (new step), lookup
+  Access is denied explained; grant script for LAB prepared; 796 tests.
 
 ## Stable capabilities
 

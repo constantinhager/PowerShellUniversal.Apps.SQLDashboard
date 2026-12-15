@@ -7,7 +7,9 @@ function Get-SqlWizardAppNodeFact {
         Called from step 1 of the wizard page; the user comes from the app's
         $User and $Roles. Opens a CIM session from the PSU host to the node,
         with a time limit, and reads its total memory, logical processors, and
-        local fixed disks, and its operating system. Nothing is changed on the node. The lookup is
+        local fixed disks with their allocation unit, and its operating system.
+        Nothing is changed on the node. The lookup runs as the PSU service
+        account, which needs read access over WinRM and WMI on the node. The lookup is
         optional: in many networks the PSU host cannot reach the nodes, and
         the user types the facts instead. Only an Administrator or an Author
         of at least one customer may look up nodes.
@@ -65,18 +67,33 @@ function Get-SqlWizardAppNodeFact {
         $target = "$ComputerName.$($Domain.Trim())"
     }
 
+    # The lookup runs as the PSU service account; as LocalSystem it reaches the node as the PSU host's computer account.
+    $explain = {
+        param ($ErrorRecord)
+        if ($ErrorRecord.Exception.Message -match 'Access is denied|0x80070005') {
+            "The PSU service account ($([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)) may not read $target over WinRM. Grant it read access on the node (Remote Management Users and WMI remote access on root\cimv2), or enter the facts by hand."
+        }
+        else {
+            "$target cannot be reached from the PSU host over WinRM, so enter its facts by hand: $($ErrorRecord.Exception.Message)"
+        }
+    }
+
     $sessionOption = New-CimSessionOption -Protocol Wsman
     try {
         $session = New-CimSession -ComputerName $target -SessionOption $sessionOption -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop
     }
     catch {
-        throw [System.InvalidOperationException]::new("$target cannot be reached from the PSU host over WinRM, so enter its facts by hand: $($_.Exception.Message)")
+        throw [System.InvalidOperationException]::new((& $explain $_))
     }
 
     try {
         $system = Get-CimInstance -CimSession $session -ClassName Win32_ComputerSystem -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop
         $operatingSystem = Get-CimInstance -CimSession $session -ClassName Win32_OperatingSystem -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop
         $disks = @(Get-CimInstance -CimSession $session -ClassName Win32_LogicalDisk -Filter 'DriveType = 3' -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop)
+        $volumes = @(Get-CimInstance -CimSession $session -ClassName Win32_Volume -Filter 'DriveType = 3' -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop)
+    }
+    catch {
+        throw [System.InvalidOperationException]::new((& $explain $_))
     }
     finally {
         Remove-CimSession -CimSession $session -ErrorAction SilentlyContinue
@@ -90,7 +107,12 @@ function Get-SqlWizardAppNodeFact {
         LogicalCores    = [int]$system.NumberOfLogicalProcessors
         OperatingSystem = [string]$operatingSystem.Caption
         Volumes         = @(foreach ($disk in $disks | Sort-Object -Property DeviceID) {
-                @{ Letter = ([string]$disk.DeviceID).TrimEnd(':'); SizeGB = [int][Math]::Floor([double]$disk.Size / 1GB) }
+                $volume = $volumes | Where-Object -FilterScript { $_.DriveLetter -eq $disk.DeviceID } | Select-Object -First 1
+                @{
+                    Letter           = ([string]$disk.DeviceID).TrimEnd(':')
+                    SizeGB           = [int][Math]::Floor([double]$disk.Size / 1GB)
+                    AllocationUnitKB = if ($volume -and $volume.BlockSize) { [int]($volume.BlockSize / 1KB) } else { $null }
+                }
             })
     }
 }

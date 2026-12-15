@@ -45,7 +45,7 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
 
     It 'Turns the volume table of step 5 into one volume list per node, leaving empty sizes out' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
-            $value = @{ dataPath = 'D:\Data'; nodeVolumes = @(@{ D = '100'; L = ' ' }, @{ D = ''; L = '' }) }
+            $value = @{ dataPath = 'D:\Data'; checkAllocationUnit = 'true'; nodeVolumes = @(@{ D = '100'; L = ' ' }, @{ D = ''; L = '' }) }
 
             $result = ConvertTo-SqlWizardStepValue -Step 5 -Value $value
 
@@ -54,6 +54,7 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
             $result.nodeVolumes[0][0].Letter | Should -Be 'D'
             $result.nodeVolumes[0][0].SizeGB | Should -Be 100
             $result.nodeVolumes[1].Count | Should -Be 0
+            $result.checkAllocationUnit | Should -BeTrue
         }
     }
 

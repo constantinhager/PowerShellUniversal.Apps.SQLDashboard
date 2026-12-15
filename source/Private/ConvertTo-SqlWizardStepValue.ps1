@@ -29,7 +29,7 @@ function ConvertTo-SqlWizardStepValue {
         or Virtual), engineAccountName, engineAccountSecret, agentAccountName,
         agentAccountSecret, authenticationMode, saSecretName, and
         sysadminGroups (a list, or text separated by commas or lines); step 5
-        the four paths and optionally nodeVolumes; step 6 tcpPort,
+        the four paths and optionally checkAllocationUnit and nodeVolumes; step 6 tcpPort,
         openFirewall, tlsThumbprint, and registerSpn; step 8 the six numeric
         overrides and optionalTools.
 
@@ -159,6 +159,9 @@ function ConvertTo-SqlWizardStepValue {
         5 {
             foreach ($name in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
                 $result[$name] = & $toText $Value[$name]
+            }
+            if ($Value.Contains('checkAllocationUnit')) {
+                $result['checkAllocationUnit'] = & $toFlag $Value['checkAllocationUnit']
             }
             if ($Value.Contains('nodeVolumes')) {
                 # One table row per node: drive letter to size in GB; an empty size leaves the volume out.

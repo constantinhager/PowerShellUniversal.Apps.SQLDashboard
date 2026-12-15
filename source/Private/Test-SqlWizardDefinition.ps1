@@ -242,6 +242,8 @@ function Test-SqlWizardDefinition {
     }
 
     if (5 -in $Step) {
+        & $checkBoolean 5 'checkAllocationUnit' $Answers['checkAllocationUnit']
+
         # Node volumes are entered on step 5, in the volume check per node.
         $nodeNumber = 0
         foreach ($nodeItem in $Node) {

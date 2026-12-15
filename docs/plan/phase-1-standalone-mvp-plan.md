@@ -389,6 +389,7 @@ is refused on save.
 | 4 | `engineAccount`, `agentAccount` | `type` Gmsa (`DOMAIN\name$`), DomainUser (`DOMAIN\user` and `secretName`), or Virtual (standalone only); Express has no SQL Server Agent and needs no agent account |
 | 4 | `authenticationMode`, `saSecretName`, `sysadminGroups` | Windows or Mixed; Mixed needs the sa secret reference; at least one `DOMAIN\group` |
 | 5 | `dataPath`, `logPath`, `tempDbPath`, `backupPath` | Local paths without `.` or `..`, on a drive the node's volumes list |
+| 5 | `checkAllocationUnit` | Yes or no; the install warns about path volumes without a 64 KB allocation unit |
 | 5 | nodes: `Volumes` | Volume check per node: drive letter and size in GB for each drive the paths use; a node without volumes is not checked |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
 | 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
@@ -401,6 +402,7 @@ is refused on save.
 | `PreInstall` | Ensure the `RSAT-AD-PowerShell` feature (gMSA only) | `Install-WindowsFeature` |
 | `PreInstall` | Test gMSA retrieval (gMSA only) | `Test-ADServiceAccount` |
 | `PreInstall` | Copy media and CU to the node, check hashes | `Copy-Item -ToSession`, `Get-FileHash` |
+| `PreInstall` | Check the 64 KB allocation unit of the data, log, and TempDB volumes (when `checkAllocationUnit`); warns, never formats | `Test-DbaDiskAllocation -NoSqlCheck` |
 | `PreInstall` | Set power plan | `Set-DbaPowerPlan` |
 | `Install` | Install instance with CU; TempDB file count and size set during setup | SQL Server `setup.exe` with a generated configuration file, run as SYSTEM in a scheduled task (see Install run model) |
 | `PostInstall` | Port and firewall | `Set-DbaTcpPort`, `New-DbaFirewallRule` |

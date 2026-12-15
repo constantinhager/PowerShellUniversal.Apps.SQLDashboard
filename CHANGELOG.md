@@ -116,6 +116,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   firewall rule, SPN registration, TLS thumbprint), and step 8 (optional
   overrides, each showing its computed or SQL Server default, and optional
   tools). Node memory accepts a unit, so 4096 MB is read as 4 GB.
+- Step 5 asks whether to check the 64 KB allocation unit (on by default). The
+  new PreInstall step `AllocationUnit` then checks the data, log, and TempDB
+  volumes with `Test-DbaDiskAllocation` and warns; it never formats a volume.
+  The node lookup shows the allocation unit of each drive and explains when
+  the PSU service account lacks read rights on the node.
+- `lab/Grant-SqlWizardNodeLookup.ps1` grants the lab's PSU computer account
+  read access on the SQL nodes for the lookup (Remote Management Users and
+  WMI remote access on `root\cimv2`), and removes it with `-Revoke`.
 - The start page lists the install definitions the user may see. The app
   creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table

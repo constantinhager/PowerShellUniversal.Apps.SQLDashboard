@@ -14,6 +14,7 @@ function Import-SqlInstallTestStub {
         'Get-Secret'                   = 'Name, Vault'
         'Connect-DbaInstance'          = 'SqlInstance, [switch]$TrustServerCertificate'
         'Test-DbaPowerPlan'            = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
+        'Test-DbaDiskAllocation'       = 'ComputerName, [switch]$NoSqlCheck, [pscredential]$Credential, [switch]$EnableException'
         'Set-DbaPowerPlan'             = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
         'Get-DbaFirewallRule'          = 'SqlInstance, Type, [pscredential]$Credential, [switch]$EnableException'
         'New-DbaFirewallRule'          = 'SqlInstance, Type, [pscredential]$Credential, [switch]$EnableException'

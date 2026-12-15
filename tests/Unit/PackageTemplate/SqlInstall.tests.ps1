@@ -28,7 +28,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $package.Nodes.Count | Should -Be 1
             $package.Nodes[0].Settings.tcpPort | Should -Be 1433
             $package.RequiredModules.dbatools | Should -Not -BeNullOrEmpty
-            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaRetrieval', 'InstallMedia', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'Spn', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool')
+            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaRetrieval', 'InstallMedia', 'AllocationUnit', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'Spn', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool')
         }
 
         It 'Refuses a package whose <Name>' -ForEach @(

@@ -34,6 +34,10 @@ Describe 'Get-SqlWizardAppNodeFact' -Tag 'Unit' -Skip:(-not $IsWindows) {
         Mock -ModuleName $script:moduleName -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_OperatingSystem' } -MockWith {
             [pscustomobject]@{ Caption = 'Microsoft Windows Server 2025 Datacenter' }
         }
+        Mock -ModuleName $script:moduleName -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Volume' } -MockWith {
+            [pscustomobject]@{ DriveLetter = 'S:'; BlockSize = 65536 }
+            [pscustomobject]@{ DriveLetter = 'C:'; BlockSize = 4096 }
+        }
         Mock -ModuleName $script:moduleName -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_LogicalDisk' } -MockWith {
             [pscustomobject]@{ DeviceID = 'S:'; Size = 42949672960 }
             [pscustomobject]@{ DeviceID = 'C:'; Size = 136365211648 }
@@ -51,6 +55,7 @@ Describe 'Get-SqlWizardAppNodeFact' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $facts.OperatingSystem | Should -Be 'Microsoft Windows Server 2025 Datacenter'
         $facts.Volumes.Letter | Should -Be @('C', 'S')
         $facts.Volumes[1].SizeGB | Should -Be 40
+        $facts.Volumes.AllocationUnitKB | Should -Be @(4, 64)
         Should -Invoke -ModuleName $script:moduleName -CommandName New-CimSession -Times 1 -Exactly -ParameterFilter { $ComputerName -eq 'SQL01.contoso.com' }
         Should -Invoke -ModuleName $script:moduleName -CommandName Remove-CimSession -Times 1 -Exactly
     }
@@ -61,6 +66,14 @@ Describe 'Get-SqlWizardAppNodeFact' -Tag 'Unit' -Skip:(-not $IsWindows) {
         Mock -ModuleName $script:moduleName -CommandName New-CimSession -MockWith { throw 'WinRM cannot complete the operation.' }
 
         { Get-SqlWizardAppNodeFact -ComputerName 'SQL01' } | Should -Throw '*cannot be reached*enter its facts by hand*'
+    }
+
+    It 'Explains missing rights of the PSU service account on Access is denied' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        Mock -ModuleName $script:moduleName -CommandName New-CimSession -MockWith { throw 'Access is denied.' }
+
+        { Get-SqlWizardAppNodeFact -ComputerName 'SQL01' } | Should -Throw '*PSU service account*may not read SQL01*'
     }
 
     It 'Refuses <Name> without contacting the node' -ForEach @(

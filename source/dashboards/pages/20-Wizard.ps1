@@ -236,6 +236,8 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         }
                     }
 
+                    New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check that the data, log, and TempDB volumes use the 64 KB allocation unit (PreInstall step; it warns and never formats a volume)' -Checked $(if ($null -ne $state.Answers['checkAllocationUnit']) { [bool]$state.Answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor)
+
                     New-UDTypography -Text 'Volume check per node' -Variant 'subtitle1' -Sx @{ mt = 2 }
                     New-UDTypography -Text 'Size in GB of each drive the paths use, per node. Look up reads them over WinRM. A node with sizes must have every drive of the paths; a node without any size is not checked. Nothing is changed on the nodes.' -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 1 }
                     if ($volumeLetters.Count -eq 0) {
@@ -270,7 +272,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     "$($letter):"
                                                 }
                                             }
+                                            $allocation = @($facts.Volumes | Where-Object -FilterScript { $_.Letter -in $volumeLetters -and $_.AllocationUnitKB } | ForEach-Object -Process { "$($_.Letter): $($_.AllocationUnitKB) KB" }) -join ', '
                                             $message = if ($missing) { "$($node['ComputerName']) has no drive $($missing -join ', ')." } else { "Read the volumes of $($node['ComputerName'])." }
+                                            if ($allocation) { $message += " Allocation unit: $allocation." }
                                             Show-UDToast -Message "$message Save the draft to keep the sizes."
                                         }
                                         catch {
@@ -308,18 +312,24 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         $reserveMB = [long]$singleNode[0]['MemoryGB'] * 1024 - @($state.ComputedDefaults)[0].MaxMemoryMB
                         $memoryHint = "Empty: computed $(@($state.ComputedDefaults)[0].MaxMemoryMB) MB (RAM $($singleNode[0]['MemoryGB']) GB - $reserveMB MB for the OS)"
                     }
+                    # The default shows greyed in the empty field; only a typed value is saved as an override.
+                    $computedPlaceholder = {
+                        param ($Property)
+                        $values = @($state.ComputedDefaults | ForEach-Object -Process { $_.$Property } | Where-Object -FilterScript { $null -ne $_ } | Select-Object -Unique)
+                        if ($values.Count -eq 1) { "$($values[0]) (computed)" } elseif ($values.Count -gt 1) { 'computed per node' } else { 'computed at run time' }
+                    }
                     $fields = @(
-                        @{ Name = 'maxMemoryMB'; Label = 'Max server memory (MB)'; Hint = $memoryHint }
-                        @{ Name = 'maxDop'; Label = 'MAXDOP'; Hint = (& $computedHint 'MaxDop' '') }
-                        @{ Name = 'costThreshold'; Label = 'Cost threshold'; Hint = 'Cost threshold for parallelism. Empty: SQL Server default (5)' }
-                        @{ Name = 'tempDbFileCount'; Label = 'TempDB data files'; Hint = (& $computedHint 'TempDbFileCount' '') }
-                        @{ Name = 'tempDbFileSizeMB'; Label = 'TempDB file size (MB)'; Hint = 'Empty: setup default (8 MB)' }
-                        @{ Name = 'errorLogCount'; Label = 'Error log files'; Hint = 'Empty: SQL Server default (6); 6 to 99' }
+                        @{ Name = 'maxMemoryMB'; Label = 'Max server memory (MB)'; Hint = $memoryHint; Placeholder = (& $computedPlaceholder 'MaxMemoryMB') }
+                        @{ Name = 'maxDop'; Label = 'MAXDOP'; Hint = (& $computedHint 'MaxDop' ''); Placeholder = (& $computedPlaceholder 'MaxDop') }
+                        @{ Name = 'costThreshold'; Label = 'Cost threshold'; Hint = 'Cost threshold for parallelism. Empty: SQL Server default'; Placeholder = '5 (SQL Server default)' }
+                        @{ Name = 'tempDbFileCount'; Label = 'TempDB data files'; Hint = (& $computedHint 'TempDbFileCount' ''); Placeholder = (& $computedPlaceholder 'TempDbFileCount') }
+                        @{ Name = 'tempDbFileSizeMB'; Label = 'TempDB file size (MB)'; Hint = 'Empty: setup default'; Placeholder = '8 (setup default)' }
+                        @{ Name = 'errorLogCount'; Label = 'Error log files'; Hint = 'Empty: SQL Server default; 6 to 99'; Placeholder = '6 (SQL Server default)' }
                     )
                     New-UDGrid -Container -Spacing 2 -Children {
                         foreach ($field in $fields) {
                             New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
-                                New-UDTextbox -Id "wizard-$($field.Name)" -Label $field.Label -HelperText $field.Hint -Value $(if ($null -ne $state.Answers[$field.Name]) { [string]$state.Answers[$field.Name] }) -FullWidth -Disabled:(-not $isAuthor)
+                                New-UDTextbox -Id "wizard-$($field.Name)" -Label $field.Label -HelperText $field.Hint -Placeholder $field.Placeholder -Shrink -Value $(if ($null -ne $state.Answers[$field.Name]) { [string]$state.Answers[$field.Name] }) -FullWidth -Disabled:(-not $isAuthor)
                             }
                         }
                     }

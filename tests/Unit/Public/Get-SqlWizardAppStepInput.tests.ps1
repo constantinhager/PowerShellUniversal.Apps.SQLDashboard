@@ -35,6 +35,7 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
             'wizard-node-0-logicalCores'    = @{ value = '8' }
             'wizard-volume-0-D'             = @{ value = '100' }
             'wizard-volume-1-L'             = @{ value = '20' }
+            'wizard-checkAllocationUnit'    = @{ checked = $true }
             'wizard-node-1-computerName'    = @{ value = 'SQL02' }
             'wizard-feature-Engine'         = @{ checked = $true }
             'wizard-feature-Replication'    = @{ checked = $false }
@@ -71,6 +72,7 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $result.nodeVolumes[0].D | Should -Be '100'
         $result.nodeVolumes[0].L | Should -BeNullOrEmpty
         $result.nodeVolumes[1].L | Should -Be '20'
+        $result.checkAllocationUnit | Should -BeTrue
     }
 
     It 'Reads the check boxes of step 6 as flags and the checked tools of step 8' {

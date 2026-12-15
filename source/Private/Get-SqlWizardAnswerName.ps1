@@ -24,7 +24,7 @@ function Get-SqlWizardAnswerName {
     [string[]]$answerNames = @(
         'domain', 'edition', 'mediaPath', 'updatePath', 'productKeySecret', 'features', 'instanceName', 'collation',
         'engineAccount', 'agentAccount', 'authenticationMode', 'saSecretName', 'sysadminGroups',
-        'dataPath', 'logPath', 'tempDbPath', 'backupPath', 'tcpPort', 'openFirewall', 'tlsThumbprint', 'registerSpn',
+        'dataPath', 'logPath', 'tempDbPath', 'backupPath', 'checkAllocationUnit', 'tcpPort', 'openFirewall', 'tlsThumbprint', 'registerSpn',
         'maxMemoryMB', 'maxDop', 'costThreshold', 'tempDbFileCount', 'tempDbFileSizeMB', 'errorLogCount', 'optionalTools'
     )
     foreach ($answerName in $answerNames) {

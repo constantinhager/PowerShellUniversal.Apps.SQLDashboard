@@ -64,6 +64,47 @@ Describe 'Built-in install steps' -Tag 'Unit' {
         }
     }
 
+    Context 'AllocationUnit' {
+        It 'Applies only when the definition asks for the check' {
+            $on = New-SqlInstallTestContext -Settings @{ checkAllocationUnit = $true }
+            $off = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ On = $on; Off = $off } -ScriptBlock {
+                param ($On, $Off)
+                Test-SqlStepAllocationUnitApplicable -Context $On | Should -BeTrue
+                Test-SqlStepAllocationUnitApplicable -Context $Off | Should -BeFalse
+            }
+        }
+
+        It 'Warns about path volumes without 64 KB and never formats' {
+            $context = New-SqlInstallTestContext -Settings @{ checkAllocationUnit = $true; dataPath = 'D:\Data'; logPath = 'L:\Log'; tempDbPath = 'D:\TempDB' }
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Test-DbaDiskAllocation -MockWith {
+                    [pscustomobject]@{ DiskName = 'D:\'; BlockSize = 65536 }
+                    [pscustomobject]@{ DiskName = 'L:\'; BlockSize = 4096 }
+                }
+
+                Test-SqlStepAllocationUnit -Context $Context | Should -BeFalse
+                $result = Set-SqlStepAllocationUnit -Context $Context
+
+                $result.Status | Should -Be 'Warning'
+                $result.Message | Should -BeLike '*L: (4 KB)*'
+                $result.Message | Should -Not -BeLike '*D:*'
+                Should -Invoke -CommandName Test-DbaDiskAllocation -ParameterFilter { $NoSqlCheck } -Times 2 -Exactly
+            }
+        }
+
+        It 'Passes when every path volume uses 64 KB' {
+            $context = New-SqlInstallTestContext -Settings @{ checkAllocationUnit = $true; dataPath = 'D:\Data'; logPath = 'D:\Log'; tempDbPath = 'D:\TempDB' }
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Test-DbaDiskAllocation -MockWith { [pscustomobject]@{ DiskName = 'D:\'; BlockSize = 65536 } }
+
+                Test-SqlStepAllocationUnit -Context $Context | Should -BeTrue
+            }
+        }
+    }
+
     Context 'GmsaRetrieval' {
         It 'Names the gMSA the node cannot retrieve' {
             $context = New-SqlInstallTestContext -Settings @{ agentAccount = @{ type = 'Virtual' } }
