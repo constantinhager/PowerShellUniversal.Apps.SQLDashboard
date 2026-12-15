@@ -8,11 +8,12 @@ function Get-SqlWizardAppStepInput {
         the step with Get-UDElement and returns the values keyed by field name,
         as Save-SqlWizardAppDraft expects them. The field IDs of the page are
         defined here and nowhere else: wizard-<field> for single fields,
-        wizard-node-<index>-<field> for the node rows of step 1, and
-        wizard-feature-<feature> for the feature check boxes of step 3.
+        wizard-node-<index>-<field> for the node rows of step 1,
+        wizard-feature-<feature> for the feature check boxes of step 3, and
+        wizard-tool-<tool> for the optional tools of step 8.
 
     .PARAMETER Step
-        Wizard step to read: 1, 2, or 3.
+        Wizard step to read: 1 to 6, or 8.
 
     .PARAMETER NodeCount
         Number of node rows step 1 shows. Ignored for other steps.
@@ -29,7 +30,7 @@ function Get-SqlWizardAppStepInput {
     [OutputType([hashtable])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet(1, 2, 3)]
+        [ValidateSet(1, 2, 3, 4, 5, 6, 8)]
         [int]
         $Step,
 
@@ -73,6 +74,32 @@ function Get-SqlWizardAppStepInput {
             foreach ($name in 'instanceType', 'instanceName', 'collation') {
                 $stepInput[$name] = & $read "wizard-$name"
             }
+        }
+        4 {
+            foreach ($name in 'accountType', 'engineAccountName', 'engineAccountSecret', 'agentAccountName', 'agentAccountSecret', 'authenticationMode', 'saSecretName', 'sysadminGroups') {
+                $stepInput[$name] = & $read "wizard-$name"
+            }
+        }
+        5 {
+            foreach ($name in 'dataPath', 'logPath', 'tempDbPath', 'backupPath') {
+                $stepInput[$name] = & $read "wizard-$name"
+            }
+        }
+        6 {
+            $stepInput['tcpPort'] = & $read 'wizard-tcpPort'
+            $stepInput['tlsThumbprint'] = & $read 'wizard-tlsThumbprint'
+            $stepInput['openFirewall'] = [bool](& $read 'wizard-openFirewall' 'checked')
+            $stepInput['registerSpn'] = [bool](& $read 'wizard-registerSpn' 'checked')
+        }
+        8 {
+            foreach ($name in 'maxMemoryMB', 'maxDop', 'costThreshold', 'tempDbFileCount', 'tempDbFileSizeMB', 'errorLogCount') {
+                $stepInput[$name] = & $read "wizard-$name"
+            }
+            $stepInput['optionalTools'] = @(foreach ($tool in 'MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit') {
+                    if (& $read "wizard-tool-$tool" 'checked') {
+                        $tool
+                    }
+                })
         }
     }
 

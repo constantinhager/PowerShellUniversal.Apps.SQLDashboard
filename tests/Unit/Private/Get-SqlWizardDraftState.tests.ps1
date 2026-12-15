@@ -44,6 +44,20 @@ Describe 'Get-SqlWizardDraftState' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $state.Nodes[0].ComputerName | Should -Be 'SQL-Vers-N1'
             $state.Answers.edition | Should -Be 'Developer'
             $state.Permission | Should -Be 'Read'
+            $state.ComputedDefaults[0].MaxDop | Should -Be 8
+            $state.ComputedDefaults[0].MaxMemoryMB | Should -BeGreaterThan 0
+        }
+    }
+
+    It 'Leaves the computed defaults empty for a node fact typed as text' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Version = $script:version } -ScriptBlock {
+            param ($Data, $Version)
+            Set-SqlWizardDefinitionDraft -Context $Data.ContosoAuthor -DefinitionId $Version.DefinitionId -CurrentStep 1 -Answers @{ topology = 'Standalone'; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '32 GB'; LogicalCores = 4 }); answers = @{} } -Confirm:$false
+
+            $computed = (Get-SqlWizardDraftState -Context $Data.ContosoAuthor -DefinitionId $Version.DefinitionId).ComputedDefaults[0]
+
+            $computed.MaxMemoryMB | Should -BeNullOrEmpty
+            $computed.MaxDop | Should -Be 4
         }
     }
 

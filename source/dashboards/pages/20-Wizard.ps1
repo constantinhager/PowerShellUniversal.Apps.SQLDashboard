@@ -4,14 +4,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         @{ Number = 1; Label = 'Topology'; Ready = $true }
         @{ Number = 2; Label = 'Media'; Ready = $true }
         @{ Number = 3; Label = 'Features'; Ready = $true }
-        @{ Number = 4; Label = 'Accounts'; Ready = $false }
-        @{ Number = 5; Label = 'Storage'; Ready = $false }
-        @{ Number = 6; Label = 'Network'; Ready = $false }
-        @{ Number = 8; Label = 'Configuration'; Ready = $false }
+        @{ Number = 4; Label = 'Accounts'; Ready = $true }
+        @{ Number = 5; Label = 'Storage'; Ready = $true }
+        @{ Number = 6; Label = 'Network'; Ready = $true }
+        @{ Number = 8; Label = 'Configuration'; Ready = $true }
         @{ Number = 10; Label = 'Review'; Ready = $false }
         @{ Number = 11; Label = 'Generate'; Ready = $false }
     )
-    $lastReadyStep = 3
+    $lastReadyStep = 8
 
     try {
         $state = Get-SqlWizardAppDraft -DefinitionId $DefinitionId
@@ -175,6 +175,79 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     }
                     New-UDTextbox -Id 'wizard-instanceName' -Label 'Instance name' -HelperText 'Used for a named instance only' -Value $(if (-not $isDefault) { $instanceName }) -FullWidth -Disabled:(-not $isAuthor)
                     New-UDTextbox -Id 'wizard-collation' -Label 'Collation' -Value $state.Answers['collation'] -FullWidth -Disabled:(-not $isAuthor)
+                }
+                4 {
+                    New-UDTypography -Text '4  Service accounts and security' -Variant 'h6' -GutterBottom
+                    $engineAccount = $state.Answers['engineAccount']
+                    $agentAccount = $state.Answers['agentAccount']
+                    $accountType = if ($engineAccount -is [System.Collections.IDictionary] -and $engineAccount['type']) { $engineAccount['type'] } else { 'Gmsa' }
+                    New-UDRadioGroup -Id 'wizard-accountType' -Label 'Account type for the Database Engine and SQL Server Agent' -Value $accountType -Disabled:(-not $isAuthor) -Children {
+                        New-UDRadio -Label 'gMSA (default): no password to manage; the gMSA must exist already' -Value 'Gmsa'
+                        New-UDRadio -Label 'Domain user: the password comes from a secret on the run host' -Value 'DomainUser'
+                        New-UDRadio -Label 'Virtual accounts (NT Service\...): standalone only, no AD objects needed' -Value 'Virtual'
+                    }
+                    New-UDTypography -Text 'LocalSystem and Network Service are not offered. For virtual accounts the account names below are ignored.' -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 1 }
+                    New-UDStack -Direction 'row' -Spacing 2 -Children {
+                        New-UDTextbox -Id 'wizard-engineAccountName' -Label 'Database Engine account' -HelperText 'gMSA: DOMAIN\name$  -  domain user: DOMAIN\user' -Value $(if ($engineAccount -is [System.Collections.IDictionary]) { $engineAccount['name'] }) -FullWidth -Disabled:(-not $isAuthor)
+                        New-UDTextbox -Id 'wizard-engineAccountSecret' -Label 'Password secret (domain user)' -HelperText 'Name of the secret on the run host, never the password' -Value $(if ($engineAccount -is [System.Collections.IDictionary]) { $engineAccount['secretName'] }) -FullWidth -Disabled:(-not $isAuthor)
+                    }
+                    New-UDStack -Direction 'row' -Spacing 2 -Children {
+                        New-UDTextbox -Id 'wizard-agentAccountName' -Label 'SQL Server Agent account' -HelperText 'Empty: same as the Database Engine; Express has no Agent' -Value $(if ($agentAccount -is [System.Collections.IDictionary] -and $agentAccount['name'] -ne $engineAccount['name']) { $agentAccount['name'] }) -FullWidth -Disabled:(-not $isAuthor)
+                        New-UDTextbox -Id 'wizard-agentAccountSecret' -Label 'Agent password secret (domain user)' -HelperText 'Empty: same as the Database Engine' -Value $(if ($agentAccount -is [System.Collections.IDictionary] -and $agentAccount['secretName'] -ne $engineAccount['secretName']) { $agentAccount['secretName'] }) -FullWidth -Disabled:(-not $isAuthor)
+                    }
+                    New-UDRadioGroup -Id 'wizard-authenticationMode' -Label 'Authentication' -Value $(if ($state.Answers['authenticationMode']) { $state.Answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor) -Children {
+                        New-UDRadio -Label 'Windows authentication' -Value 'Windows'
+                        New-UDRadio -Label 'Mixed mode (Windows and SQL Server logins)' -Value 'Mixed'
+                    }
+                    New-UDTextbox -Id 'wizard-saSecretName' -Label 'sa password secret (mixed mode)' -HelperText 'Name of the secret that holds the sa password on the run host' -Value $state.Answers['saSecretName'] -FullWidth -Disabled:(-not $isAuthor)
+                    New-UDTextbox -Id 'wizard-sysadminGroups' -Label 'sysadmin groups' -HelperText 'One or more Windows groups, DOMAIN\group, separated by commas' -Value (@($state.Answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -FullWidth -Disabled:(-not $isAuthor)
+                }
+                5 {
+                    New-UDTypography -Text '5  Storage layout' -Variant 'h6' -GutterBottom
+                    $volumeSummary = @(foreach ($node in @($state.Nodes)) {
+                            $letters = @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process { if ($null -ne $_['SizeGB']) { "$($_['Letter']): $($_['SizeGB']) GB" } else { "$($_['Letter']):" } })
+                            "$($node['ComputerName']): $(if ($letters) { $letters -join ', ' } else { 'no volumes entered' })"
+                        })
+                    New-UDAlert -Severity 'info' -Text "Volumes from step 1 - $($volumeSummary -join '; '). Each path must be on a drive every node has; nodes without volumes are not checked."
+                    foreach ($pathField in @(
+                            @{ Name = 'dataPath'; Label = 'Data files'; Example = 'D:\MSSQL\Data' }
+                            @{ Name = 'logPath'; Label = 'Log files'; Example = 'L:\MSSQL\Log' }
+                            @{ Name = 'tempDbPath'; Label = 'TempDB'; Example = 'T:\MSSQL\TempDB' }
+                            @{ Name = 'backupPath'; Label = 'Backups'; Example = 'B:\MSSQL\Backup' }
+                        )) {
+                        New-UDTextbox -Id "wizard-$($pathField.Name)" -Label $pathField.Label -HelperText "Local path on the node, for example $($pathField.Example)" -Value $state.Answers[$pathField.Name] -FullWidth -Disabled:(-not $isAuthor)
+                    }
+                }
+                6 {
+                    New-UDTypography -Text '6  Network' -Variant 'h6' -GutterBottom
+                    New-UDTextbox -Id 'wizard-tcpPort' -Label 'TCP port (static)' -HelperText '1024 to 65535; not 1434, 5985, or 5986' -Value $(if ($null -ne $state.Answers['tcpPort']) { [string]$state.Answers['tcpPort'] } else { '1433' }) -Disabled:(-not $isAuthor)
+                    New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $state.Answers['openFirewall']) { [bool]$state.Answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor)
+                    New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs (where the deploy identity has the rights; otherwise the run reports the missing SPN)' -Checked $(if ($null -ne $state.Answers['registerSpn']) { [bool]$state.Answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor)
+                    New-UDTextbox -Id 'wizard-tlsThumbprint' -Label 'TLS certificate thumbprint (optional)' -HelperText 'Certificate in the machine store of every node; empty: no certificate is set' -Value $state.Answers['tlsThumbprint'] -FullWidth -Disabled:(-not $isAuthor)
+                }
+                8 {
+                    New-UDTypography -Text '8  Instance configuration' -Variant 'h6' -GutterBottom
+                    $computedText = @(foreach ($computedDefault in @($state.ComputedDefaults)) {
+                            $memoryText = if ($null -ne $computedDefault.MaxMemoryMB) { "$($computedDefault.MaxMemoryMB) MB" } else { 'at run time' }
+                            $dopText = if ($null -ne $computedDefault.MaxDop) { $computedDefault.MaxDop } else { 'at run time' }
+                            "$($computedDefault.ComputerName): max memory $memoryText, MAXDOP $dopText, TempDB files $(if ($null -ne $computedDefault.TempDbFileCount) { $computedDefault.TempDbFileCount } else { 'at run time' })"
+                        })
+                    New-UDAlert -Severity 'info' -Text "Leave a field empty to use the computed default, recomputed from the real hardware during the install. From the node facts of step 1: $(if ($computedText) { $computedText -join '; ' } else { 'no nodes yet' })."
+                    New-UDStack -Direction 'row' -Spacing 2 -Children {
+                        New-UDTextbox -Id 'wizard-maxMemoryMB' -Label 'Max server memory (MB)' -HelperText 'At least 512, at most the smallest node' -Value $(if ($null -ne $state.Answers['maxMemoryMB']) { [string]$state.Answers['maxMemoryMB'] }) -Disabled:(-not $isAuthor)
+                        New-UDTextbox -Id 'wizard-maxDop' -Label 'MAXDOP' -HelperText '0 to 64' -Value $(if ($null -ne $state.Answers['maxDop']) { [string]$state.Answers['maxDop'] }) -Disabled:(-not $isAuthor)
+                        New-UDTextbox -Id 'wizard-costThreshold' -Label 'Cost threshold for parallelism' -HelperText '0 to 32767' -Value $(if ($null -ne $state.Answers['costThreshold']) { [string]$state.Answers['costThreshold'] }) -Disabled:(-not $isAuthor)
+                    }
+                    New-UDStack -Direction 'row' -Spacing 2 -Children {
+                        New-UDTextbox -Id 'wizard-tempDbFileCount' -Label 'TempDB data files' -HelperText '1 to 64' -Value $(if ($null -ne $state.Answers['tempDbFileCount']) { [string]$state.Answers['tempDbFileCount'] }) -Disabled:(-not $isAuthor)
+                        New-UDTextbox -Id 'wizard-tempDbFileSizeMB' -Label 'TempDB file size (MB)' -HelperText '8 to 1048576' -Value $(if ($null -ne $state.Answers['tempDbFileSizeMB']) { [string]$state.Answers['tempDbFileSizeMB'] }) -Disabled:(-not $isAuthor)
+                        New-UDTextbox -Id 'wizard-errorLogCount' -Label 'Error log files' -HelperText '6 to 99' -Value $(if ($null -ne $state.Answers['errorLogCount']) { [string]$state.Answers['errorLogCount'] }) -Disabled:(-not $isAuthor)
+                    }
+                    $tools = @($state.Answers['optionalTools'])
+                    New-UDTypography -Text 'Optional tools' -Variant 'subtitle1' -Sx @{ mt = 2 }
+                    New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor)
+                    New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor)
+                    New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
                 }
             }
         }

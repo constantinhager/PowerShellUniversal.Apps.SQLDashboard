@@ -9,9 +9,11 @@ function Get-SqlWizardDraftState {
         definition (Standalone, the Engine feature, the default instance
         MSSQLSERVER, collation Latin1_General_CI_AS). The state holds the
         topology, SQL Server version, nodes as hashtables, the other answers,
-        the wizard step to show, where the state came from (Draft, Version, or
-        New), the definition, and the caller's permission. A definition the
-        caller cannot access is reported as not found.
+        the computed defaults per node (max memory, MAXDOP, TempDB files, or
+        $null where a node fact is missing), the wizard step to show, where
+        the state came from (Draft, Version, or New), the definition, and the
+        caller's permission. A definition the caller cannot access is
+        reported as not found.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -80,16 +82,25 @@ function Get-SqlWizardDraftState {
     }
 
     $answers = if ($document['answers'] -is [System.Collections.IDictionary]) { $document['answers'] } else { @{} }
+    $nodes = @($document['nodes'] | Where-Object -FilterScript { $null -ne $_ })
+    $computed = @(foreach ($node in $nodes) {
+            # A fact typed as text stays text until it is fixed, so only whole numbers count.
+            $memoryGB = if ($node['MemoryGB'] -is [int] -or $node['MemoryGB'] -is [long]) { $node['MemoryGB'] }
+            $logicalCores = if ($node['LogicalCores'] -is [int] -or $node['LogicalCores'] -is [long]) { $node['LogicalCores'] }
+            $defaults = Get-SqlWizardComputedDefault -MemoryGB $memoryGB -LogicalCores $logicalCores -Edition $answers['edition']
+            [pscustomobject]@{ ComputerName = $node['ComputerName']; MaxMemoryMB = $defaults.maxMemoryMB; MaxDop = $defaults.maxDop; TempDbFileCount = $defaults.tempDbFileCount }
+        })
     [pscustomobject]@{
-        PSTypeName  = 'SqlWizard.DraftState'
-        Definition  = $definition
-        Permission  = $definition.Permission
-        Source      = $source
-        CurrentStep = [Math]::Max(1, $currentStep)
-        Topology    = $document['topology']
-        SqlVersion  = $document['sqlVersion']
-        Nodes       = @($document['nodes'] | Where-Object -FilterScript { $null -ne $_ })
-        Answers     = $answers
-        UpdatedAt   = $updatedAt
+        PSTypeName       = 'SqlWizard.DraftState'
+        Definition       = $definition
+        Permission       = $definition.Permission
+        Source           = $source
+        CurrentStep      = [Math]::Max(1, $currentStep)
+        Topology         = $document['topology']
+        SqlVersion       = $document['sqlVersion']
+        Nodes            = $nodes
+        Answers          = $answers
+        ComputedDefaults = $computed
+        UpdatedAt        = $updatedAt
     }
 }

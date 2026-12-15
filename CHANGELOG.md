@@ -109,6 +109,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New app commands `New-SqlWizardAppDefinition`, `Get-SqlWizardAppDraft`,
   `Save-SqlWizardAppDraft`, `Get-SqlWizardAppStepInput`,
   `Get-SqlWizardAppSqlVersion`, and `Get-SqlWizardAppNodeFact`.
+- Wizard, part 2: step 4 (one account type for the Database Engine and SQL
+  Server Agent: gMSA, domain user with a password secret, or virtual
+  accounts; Windows or mixed authentication; sysadmin groups), step 5 (data,
+  log, TempDB, and backup paths, checked against the node volumes), step 6
+  (port, firewall rule, SPN registration, TLS thumbprint), and step 8
+  (optional overrides next to the computed defaults per node, and optional
+  tools).
 - The start page lists the install definitions the user may see. The app
   creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table

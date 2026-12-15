@@ -62,4 +62,17 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $result.instanceType | Should -Be 'Named'
         $result.instanceName | Should -Be 'SALES'
     }
+
+    It 'Reads the check boxes of step 6 as flags and the checked tools of step 8' {
+        $script:fields['wizard-tcpPort'] = @{ value = '1433' }
+        $script:fields['wizard-openFirewall'] = @{ checked = $true }
+        $script:fields['wizard-tool-WhoIsActive'] = @{ checked = $true }
+
+        $network = Get-SqlWizardAppStepInput -Step 6
+        $configuration = Get-SqlWizardAppStepInput -Step 8
+
+        $network.openFirewall | Should -BeTrue
+        $network.registerSpn | Should -BeFalse
+        $configuration.optionalTools | Should -Be @('WhoIsActive')
+    }
 }

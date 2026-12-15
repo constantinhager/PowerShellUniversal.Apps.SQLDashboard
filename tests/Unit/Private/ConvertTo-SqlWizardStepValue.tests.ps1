@@ -59,4 +59,42 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
             (ConvertTo-SqlWizardStepValue -Step 3 -Value @{ features = @('Engine', '') }).features | Should -Be @('Engine')
         }
     }
+
+    It 'Builds both service accounts from one account type, the agent defaulting to the engine' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $value = @{ accountType = 'DomainUser'; engineAccountName = 'CONTOSO\svc-sql'; engineAccountSecret = 'svc-sql-pw'; agentAccountName = ' '; authenticationMode = 'Windows'; saSecretName = 'ignored'; sysadminGroups = "CONTOSO\SQL-Admins, CONTOSO\DBA`nCONTOSO\Ops" }
+
+            $result = ConvertTo-SqlWizardStepValue -Step 4 -Value $value
+
+            $result.engineAccount | Should -BeOfType [hashtable]
+            $result.agentAccount.name | Should -Be 'CONTOSO\svc-sql'
+            $result.agentAccount.secretName | Should -Be 'svc-sql-pw'
+            $result.saSecretName | Should -BeNullOrEmpty
+            $result.sysadminGroups | Should -Be @('CONTOSO\SQL-Admins', 'CONTOSO\DBA', 'CONTOSO\Ops')
+            Test-SqlWizardDefinition -Topology 'Standalone' -SqlVersion '2022' -Answers $result -Node @() -SupportedSqlVersion @('2022') -Step 4 | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'Gives virtual accounts no name' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $result = ConvertTo-SqlWizardStepValue -Step 4 -Value @{ accountType = 'Virtual'; engineAccountName = 'CONTOSO\x$' }
+
+            $result.engineAccount.Keys | Should -Be @('type')
+            $result.agentAccount.type | Should -Be 'Virtual'
+        }
+    }
+
+    It 'Reads port, flags, and numeric overrides, and drops empty optional values' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $network = ConvertTo-SqlWizardStepValue -Step 6 -Value @{ tcpPort = ' 1433 '; openFirewall = $true; registerSpn = 'false'; tlsThumbprint = '' }
+            $network.tcpPort | Should -Be 1433
+            $network.registerSpn | Should -BeFalse
+            $network.tlsThumbprint | Should -BeNullOrEmpty
+
+            $configuration = ConvertTo-SqlWizardStepValue -Step 8 -Value @{ maxMemoryMB = '4096'; maxDop = ''; optionalTools = @() }
+            $configuration.maxMemoryMB | Should -Be 4096
+            $configuration.maxDop | Should -BeNullOrEmpty
+            $configuration.optionalTools | Should -BeNullOrEmpty
+        }
+    }
 }

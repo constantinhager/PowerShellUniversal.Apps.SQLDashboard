@@ -119,7 +119,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   access check excludes deactivated customers; 703 tests; migrated on LAB.
 - 2026-12-15: LAB check of deactivate/reactivate passed (user).
 - 2026-12-15: WP6 slice 2: wizard page with steps 1-3, new definition dialog,
-  six app commands; 778 tests; deployed to LAB.
+  six app commands; 778 tests; deployed to LAB; checked by the user.
+- 2026-12-15: WP6 slice 3: wizard steps 4, 5, 6, 8 with computed defaults per
+  node; 783 tests; deployed to LAB.
 
 ## Stable capabilities
 

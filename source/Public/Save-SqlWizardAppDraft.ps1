@@ -17,7 +17,7 @@ function Save-SqlWizardAppDraft {
         ID of the install definition.
 
     .PARAMETER Step
-        Wizard step the input belongs to: 1, 2, or 3.
+        Wizard step the input belongs to: 1 to 6, or 8.
 
     .PARAMETER Value
         Raw input of the step, as Get-SqlWizardAppStepInput reads it from the
@@ -49,7 +49,7 @@ function Save-SqlWizardAppDraft {
         $DefinitionId,
 
         [Parameter(Mandatory)]
-        [ValidateSet(1, 2, 3)]
+        [ValidateSet(1, 2, 3, 4, 5, 6, 8)]
         [int]
         $Step,
 
