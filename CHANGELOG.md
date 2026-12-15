@@ -124,6 +124,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lab/Grant-SqlWizardNodeLookup.ps1` grants the lab's PSU computer account
   read access on the SQL nodes for the lookup (Remote Management Users and
   WMI remote access on `root\cimv2`), and removes it with `-Revoke`.
+- The wizard page follows the layout of the spec mockups: the form on the
+  left with label, field, and note rows and tables for nodes, paths, service
+  accounts, and SPNs; on the right a dark preview of the generated
+  configuration (`Get-SqlWizardAppStepPreview`), the profile layers on step 1,
+  and the volume check per node on step 5. Step 4 shows only the fields of
+  the chosen account type and the sa secret only for mixed mode; step 3 shows
+  the instance name only for a named instance and offers every SQL Server
+  collation in a searchable list (`Get-SqlWizardAppCollation`,
+  `Data/Collations.txt`).
 - The start page lists the install definitions the user may see. The app
   creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table

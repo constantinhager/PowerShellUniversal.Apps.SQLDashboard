@@ -73,3 +73,9 @@ WP6 slice 2 checked by the user on LAB; slice 3 (steps 4, 5, 6, 8) built; after 
 ## Next step
 
 Verify slice 1 on LAB PSU (customer page creates roles with caller rights inside a module function; `$Roles` visible). Then WP6 slice 2: wizard 1-6 and 8 on `New-UDStepper` with drafts, then review (step 10), and download (step 11), version admin page, timing test (N3).
+
+Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note
+ rows, HTML tables), right dark preview (Get-SqlWizardAppStepPreview) or info
+ panel (step 1 layers, step 5 volume check); dynamic fields via radio OnChange
+ -> save draft + Sync wizardBody; collations from Data/Collations.txt. Not yet
+ seen by the user; I cannot sign in to the lab PSU myself.

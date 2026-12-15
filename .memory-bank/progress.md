@@ -126,6 +126,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   right. Volumes now on step 5 per spec, memory units, step 8 hints; 790 tests.
 - 2026-12-15: Step 8 placeholders, 64 KB allocation check (new step), lookup
   Access is denied explained; grant script for LAB prepared; 796 tests.
+- 2026-12-15: Wizard page rebuilt after the mockups (layout, dynamic account and
+  instance fields, collation list, previews); 815 tests; deployed.
 
 ## Stable capabilities
 

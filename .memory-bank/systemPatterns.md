@@ -178,3 +178,7 @@ Delivered as a Universal module. Full rationale lives in the spec.
 1. Lists stored as JSON must stay arrays: wrap `if`/pipeline results in `@()`
    (`@(if (...) { ... })`); a one-element result otherwise unrolls to an object
    and reads back as a dictionary. Nested lists need `, @(...)`.
+1. Wizard UI rules (user review): follow docs/spec/images per step; fields as
+   label/control/note rows with fixed widths, never full-width inputs; checkboxes
+   each on its own line; lists as tables; show only the fields the current choice
+   needs (radio OnChange saves the draft and re-renders).

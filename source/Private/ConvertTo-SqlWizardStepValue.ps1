@@ -127,7 +127,13 @@ function ConvertTo-SqlWizardStepValue {
         3 {
             $features = if ($Value['features'] -is [string]) { $Value['features'] -split ',' } else { @($Value['features']) }
             $result['features'] = @($features | ForEach-Object -Process { & $toText $_ } | Where-Object -FilterScript { $null -ne $_ })
-            $result['instanceName'] = if ((& $toText $Value['instanceType']) -eq 'Default') { 'MSSQLSERVER' } else { & $toText $Value['instanceName'] }
+            # A named instance without a name keeps an empty name, so the choice stays and validation asks for the name.
+            $instanceType = & $toText $Value['instanceType']
+            $result['instanceName'] = switch ($instanceType) {
+                'Default' { 'MSSQLSERVER' }
+                'Named' { $typed = & $toText $Value['instanceName']; if ($null -eq $typed -or $typed -eq 'MSSQLSERVER') { '' } else { $typed } }
+                default { & $toText $Value['instanceName'] }
+            }
             $result['collation'] = & $toText $Value['collation']
         }
         4 {

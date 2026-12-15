@@ -71,6 +71,7 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
     It 'Returns <Expected> as the instance name for <Type>' -ForEach @(
         @{ Type = 'Default'; Name = 'IGNORED'; Expected = 'MSSQLSERVER' }
         @{ Type = 'Named'; Name = ' SALES '; Expected = 'SALES' }
+        @{ Type = 'Named'; Name = $null; Expected = '' }
     ) {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Type = $Type; Name = $Name; Expected = $Expected } -ScriptBlock {
             param ($Type, $Name, $Expected)
