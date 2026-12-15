@@ -9,6 +9,8 @@ function Get-SqlWizardCustomerAccess {
         CustomerRole table grant the access. A caller with the PSU role
         Administrator gets Author on every customer. Every data access function
         uses this result, so the customer check lives in one place (spec A6).
+        A deactivated customer (plan P15) grants nothing, also not to an
+        Administrator, unless an Administrator asks with -IncludeDeactivated.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -18,6 +20,10 @@ function Get-SqlWizardCustomerAccess {
 
     .PARAMETER Transaction
         Active transaction on the connection, when the caller runs one.
+
+    .PARAMETER IncludeDeactivated
+        Also returns deactivated customers, for an Administrator only; the
+        customer admin page uses it to list and reactivate them.
 
     .EXAMPLE
         $access = Get-SqlWizardCustomerAccess -Context $context -Connection $connection
@@ -42,13 +48,18 @@ function Get-SqlWizardCustomerAccess {
 
         [Parameter()]
         [System.Object]
-        $Transaction
+        $Transaction,
+
+        [Parameter()]
+        [switch]
+        $IncludeDeactivated
     )
 
     $access = @{}
 
     if ($Context.IsAdministrator) {
-        foreach ($row in Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -CommandText 'SELECT Id FROM Customer;') {
+        $administratorQuery = @{ All = [int]$IncludeDeactivated.IsPresent }
+        foreach ($row in Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -Parameter $administratorQuery -CommandText 'SELECT Id FROM Customer WHERE $All = 1 OR DeactivatedAt IS NULL;') {
             $access[$row.Id] = 'Author'
         }
         return $access
@@ -61,7 +72,7 @@ function Get-SqlWizardCustomerAccess {
     $queryParameters = @{
         Roles = ConvertTo-Json -InputObject @($Context.Roles) -Compress
     }
-    $rows = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -Parameter $queryParameters -CommandText 'SELECT CustomerId, Permission FROM CustomerRole WHERE RoleName IN (SELECT value FROM json_each($Roles));'
+    $rows = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -Parameter $queryParameters -CommandText 'SELECT r.CustomerId, r.Permission FROM CustomerRole r JOIN Customer c ON c.Id = r.CustomerId WHERE c.DeactivatedAt IS NULL AND r.RoleName IN (SELECT value FROM json_each($Roles));'
 
     foreach ($row in $rows) {
         if ($row.Permission -eq 'Author' -or -not $access.ContainsKey($row.CustomerId)) {

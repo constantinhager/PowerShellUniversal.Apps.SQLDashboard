@@ -14,6 +14,10 @@ function Get-SqlWizardCustomerRole {
     .PARAMETER CustomerId
         Returns only the roles of this customer.
 
+    .PARAMETER IncludeDeactivated
+        Also returns the roles of deactivated customers, for an Administrator
+        only; reactivating a customer recreates its PSU roles from them.
+
     .EXAMPLE
         Get-SqlWizardCustomerRole -Context $adminContext
 
@@ -32,12 +36,16 @@ function Get-SqlWizardCustomerRole {
 
         [Parameter()]
         [string]
-        $CustomerId
+        $CustomerId,
+
+        [Parameter()]
+        [switch]
+        $IncludeDeactivated
     )
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection
+        $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -IncludeDeactivated:$IncludeDeactivated
         if ($access.Count -eq 0) {
             return
         }

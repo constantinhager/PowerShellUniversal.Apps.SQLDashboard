@@ -165,3 +165,8 @@ Delivered as a Universal module. Full rationale lives in the spec.
    status as `New-UDChip`). Form `-OnValidate`: never return an invalid result
    without `-ValidationError` (PSU shows "Form is invalid"); treat an untouched
    form as valid and reject it in `-OnSubmit`.
+1. Customers are never deleted (P15): `Customer.DeactivatedAt` set means no
+   access for anyone in `Get-SqlWizardCustomerAccess`; only an Administrator
+   with `-IncludeDeactivated` (admin page) sees them. Deactivate marks the DB
+   first, then removes PSU roles; reactivate creates roles first, then clears
+   the mark, and removes created roles on failure.

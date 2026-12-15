@@ -1,12 +1,14 @@
 New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
     New-UDCard -Content {
         New-UDTypography -Text 'Customers' -Variant 'h5'
-        New-UDTypography -Text 'Adding a customer creates its PSU roles <Customer>-Reader and <Customer>-Author, each mapped to an identity group. Members of these groups also need the PSU role SqlWizard-User to open the app.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        New-UDTypography -Text 'Adding a customer creates its PSU roles <Customer>-Reader and <Customer>-Author, each mapped to an identity group. Members of these groups also need the PSU role SqlWizard-User to open the app. Deactivating a customer removes its PSU roles and keeps its data; reactivating creates the roles again.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
 
         New-UDDynamic -Id 'customerTable' -Content {
-            $customers = @(Get-SqlWizardAppCustomer | ForEach-Object -Process {
+            $customers = @(Get-SqlWizardAppCustomer -IncludeDeactivated | ForEach-Object -Process {
                     [pscustomobject]@{
+                        Id        = $_.Id
                         Name      = $_.Name
+                        Status    = $_.Status
                         Roles     = (@($_.Roles | ForEach-Object -Process { "$($_.RoleName) ($($_.IdentityGroup))" }) -join ', ')
                         CreatedBy = $_.CreatedBy
                         CreatedAt = ([datetime]::Parse($_.CreatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')
@@ -19,9 +21,56 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
             else {
                 New-UDTable -Data $customers -Dense -RemoveCard -Columns @(
                     New-UDTableColumn -Property 'Name' -Title 'Customer'
+                    New-UDTableColumn -Property 'Status' -Title 'Status' -OnRender {
+                        New-UDChip -Label $EventData.Status -Size 'small' -Color (@{ Active = 'success'; Deactivated = 'default' })[$EventData.Status]
+                    }
                     New-UDTableColumn -Property 'Roles' -Title 'PSU roles (identity group)'
                     New-UDTableColumn -Property 'CreatedBy' -Title 'Created by'
                     New-UDTableColumn -Property 'CreatedAt' -Title 'Created at (UTC)'
+                    New-UDTableColumn -Property 'Id' -Title ' ' -OnRender {
+                        $customerId = $EventData.Id
+                        $customerName = $EventData.Name
+                        if ($EventData.Status -eq 'Active') {
+                            New-UDButton -Text 'Deactivate' -Variant 'outlined' -Size 'small' -Color 'error' -OnClick {
+                                Show-UDModal -Header { New-UDTypography -Text "Deactivate $customerName?" -Variant 'h6' } -Content {
+                                    New-UDTypography -Text "The PSU roles of $customerName are removed, so its members lose access. Its definitions, versions, and packages stay, and you can reactivate the customer later." -Variant 'body2'
+                                } -Footer {
+                                    New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                    New-UDButton -Text 'Deactivate' -Variant 'contained' -Color 'error' -OnClick {
+                                        try {
+                                            $null = Disable-SqlWizardAppCustomer -Id $customerId -Confirm:$false
+                                            Show-UDToast -Message "Deactivated customer $customerName and removed its PSU roles."
+                                        }
+                                        catch {
+                                            Show-UDToast -Message "Deactivating $customerName did not complete: $($_.Exception.Message)" -Duration 10000
+                                        }
+                                        Hide-UDModal
+                                        Sync-UDElement -Id 'customerTable'
+                                    }
+                                }
+                            }
+                        }
+                        else {
+                            New-UDButton -Text 'Reactivate' -Variant 'outlined' -Size 'small' -OnClick {
+                                Show-UDModal -Header { New-UDTypography -Text "Reactivate $customerName?" -Variant 'h6' } -Content {
+                                    New-UDTypography -Text "The PSU roles of $customerName are created again for the identity groups recorded for it, so its members get their access back." -Variant 'body2'
+                                } -Footer {
+                                    New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                    New-UDButton -Text 'Reactivate' -Variant 'contained' -OnClick {
+                                        try {
+                                            $null = Enable-SqlWizardAppCustomer -Id $customerId -Confirm:$false
+                                            Show-UDToast -Message "Reactivated customer $customerName and created its PSU roles again."
+                                        }
+                                        catch {
+                                            Show-UDToast -Message "$customerName was not reactivated: $($_.Exception.Message)" -Duration 10000
+                                        }
+                                        Hide-UDModal
+                                        Sync-UDElement -Id 'customerTable'
+                                    }
+                                }
+                            }
+                        }
+                    }
                 )
             }
         }

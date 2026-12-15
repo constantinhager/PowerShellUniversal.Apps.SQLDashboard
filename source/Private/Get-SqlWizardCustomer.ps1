@@ -5,14 +5,19 @@ function Get-SqlWizardCustomer {
 
     .DESCRIPTION
         Returns every customer the caller can read, or one customer by ID. Each
-        result carries the caller's permission on it, Read or Author. A customer
-        the caller cannot access is never returned, also not by ID.
+        result carries the caller's permission on it, Read or Author, and its
+        status, Active or Deactivated. A customer the caller cannot access is
+        never returned, also not by ID; a deactivated one only to an
+        Administrator with -IncludeDeactivated.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
 
     .PARAMETER Id
         ID of one customer. Without it, all accessible customers are returned.
+
+    .PARAMETER IncludeDeactivated
+        Also returns deactivated customers, for an Administrator only.
 
     .EXAMPLE
         Get-SqlWizardCustomer -Context $context
@@ -32,12 +37,16 @@ function Get-SqlWizardCustomer {
 
         [Parameter()]
         [string]
-        $Id
+        $Id,
+
+        [Parameter()]
+        [switch]
+        $IncludeDeactivated
     )
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection
+        $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -IncludeDeactivated:$IncludeDeactivated
         if ($access.Count -eq 0) {
             return
         }
@@ -46,16 +55,19 @@ function Get-SqlWizardCustomer {
             Allowed = ConvertTo-Json -InputObject @($access.Keys) -Compress
             Id      = if ($PSBoundParameters.ContainsKey('Id')) { $Id } else { $null }
         }
-        $rows = Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters -CommandText 'SELECT Id, Name, CreatedAt, CreatedBy FROM Customer WHERE Id IN (SELECT value FROM json_each($Allowed)) AND ($Id IS NULL OR Id = $Id) ORDER BY Name;'
+        $rows = Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters         -CommandText 'SELECT Id, Name, CreatedAt, CreatedBy, DeactivatedAt, DeactivatedBy FROM Customer WHERE Id IN (SELECT value FROM json_each($Allowed)) AND ($Id IS NULL OR Id = $Id) ORDER BY Name;'
 
         foreach ($row in $rows) {
             [pscustomobject]@{
-                PSTypeName = 'SqlWizard.Customer'
-                Id         = $row.Id
-                Name       = $row.Name
-                Permission = $access[$row.Id]
-                CreatedAt  = $row.CreatedAt
-                CreatedBy  = $row.CreatedBy
+                        PSTypeName    = 'SqlWizard.Customer'
+                        Id            = $row.Id
+                        Name          = $row.Name
+                        Permission    = $access[$row.Id]
+                        Status        = if ($row.DeactivatedAt) { 'Deactivated' } else { 'Active' }
+                        CreatedAt     = $row.CreatedAt
+                        CreatedBy     = $row.CreatedBy
+                        DeactivatedAt = $row.DeactivatedAt
+                        DeactivatedBy = $row.DeactivatedBy
             }
         }
     }

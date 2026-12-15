@@ -95,6 +95,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (claim type in the setting `SqlInstallWizard.Role.ClaimType`), and
   records the customer and its roles in one transaction; a failure removes
   the roles again.
+- Administrators deactivate and reactivate customers on the customer admin
+  page (`Disable-SqlWizardAppCustomer`, `Enable-SqlWizardAppCustomer`). A
+  deactivated customer keeps its data, loses its PSU roles, and grants no
+  access; reactivating creates the roles again for the recorded groups.
+  Database migration `0002-customer-deactivation.sql` adds the status.
 - The start page lists the install definitions the user may see. The app
   creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table
