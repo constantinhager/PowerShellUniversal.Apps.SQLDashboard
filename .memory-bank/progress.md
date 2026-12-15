@@ -117,6 +117,7 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   (delete empty customers, deactivate customers with data).
 - 2026-12-15: P15 confirmed as deactivate/reactivate only; migration 0002,
   access check excludes deactivated customers; 703 tests; migrated on LAB.
+- 2026-12-15: LAB check of deactivate/reactivate passed (user).
 
 ## Stable capabilities
 

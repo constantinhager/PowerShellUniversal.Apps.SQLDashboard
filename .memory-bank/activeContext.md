@@ -23,8 +23,8 @@ when needed and imports PSFramework (`Data/AppDependencies.psd1`). App starts on
 LAB. LAB check of slice 1 passed. Pages now follow the spec mockups (docs/spec/images) for the phase 1 scope; start page buttons are disabled placeholders until slice 2. Next: slice 2 (wizard steps).
 
 P15 confirmed and built: customers are only deactivated/reactivated
- (Disable-/Enable-SqlWizardAppCustomer, migration 0002); deployed to LAB,
- waiting for the user's UI check.
+ (Disable-/Enable-SqlWizardAppCustomer, migration 0002); deployed to LAB and
+ checked by the user. Next: slice 2 (wizard).
 
 ## Evidence
 
