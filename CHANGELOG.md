@@ -96,9 +96,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records the customer and its roles in one transaction; a failure removes
   the roles again.
 - The start page lists the install definitions the user may see. The app
-  creates or migrates its database when it starts. Page texts render as
-  separate paragraphs, the customer form shows its hint only after input,
-  and creation times show as `yyyy-MM-dd HH:mm` UTC.
+  creates or migrates its database when it starts. The pages follow the
+  spec mockups for the phase 1 scope: dark header, cards, a definition table
+  with search, Topology and Environment filters, status chips (Draft, Saved,
+  Generated), and the last package; creation times show as
+  `yyyy-MM-dd HH:mm` UTC.
 - `lab/Initialize-SqlWizardRunTest.ps1` prepares the lab for an orchestrator
   run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
   share, the required modules on the run host, and a generated package on

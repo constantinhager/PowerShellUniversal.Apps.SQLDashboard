@@ -111,6 +111,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
   670 tests.
 - 2026-12-15: LAB check of WP6 slice 1 passed (customer Lab, roles with
   group SIDs, start page); page text, form hint, and date display polished.
+- 2026-12-15: Pages restyled after the spec mockups; definition list gets
+  Topology, Environment, Status, last package; 672 tests; deployed to LAB.
 
 ## Stable capabilities
 

@@ -20,7 +20,7 @@ loaded"). Cause: PSFramework.dll method signatures use System.Data.SqlClient,
 which PSU's PowerShell 7 host does not ship. The manifest no longer has
 RequiredModules; `prefix.ps1` loads the bundled `lib\System.Data.SqlClient.dll`
 when needed and imports PSFramework (`Data/AppDependencies.psd1`). App starts on
-LAB. LAB check of slice 1 passed. Next: slice 2 (wizard steps).
+LAB. LAB check of slice 1 passed. Pages now follow the spec mockups (docs/spec/images) for the phase 1 scope; start page buttons are disabled placeholders until slice 2. Next: slice 2 (wizard steps).
 
 ## Evidence
 

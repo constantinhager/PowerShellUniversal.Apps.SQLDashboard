@@ -8,7 +8,7 @@ BeforeAll {
     $script:stubbedCommands = foreach ($commandName in 'New-UDApp', 'New-UDPage', 'New-UDTypography') {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
             $null = New-Item -Path "Function:\global:$commandName" -Value {
-                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant, $Role)
+                param ($Title, $Pages, $Name, $Url, $Content, $Text, $Variant, $Role, $HeaderBackgroundColor, $HeaderColor)
             }
             $commandName
         }

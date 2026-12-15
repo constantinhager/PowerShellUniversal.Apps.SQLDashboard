@@ -6,9 +6,12 @@ function Get-SqlWizardDefinition {
     .DESCRIPTION
         Returns install definitions of every customer the caller can read,
         optionally only one customer's, or one definition by ID. Each result
-        names its latest saved version, or 0 when none is saved yet. A
-        definition of a customer the caller cannot access is never returned,
-        also not by ID.
+        names its latest saved version (0 when none is saved yet) with its
+        topology, the environment of its site profile, its status (Draft
+        without a saved version, Generated when the latest version has a
+        package, Saved otherwise), and the version and time of its last
+        package. A definition of a customer the caller cannot access is never
+        returned, also not by ID.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -57,10 +60,27 @@ function Get-SqlWizardDefinition {
             CustomerId = if ($PSBoundParameters.ContainsKey('CustomerId')) { $CustomerId } else { $null }
         }
         $rows = Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters -CommandText @'
+WITH Latest AS (
+    SELECT v.DefinitionId, v.Id AS VersionId, v.Version, v.Topology
+    FROM DefinitionVersion v
+    WHERE v.Version = (SELECT MAX(v2.Version) FROM DefinitionVersion v2 WHERE v2.DefinitionId = v.DefinitionId)
+),
+LastPackage AS (
+    SELECT pv.DefinitionId, pv.Version, p.CreatedAt,
+           ROW_NUMBER() OVER (PARTITION BY pv.DefinitionId ORDER BY p.CreatedAt DESC) AS RowNumber
+    FROM Package p
+    JOIN DefinitionVersion pv ON pv.Id = p.DefinitionVersionId
+)
 SELECT d.Id, d.CustomerId, c.Name AS CustomerName, d.SiteProfileId, d.Name, d.Owner, d.CreatedAt, d.CreatedBy,
-       (SELECT COALESCE(MAX(v.Version), 0) FROM DefinitionVersion v WHERE v.DefinitionId = d.Id) AS LatestVersion
+       COALESCE(l.Version, 0) AS LatestVersion, l.Topology, e.Name AS EnvironmentName,
+       (SELECT COUNT(*) FROM Package p WHERE p.DefinitionVersionId = l.VersionId) AS LatestPackageCount,
+       lp.Version AS LastPackageVersion, lp.CreatedAt AS LastPackageAt
 FROM InstallDefinition d
 JOIN Customer c ON c.Id = d.CustomerId
+LEFT JOIN Latest l ON l.DefinitionId = d.Id
+LEFT JOIN SiteProfile s ON s.Id = d.SiteProfileId
+LEFT JOIN EnvironmentProfile e ON e.Id = s.EnvironmentProfileId
+LEFT JOIN LastPackage lp ON lp.DefinitionId = d.Id AND lp.RowNumber = 1
 WHERE d.CustomerId IN (SELECT value FROM json_each($Allowed))
   AND ($Id IS NULL OR d.Id = $Id)
   AND ($CustomerId IS NULL OR d.CustomerId = $CustomerId)
@@ -68,18 +88,24 @@ ORDER BY c.Name, d.Name;
 '@
 
         foreach ($row in $rows) {
+            $latestVersion = [int]$row.LatestVersion
             [pscustomobject]@{
-                PSTypeName    = 'SqlWizard.InstallDefinition'
-                Id            = $row.Id
-                CustomerId    = $row.CustomerId
-                CustomerName  = $row.CustomerName
-                SiteProfileId = $row.SiteProfileId
-                Name          = $row.Name
-                Owner         = $row.Owner
-                LatestVersion = [int]$row.LatestVersion
-                Permission    = $access[$row.CustomerId]
-                CreatedAt     = $row.CreatedAt
-                CreatedBy     = $row.CreatedBy
+                PSTypeName         = 'SqlWizard.InstallDefinition'
+                Id                 = $row.Id
+                CustomerId         = $row.CustomerId
+                CustomerName       = $row.CustomerName
+                SiteProfileId      = $row.SiteProfileId
+                Name               = $row.Name
+                Owner              = $row.Owner
+                LatestVersion      = $latestVersion
+                Topology           = $row.Topology
+                EnvironmentName    = $row.EnvironmentName
+                Status             = if ($latestVersion -eq 0) { 'Draft' } elseif ([int]$row.LatestPackageCount -gt 0) { 'Generated' } else { 'Saved' }
+                LastPackageVersion = if ($null -ne $row.LastPackageVersion) { [int]$row.LastPackageVersion }
+                LastPackageAt      = $row.LastPackageAt
+                Permission         = $access[$row.CustomerId]
+                CreatedAt          = $row.CreatedAt
+                CreatedBy          = $row.CreatedBy
             }
         }
     }
