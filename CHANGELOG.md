@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   module ships the `SqlWizard-User` base role.
 - QA tests that check the app files in the built module.
 - AutomatedLab scripts in `lab/` that deploy and remove the test lab and copy
-  the built module to its PowerShell Universal host.
+  the built module to its PowerShell Universal host. The copy script imports
+  the copied module in a new PowerShell 7 process on that host and reports
+  the full error, because PSU only logs that the module could not be loaded.
 - The module requires PowerShell 7.4 or later on the Core edition, and the
   app runs in its own PSU environment `SqlInstallWizard` of type
   PowerShell 7, which the module ships in `.universal/environments.ps1`.

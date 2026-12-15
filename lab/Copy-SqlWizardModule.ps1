@@ -12,6 +12,10 @@
         replaces the version folder, never editing it in place, copies the
         newest built PSFramework version the module requires next to it, and starts
         PSU again, because PSU picks up a copied module only when it starts.
+        Before the start it imports the copied module in a new PowerShell 7
+        process on the PSU host, with PSU's module folder first in the module
+        path, and reports the full error when the import fails; PSU itself
+        only logs that the module could not be loaded.
 
         Build the module first in its own process, for example with
         pwsh -NoProfile -File .\build.ps1 -Tasks build; a session that ran the
@@ -153,6 +157,36 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -P
         HasManifest  = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath "$ModuleName.psd1")
         HasUniversal = Test-Path -LiteralPath (Join-Path -Path $versionFolder -ChildPath '.universal\dashboards.ps1')
     }
+}
+
+# PSU logs only "could not be loaded" when the import fails; a separate process shows the real error.
+Write-Information -MessageData "Importing $moduleName in a new PowerShell 7 process on $psuHost." -InformationAction Continue
+$importCheck = Invoke-LabCommand -ComputerName $psuHost -ActivityName "Import $moduleName" -PassThru -NoDisplay -ArgumentList $moduleName -ScriptBlock {
+    param ($ModuleName)
+
+    $command = @"
+`$env:PSModulePath = 'C:\ProgramData\UniversalAutomation\Repository\Modules;' + `$env:PSModulePath
+try {
+    Import-Module -Name '$ModuleName' -ErrorAction Stop
+    'Succeeded'
+}
+catch {
+    'Failed'
+    `$exception = `$_.Exception
+    while (`$exception) {
+        '{0}: {1}' -f `$exception.GetType().FullName, `$exception.Message
+        `$exception = `$exception.InnerException
+    }
+    `$_.ScriptStackTrace
+}
+"@
+    & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -NonInteractive -Command $command 2>&1 |
+        ForEach-Object -Process { "$_" }
+}
+$importCheck = @($importCheck)
+if ($importCheck.Count -eq 0 -or $importCheck[0] -ne 'Succeeded') {
+    # PSU still starts, so the lab is not left without its service.
+    Write-Warning -Message "$moduleName does not import on $psuHost, so PSU cannot load the app:`n$($importCheck -join "`n")"
 }
 
 # PSU picks up a module copied into Repository\Modules only when it starts.

@@ -102,6 +102,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
 - 2026-12-15: WP6 slice 1: app commands (identity from PSU caller scope),
   customer admin page creating PSU roles with group SID claims, start page;
   669 tests.
+- 2026-12-15: LAB PSU: app fails to start, "module could not be loaded" (first
+  PSU load since PSFramework was added). Copy script now runs an import check
+  on SQLLabPSU1 and prints the full exception chain; cause still open.
 
 ## Stable capabilities
 
