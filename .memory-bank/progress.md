@@ -190,6 +190,10 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   since the last version. Added /sql-versions (Set-SqlWizardAppSqlVersion,
   Set-SqlWizardSqlVersion, Get-SqlWizardAppSqlVersion -IncludeUnavailable);
   no delete. 989 tests; deployed.
+- 2026-12-16: Admin menu group "Administration". Spec Draft 0.11: wireframes
+  redrawn (start page with customer cards and menu, new
+  wizard-00-definitions.svg, step 10 settings-by-step cards, step 11 package
+  summary), made with a generator script and checked as PNG via Edge headless.
 
 ## Stable capabilities
 

@@ -14,7 +14,7 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.10 |
+| Status | Draft 0.11 |
 | Date | 2026-12-16 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
@@ -294,7 +294,8 @@ Where the text below differs from a wireframe, the text applies.
 
 The app's menu stays open on the left with an icon per entry: Install
 definitions (the start page) for everyone, and for administrators an
-Administration group with Customers and SQL Server versions.
+Administration group with Customers and SQL Server versions. The start and
+definitions pages show the menu; the step screens leave it out.
 
 #### Start page
 
@@ -306,7 +307,12 @@ status, open prerequisite requests, and the last generated package, and the
 actions to create or clone a definition. Finishing the wizard returns to
 that page.
 
-![Start page with the list of install definitions](images/wizard-00-start.svg)
+![Start page with one card per customer](images/wizard-00-start.svg)
+
+The definitions page of one customer: search and filters, the table with a
+Clone button per saved definition, and + New definition for authors.
+
+![Definitions page of one customer with Clone per row](images/wizard-00-definitions.svg)
 
 #### Step 1: Topology and nodes
 
@@ -1611,7 +1617,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.10. All answers are recorded in
+No open questions remain as of Draft 0.11. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif">
+  <title>Definitions page of one customer</title>
+  <rect width="1200" height="760" fill="#f4f6f9"/>
+  <rect width="1200" height="56" fill="#1f3a5f"/>
+  <text x="24" y="36" font-size="20" fill="#ffffff" font-weight="600" text-anchor="start">SQL Install Wizard</text>
+  <text x="1176" y="36" font-size="14" fill="#cfd8e3" font-weight="normal" text-anchor="end">Signed in: jdoe</text>
+  <rect x="0" y="56" width="216" height="704" rx="0" fill="#ffffff" stroke="#d0d7e2" />
+  <rect x="8" y="70" width="200" height="34" rx="4" fill="#e8f0fe" stroke="#e8f0fe" />
+  <text x="24" y="92" font-size="13" fill="#1f6feb" text-anchor="start">&#9636;</text>
+  <text x="48" y="92" font-size="13" fill="#1f6feb" font-weight="600" text-anchor="start">Install definitions</text>
+  <text x="24" y="132" font-size="13" fill="#33404f" text-anchor="start">&#9670;</text>
+  <text x="48" y="132" font-size="13" fill="#33404f" font-weight="normal" text-anchor="start">Administration</text>
+  <text x="196" y="132" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="end">v</text>
+  <text x="44" y="168" font-size="13" fill="#33404f" text-anchor="start">&#9632;</text>
+  <text x="68" y="168" font-size="13" fill="#33404f" font-weight="normal" text-anchor="start">Customers</text>
+  <text x="44" y="204" font-size="13" fill="#33404f" text-anchor="start">&#9635;</text>
+  <text x="68" y="204" font-size="13" fill="#33404f" font-weight="normal" text-anchor="start">SQL Server versions</text>
+  <rect x="240" y="76" width="936" height="664" rx="6" fill="#ffffff" stroke="#d0d7e2" />
+  <text x="264" y="104" font-size="12" fill="#1f6feb" text-anchor="start">&#8592; All customers</text>
+  <text x="264" y="140" font-size="18" fill="#1f3a5f" text-anchor="start">&#9632;</text>
+  <text x="288" y="140" font-size="20" fill="#1f2937" font-weight="600" text-anchor="start">Install definitions of Contoso</text>
+  <rect x="586" y="126" width="62" height="20" rx="10" fill="#ffffff" stroke="#9aa5b4" /><text x="617" y="140" font-size="11" fill="#33404f" font-weight="600" text-anchor="middle">Author</text>
+  <text x="264" y="164" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Saved wizard runs. Every save creates a new version; nothing is overwritten.</text>
+  <rect x="996" y="116" width="164" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1078" y="137" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">+ New definition</text>
+  <rect x="264" y="184" width="260" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="274" y="203" font-size="12" fill="#9ca3af" font-weight="normal" text-anchor="start">Search definitions</text>
+  <rect x="536" y="184" width="150" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="546" y="203" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Environment: All</text>
+  <rect x="698" y="184" width="150" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="708" y="203" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Topology: All</text>
+  <rect x="264" y="228" width="888" height="36" rx="0" fill="#eef1f5" stroke="#eef1f5" />
+  <text x="274" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Name</text>
+  <text x="384" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Topology</text>
+  <text x="514" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Environment</text>
+  <text x="604" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Version</text>
+  <text x="664" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Status</text>
+  <text x="794" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Prerequisites</text>
+  <text x="914" y="251" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Last package</text>
+  <text x="274" y="290" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="start">PRD-AG01</text>
+  <text x="384" y="290" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Availability group</text>
+  <text x="514" y="290" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Prod</text>
+  <text x="604" y="290" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">v1</text>
+  <rect x="662" y="276" width="48" height="20" rx="10" fill="#dbeafe" stroke="#dbeafe" /><text x="686" y="290" font-size="11" fill="#1e3a8a" font-weight="600" text-anchor="middle">Draft</text>
+  <rect x="792" y="276" width="73" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="828.5" y="290" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">2 pending</text>
+  <text x="914" y="290" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">-</text>
+  <rect x="1074" y="273" width="70" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="1109" y="289" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="middle">Clone</text>
+  <line x1="264" y1="304" x2="1152" y2="304" stroke="#e5e7eb"/>
+  <text x="274" y="328" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="start">PRD-FCI01</text>
+  <text x="384" y="328" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">FCI on S2D</text>
+  <text x="514" y="328" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Prod</text>
+  <text x="604" y="328" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">v4</text>
+  <rect x="662" y="314" width="73" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="698.5" y="328" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Generated</text>
+  <rect x="792" y="314" width="93" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="838.5" y="328" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">All verified</text>
+  <text x="914" y="328" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">2026-12-08  v4</text>
+  <rect x="1074" y="311" width="70" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="1109" y="327" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="middle">Clone</text>
+  <line x1="264" y1="342" x2="1152" y2="342" stroke="#e5e7eb"/>
+  <text x="274" y="366" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="start">TST-SQL07</text>
+  <text x="384" y="366" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Standalone</text>
+  <text x="514" y="366" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Test</text>
+  <text x="604" y="366" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">v2</text>
+  <rect x="662" y="352" width="73" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="698.5" y="366" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Published</text>
+  <rect x="792" y="352" width="93" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="838.5" y="366" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">All verified</text>
+  <text x="914" y="366" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">2026-12-01  v2</text>
+  <rect x="1074" y="349" width="70" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="1109" y="365" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="middle">Clone</text>
+  <line x1="264" y1="380" x2="1152" y2="380" stroke="#e5e7eb"/>
+  <text x="274" y="404" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="start">DEV-SQL03</text>
+  <text x="384" y="404" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Standalone</text>
+  <text x="514" y="404" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Dev</text>
+  <text x="604" y="404" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">v7</text>
+  <rect x="662" y="390" width="73" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="698.5" y="404" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Generated</text>
+  <rect x="792" y="390" width="42" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="813" y="404" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">None</text>
+  <text x="914" y="404" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">2026-11-27  v7</text>
+  <rect x="1074" y="387" width="70" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="1109" y="403" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="middle">Clone</text>
+  <line x1="264" y1="418" x2="1152" y2="418" stroke="#e5e7eb"/>
+  <text x="274" y="442" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="start">PRD-AG02</text>
+  <text x="384" y="442" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">AG on FCI</text>
+  <text x="514" y="442" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Prod</text>
+  <text x="604" y="442" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">v2</text>
+  <rect x="662" y="428" width="118" height="20" rx="10" fill="#fee2e2" stroke="#fee2e2" /><text x="721" y="442" font-size="11" fill="#991b1b" font-weight="600" text-anchor="middle">Policy violation</text>
+  <rect x="792" y="428" width="73" height="20" rx="10" fill="#ede9fe" stroke="#ede9fe" /><text x="828.5" y="442" font-size="11" fill="#5b21b6" font-weight="600" text-anchor="middle">4 pending</text>
+  <text x="914" y="442" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">-</text>
+  <rect x="1074" y="425" width="70" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="1109" y="441" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="middle">Clone</text>
+  <line x1="264" y1="456" x2="1152" y2="456" stroke="#e5e7eb"/>
+  <text x="274" y="480" font-size="12" fill="#1f6feb" font-weight="normal" text-anchor="start">DEV-SQL04</text>
+  <text x="384" y="480" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Standalone</text>
+  <text x="514" y="480" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Dev</text>
+  <text x="604" y="480" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">-</text>
+  <rect x="662" y="466" width="48" height="20" rx="10" fill="#dbeafe" stroke="#dbeafe" /><text x="686" y="480" font-size="11" fill="#1e3a8a" font-weight="600" text-anchor="middle">Draft</text>
+  <rect x="792" y="466" width="42" height="20" rx="10" fill="#eef1f5" stroke="#eef1f5" /><text x="813" y="480" font-size="11" fill="#4b5563" font-weight="600" text-anchor="middle">None</text>
+  <text x="914" y="480" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">-</text>
+  <rect x="1074" y="463" width="70" height="24" rx="4" fill="#eef1f5" stroke="#c4ccd8" /><text x="1109" y="479" font-size="11" fill="#9ca3af" font-weight="normal" text-anchor="middle">Clone</text>
+  <line x1="264" y1="494" x2="1152" y2="494" stroke="#e5e7eb"/>
+  <rect x="264" y="528" width="888" height="60" rx="4" fill="#fff7e6" stroke="#f5c26b" />
+  <text x="278" y="554" font-size="12" fill="#92400e" font-weight="normal" text-anchor="start">PRD-AG02: Prod requires two synchronous replicas in one site. Open the definition to fix it in step 7.</text>
+  <text x="278" y="576" font-size="12" fill="#92400e" font-weight="normal" text-anchor="start">PRD-AG01: waiting for the AD team to create the gMSA and pre-stage the cluster name object.</text>
+  <rect x="264" y="604" width="888" height="64" rx="4" fill="#eef5ff" stroke="#bcd3f5" />
+  <text x="278" y="630" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">Clone copies the answers of the latest saved version into a new draft with the same number of nodes; server names</text>
+  <text x="278" y="652" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">and node facts stay empty, and version 1 of the clone is created on its first save. DEV-SQL04 has no saved version yet.</text>
+</svg>

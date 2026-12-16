@@ -40,31 +40,52 @@
   <text x="1116" y="134" font-size="11" fill="#1f6feb" font-weight="600" text-anchor="middle">Generate</text>
   <rect x="24" y="168" width="560" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
   <text x="48" y="204" font-size="18" fill="#1f2937" font-weight="600" text-anchor="start">11  Generate</text>
-  <text x="48" y="240" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Package version</text><rect x="208" y="222" width="160" height="28" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="218" y="241" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">1.0.0</text>
-  <text x="48" y="284" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Package contents</text>
-  <text x="56" y="308" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">PRD-AG01/</text>
-  <text x="56" y="330" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  Install-SqlServer.ps1</text>
-  <text x="56" y="352" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  config/topology.psd1</text>
-  <text x="56" y="374" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  config/SQLPRD01.psd1  SQLPRD02.psd1  SQLPRD03.psd1</text>
-  <text x="56" y="396" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  prerequisites/requests.md  Test-Prerequisites.ps1</text>
-  <text x="56" y="418" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  steps/  (4 pinned steps)</text>
-  <text x="56" y="440" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  tests/SqlServer.Tests.ps1  HighAvailability.Tests.ps1</text>
-  <text x="56" y="462" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  pipelines/azure-pipelines.yml  deploy-sql.yml</text>
-  <text x="56" y="484" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">  RequiredModules.psd1  manifest.json  README.md</text>
-  <text x="48" y="528" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">SHA-256 a41f...9c0e  |  generator 1.0.0  |  dbatools pinned</text>
+  <text x="48" y="236" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Version</text>
+  <text x="48" y="258" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Version 1 is saved and matches the draft.</text>
+  <text x="48" y="292" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Packages</text>
+  <rect x="48" y="302" width="512" height="28" rx="0" fill="#eef1f5" stroke="#eef1f5" />
+  <text x="58" y="321" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Version</text>
+  <text x="138" y="321" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Generated (UTC)</text>
+  <text x="288" y="321" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Content hash</text>
+  <text x="58" y="350" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">v1</text>
+  <text x="138" y="350" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">2026-12-08 14:02</text>
+  <text x="288" y="350" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start" font-family="Consolas, monospace" xml:space="preserve">A41F...9C0E</text>
+  <rect x="448" y="334" width="104" height="24" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="500" y="350" font-size="11" fill="#1f2937" font-weight="normal" text-anchor="middle">Download</text>
+  <line x1="48" y1="364" x2="560" y2="364" stroke="#e5e7eb"/>
+  <text x="48" y="396" font-size="14" fill="#1f2937" font-weight="600" text-anchor="start">Newest package</text>
+  <text x="58" y="422" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Start script</text>
+  <text x="178" y="422" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Install-SqlServer.ps1</text>
+  <line x1="48" y1="431" x2="560" y2="431" stroke="#e5e7eb"/>
+  <text x="58" y="448" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Definition</text>
+  <text x="178" y="448" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Definition.psd1</text>
+  <line x1="48" y1="457" x2="560" y2="457" stroke="#e5e7eb"/>
+  <text x="58" y="474" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Nodes</text>
+  <text x="178" y="474" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">SQLPRD01, SQLPRD02, SQLPRD03 (.psd1)</text>
+  <line x1="48" y1="483" x2="560" y2="483" stroke="#e5e7eb"/>
+  <text x="58" y="500" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Steps (4)</text>
+  <text x="178" y="500" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">4 pinned steps, 1 required by Prod</text>
+  <line x1="48" y1="509" x2="560" y2="509" stroke="#e5e7eb"/>
+  <text x="58" y="526" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="start">Tests</text>
+  <text x="178" y="526" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">SqlServer.Tests.ps1, HighAvailability.Tests.ps1</text>
+  <line x1="48" y1="535" x2="560" y2="535" stroke="#e5e7eb"/>
+  <text x="48" y="558" font-size="11" fill="#6b7280" font-weight="normal" text-anchor="start">23 files  |  SHA-256 a41f...9c0e  |  generator 1.0.0  |  dbatools pinned</text>
+  <rect x="48" y="572" width="512" height="48" rx="4" fill="#ecfdf3" stroke="#86efac" />
+  <text x="62" y="592" font-size="12" fill="#166534" text-anchor="start">&#10003; All checks passed: PowerShell parse, PSScriptAnalyzer, config schema,</text>
+  <text x="76" y="610" font-size="12" fill="#166534" font-weight="normal" text-anchor="start">secret scan, and the deterministic hash rebuild.</text>
   <rect x="604" y="168" width="572" height="504" rx="6" fill="#ffffff" stroke="#d0d7e2" />
-  <text x="624" y="204" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Validation</text>
-  <rect x="624" y="218" width="532" height="30" rx="0" fill="#eef1f5" stroke="#eef1f5" /><text x="634" y="237" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Check</text><text x="954" y="237" font-size="12" fill="#33404f" font-weight="600" text-anchor="start">Result</text><text x="634" y="267" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PowerShell parse of all scripts</text><rect x="952" y="253" width="72" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="988" y="267" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">0 errors</text><line x1="624" y1="278" x2="1156" y2="278" stroke="#e5e7eb"/><text x="634" y="297" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">PSScriptAnalyzer</text><rect x="952" y="283" width="86" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="995" y="297" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">0 findings</text><line x1="624" y1="308" x2="1156" y2="308" stroke="#e5e7eb"/><text x="634" y="327" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Config schema</text><rect x="952" y="313" width="51" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="977.5" y="327" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Valid</text><line x1="624" y1="338" x2="1156" y2="338" stroke="#e5e7eb"/><text x="634" y="357" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Secret scan</text><rect x="952" y="343" width="51" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="977.5" y="357" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Clean</text><line x1="624" y1="368" x2="1156" y2="368" stroke="#e5e7eb"/><text x="634" y="387" font-size="12" fill="#1f2937" font-weight="normal" text-anchor="start">Deterministic hash rebuild</text><rect x="952" y="373" width="79" height="20" rx="10" fill="#dcfce7" stroke="#dcfce7" /><text x="991.5" y="387" font-size="11" fill="#166534" font-weight="600" text-anchor="middle">Identical</text><line x1="624" y1="398" x2="1156" y2="398" stroke="#e5e7eb"/>
-  <text x="624" y="420" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Next</text>
-  <rect x="624" y="436" width="532" height="40" rx="4" fill="#1f6feb" stroke="#1f6feb" />
-  <text x="890" y="461" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Download package (.zip)</text>
-  <rect x="624" y="486" width="532" height="40" rx="4" fill="#ffffff" stroke="#9aa5b4" />
-  <text x="890" y="511" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Download prerequisite requests</text>
-  <rect x="624" y="536" width="532" height="40" rx="4" fill="#eef1f5" stroke="#c4ccd8" />
-  <text x="890" y="561" font-size="13" fill="#9ca3af" font-weight="normal" text-anchor="middle">Publish pull request (phase 4)</text>
+  <text x="624" y="204" font-size="16" fill="#1f2937" font-weight="600" text-anchor="start">Next</text>
+  <rect x="624" y="220" width="532" height="40" rx="4" fill="#1f6feb" stroke="#1f6feb" />
+  <text x="890" y="245" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Download package (.zip)</text>
+  <rect x="624" y="270" width="532" height="40" rx="4" fill="#ffffff" stroke="#9aa5b4" />
+  <text x="890" y="295" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Download prerequisite requests</text>
+  <rect x="624" y="320" width="532" height="40" rx="4" fill="#eef1f5" stroke="#c4ccd8" />
+  <text x="890" y="345" font-size="13" fill="#9ca3af" font-weight="normal" text-anchor="middle">Publish pull request (phase 4)</text>
+  <rect x="624" y="380" width="532" height="64" rx="4" fill="#eef5ff" stroke="#bcd3f5" />
+  <text x="638" y="406" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">A package is written only when every check passes, so the checks</text>
+  <text x="638" y="426" font-size="12" fill="#1e3a8a" font-weight="normal" text-anchor="start">show as one line. Generating a version again gives the same hash.</text>
   <rect x="24" y="692" width="1152" height="52" rx="6" fill="#ffffff" stroke="#d0d7e2" />
   <rect x="40" y="702" width="110" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="95" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Back</text>
   <rect x="164" y="702" width="130" height="32" rx="4" fill="#ffffff" stroke="#9aa5b4" /><text x="229" y="723" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="middle">Save draft</text>
-  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Package 1.0.0 saved</text>
+  <text x="600" y="723" font-size="12" fill="#6b7280" font-weight="normal" text-anchor="middle">Version 1 saved; package generated</text>
   <rect x="1050" y="702" width="110" height="32" rx="4" fill="#1f6feb" stroke="#1f6feb" /><text x="1105" y="723" font-size="13" fill="#ffffff" font-weight="600" text-anchor="middle">Finish</text>
 </svg>
