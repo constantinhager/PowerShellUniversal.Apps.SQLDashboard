@@ -188,7 +188,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Edit button at the end of each row (a column with a property of its own,
   since PSU keys table columns by property) and a form to add a version
   (`Set-SqlWizardAppSqlVersion`);
-  versions are never deleted. `Get-SqlWizardAppSqlVersion -IncludeUnavailable`
+  versions are never deleted. The menu groups Customers and SQL Server
+  versions under Administration. `Get-SqlWizardAppSqlVersion -IncludeUnavailable`
   also lists the hidden versions.
 
 ### Fixed

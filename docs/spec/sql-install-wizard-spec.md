@@ -293,7 +293,8 @@ preview out, because the review on step 10 shows the effective settings.
 Where the text below differs from a wireframe, the text applies.
 
 The app's menu stays open on the left with an icon per entry: Install
-definitions (the start page) for everyone, and Customers for administrators.
+definitions (the start page) for everyone, and for administrators an
+Administration group with Customers and SQL Server versions.
 
 #### Start page
 
