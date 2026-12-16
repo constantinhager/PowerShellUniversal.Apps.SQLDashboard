@@ -174,6 +174,10 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   Contoso). Get-SqlWizardCustomerAccess also grants by the group SID (cached
   15 min). The page-level PSF log line never reached the log: the logfile
   provider includes only module messages. 950 tests; deployed.
+- 2026-12-16: User check on LAB passed: cadmin (Author) and creader (Reader)
+  see Contoso; the Reader cannot create or save. WP6 acceptance "a Reader
+  cannot save, a member of one customer sees nothing of another" checked by
+  tests and on LAB.
 
 ## Stable capabilities
 
