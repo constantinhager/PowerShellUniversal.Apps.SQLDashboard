@@ -185,7 +185,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SQL Server versions admin page (`/sql-versions`, Administrator only): the
   lifecycle table with each version's last day of extended support, days
   left, dbatools support, and whether step 2 offers it, warns, or hides it.
-  Edit per row and a form to add a version (`Set-SqlWizardAppSqlVersion`);
+  Edit button at the end of each row (a column with a property of its own,
+  since PSU keys table columns by property) and a form to add a version
+  (`Set-SqlWizardAppSqlVersion`);
   versions are never deleted. `Get-SqlWizardAppSqlVersion -IncludeUnavailable`
   also lists the hidden versions.
 

@@ -186,3 +186,14 @@ Delivered as a Universal module. Full rationale lives in the spec.
    label/control/note rows with fixed widths, never full-width inputs; checkboxes
    each on its own line; lists as tables; show only the fields the current choice
    needs (radio OnChange saves the draft and re-renders).
+
+## PSU app pitfalls
+
+- `New-UDTable` keys its columns by `-Property`. An action column (Edit,
+  Clone) needs a property no other column uses, or its `-OnRender` never
+  runs and the raw value shows (SQL Server versions page, 2026-12-16).
+- With Windows authentication PSU 2027.1.1 puts the user's group SIDs into
+  `$Roles` but does not add roles mapped to those SIDs by claim; the access
+  check matches the group SID itself.
+- `Write-PSFMessage` from a page scriptblock does not reach the app log: the
+  logfile provider includes only messages from the module.

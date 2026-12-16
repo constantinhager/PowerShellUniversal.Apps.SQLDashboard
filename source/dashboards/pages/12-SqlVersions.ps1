@@ -17,6 +17,8 @@ New-UDPage -Name 'SQL Server versions' -Url '/sql-versions' -Role 'Administrator
                         DaysLeft    = if ($_.DaysLeft -ge 0) { [string]$_.DaysLeft } else { 'ended' }
                         Dbatools    = if ($_.DbatoolsSupported) { 'Yes' } else { 'No' }
                         Status      = $status
+                        # The edit column needs a property of its own: PSU keys table columns by property.
+                        Action      = $_.Version
                     }
                 })
 
@@ -36,7 +38,7 @@ New-UDPage -Name 'SQL Server versions' -Url '/sql-versions' -Role 'Administrator
                     if (-not $color) { $color = 'default' }
                     New-UDChip -Label $EventData.Status -Size 'small' -Color $color
                 }
-                New-UDTableColumn -Property 'Version' -Title ' ' -OnRender {
+                New-UDTableColumn -Property 'Action' -Title ' ' -OnRender {
                     $editVersion = $EventData.Version
                     $editName = $EventData.Name
                     $editEnd = $EventData.ExtendedEnd
