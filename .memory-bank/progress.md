@@ -178,6 +178,11 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   see Contoso; the Reader cannot create or save. WP6 acceptance "a Reader
   cannot save, a member of one customer sees nothing of another" checked by
   tests and on LAB.
+- 2026-12-16: Clone (Copy-SqlWizardAppDefinition, Clone button per saved
+  definition row). Design: clone = new definition with a draft of the latest
+  version's answers, same node count, empty names and facts; v1 on first
+  save (the data-layer Copy-SqlWizardDefinition saves v1 at once and stays
+  unused by the app). Spec W3 updated. 965 tests; deployed.
 
 ## Stable capabilities
 

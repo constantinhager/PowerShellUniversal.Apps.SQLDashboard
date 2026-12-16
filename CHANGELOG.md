@@ -176,6 +176,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back. The table shows the Reader and Author group in their own columns.
 - Start page: a user without a customer sees their named PSU roles in the
   note.
+- Definitions page: Clone on a saved definition (`Copy-SqlWizardAppDefinition`,
+  Author only) creates a new definition whose draft holds the answers of the
+  latest version, with as many nodes but empty server names, memory, cores,
+  and volumes, and opens the wizard on step 1. Version 1 of the clone is
+  created on its first save, so no version names the source's servers. It
+  replaces the disabled Clone selected button.
 
 ### Fixed
 

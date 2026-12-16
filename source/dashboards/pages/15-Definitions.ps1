@@ -20,8 +20,6 @@ New-UDPage -Name 'Definitions' -Url '/definitions/:customerId' -Content {
                 New-UDTypography -Text 'Saved wizard runs. Every save creates a new version; nothing is overwritten.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
             }
             New-UDStack -Direction 'row' -Spacing 2 -Children {
-                # Cloning arrives with a later WP6 slice; the button shows where it will be.
-                New-UDButton -Text 'Clone selected' -Variant 'outlined' -Disabled
                 if ($isAuthor) {
                     $newCustomerId = $customer.Id
                     New-UDButton -Text '+ New definition' -Variant 'contained' -OnClick {
@@ -51,6 +49,8 @@ New-UDPage -Name 'Definitions' -Url '/definitions/:customerId' -Content {
                     [pscustomobject]@{
                         Id          = $_.Id
                         Name        = $_.Name
+                        LatestVersion = $_.LatestVersion
+                        Owner       = $_.Owner
                         Topology    = if ($_.Topology) { $_.Topology } else { '-' }
                         Environment = if ($_.EnvironmentName) { $_.EnvironmentName } else { '-' }
                         Version     = if ($_.LatestVersion -gt 0) { "v$($_.LatestVersion)" } else { '-' }
@@ -77,6 +77,39 @@ New-UDPage -Name 'Definitions' -Url '/definitions/:customerId' -Content {
                     New-UDChip -Label $EventData.Status -Size 'small' -Color (@{ Draft = 'info'; Saved = 'default'; Generated = 'success' })[$EventData.Status]
                 }
                 New-UDTableColumn -Property 'LastPackage' -Title 'Last package'
+                if ($isAuthor) {
+                    New-UDTableColumn -Property 'Id' -Title ' ' -OnRender {
+                        $sourceId = $EventData.Id
+                        $sourceName = $EventData.Name
+                        $sourceVersion = $EventData.LatestVersion
+                        $sourceOwner = $EventData.Owner
+                        if ($sourceVersion -lt 1) {
+                            New-UDTooltip -Text 'Save the definition in the wizard before cloning it.' -Content {
+                                New-UDButton -Text 'Clone' -Variant 'outlined' -Size 'small' -Icon (New-UDIcon -Icon 'Copy') -Disabled
+                            }
+                            return
+                        }
+                        New-UDButton -Text 'Clone' -Variant 'outlined' -Size 'small' -Icon (New-UDIcon -Icon 'Copy') -OnClick {
+                            Show-UDModal -Header { New-UDTypography -Text "Clone $sourceName" -Variant 'h6' } -Content {
+                                New-UDTypography -Text "The new definition starts as a draft with the answers of version $sourceVersion. The server names and their memory, cores, and volumes are left empty for the new servers; the wizard opens on step 1." -Variant 'body2' -GutterBottom
+                                New-UDTextbox -Id 'cloneDefinitionName' -Label 'Name of the new definition' -HelperText 'Letters, digits, and hyphens, for example SQL-DEV-02' -FullWidth
+                                New-UDTextbox -Id 'cloneDefinitionOwner' -Label 'Owner' -Value $sourceOwner -HelperText 'Person or team responsible' -FullWidth
+                            } -Footer {
+                                New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                New-UDButton -Text 'Clone and open the wizard' -Variant 'contained' -OnClick {
+                                    try {
+                                        $clone = Copy-SqlWizardAppDefinition -DefinitionId $sourceId -Name ([string](Get-UDElement -Id 'cloneDefinitionName').value).Trim() -Owner (Get-UDElement -Id 'cloneDefinitionOwner').value -Confirm:$false
+                                        Hide-UDModal
+                                        Invoke-UDRedirect -Url "/wizard/$($clone.Id)"
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "$sourceName was not cloned: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             )
         }
     }

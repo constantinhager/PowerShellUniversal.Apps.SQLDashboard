@@ -459,7 +459,10 @@ show the end as the following day at 06:59:59 UTC.
 - **W2:** Passwords are never typed into the wizard. The engineer picks a
   *secret reference name*; the pipeline resolves it at run time.
 - **W3:** A definition can be cloned, so a second server or cluster reuses the
-  first one's answers.
+  first one's answers. The clone starts as a draft with the answers of the
+  latest saved version and as many nodes, but with empty server names and
+  node facts; its version 1 is created when the engineer saves it, so no
+  version names the source's servers.
 - **W4:** Every saved definition gets a new version; nothing is overwritten.
 - **W5:** Answers that must match across nodes (version, collation, service
   accounts, paths for AG) are entered once and applied to every node.
