@@ -252,7 +252,11 @@ The app creates its roles inside PSU (P9).
   the administrator names. Phase 1 creates `<Customer>-Reader` and
   `<Customer>-Author`. `<Customer>-StepMaintainer` and
   `<Customer>-OwnerTeam-<Team>` follow in phase 2, `<Customer>-Publisher` in
-  phase 4.
+  phase 4. The administrator can later map either role to another group.
+  PSU has no command to change a role, so the app removes the role and
+  creates it again under the same name with the new group's claim, and
+  restores the old role if a step fails. For a deactivated customer only the
+  recorded group changes.
 - Role creation runs only from the admin page. The page calls `New-PSURole`
   without connection parameters, so under PSU's default API security model
   `Strict` the call runs with the signed-in administrator's own rights. No
