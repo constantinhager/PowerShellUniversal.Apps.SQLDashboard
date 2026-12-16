@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-12
+last-verified: 2026-12-15
 owner: active-agent
 source: docs/spec/sql-install-wizard-spec.md
 ---
@@ -52,3 +52,11 @@ source: docs/spec/sql-install-wizard-spec.md
 - PSU runs the `PowerShell 7` environment in its own host
   (`Universal\Hosts\7.5\PowerShellUniversal.Host.exe`, PS 7.6.10, .NET 10 on
   PSU 2027.1.1), not the installed `pwsh.exe`.
+- Lab access from an agent shell (verified 2026-12-15, lab `SqlWizardLab`,
+  VMs `SQLLabDC1`, `SQLLabPSU1`, `SQLLabRUN1`, `SQLLabSQL1`, `SQLLabSQL2` on
+  192.168.120.3-7): run lab work as a script file,
+  `pwsh -NoProfile -NonInteractive -File <script>.ps1`, and write results to
+  a log file. `Import-Lab` plus `Invoke-LabCommand` hung without output when
+  run inline (`-Command`) from the agent's non-interactive shell, with or
+  without the profile and sandbox; the same steps as a `-File` script finish
+  in about 20 s, sandbox included.

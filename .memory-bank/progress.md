@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-10
+last-verified: 2026-12-16
 owner: active-agent
 source: repository evidence
 ---
@@ -9,7 +9,8 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
+Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 slices 1 to 4
+built on `ai/wp6-app-pages` (not merged); slice 5 and WP7, WP8 open.
 
 ## Recent milestones
 
@@ -133,6 +134,21 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 next.
 - 2026-12-15: WP6 slice 4: step 10 review (errors with links, checks, merged
   settings per node with origin, diff to latest version) and step 11 (save
   version, generate, download, package content); 4 app commands.
+- 2026-12-15: LAB check of WP6 slice 3 (steps 4, 5, 6, 8) passed (user).
+- 2026-12-16: Step 10 settings grouped by wizard step (one card per step,
+  Edit link, a column per node, origin tags) with readable values instead of
+  JSON (Format-SqlWizardSettingValue, Get-SqlWizardReviewSection); 897
+  tests; deployed to LAB. Cards of one grid row have the same height, at
+  most four per row. Step 11: package summary instead of the file list; broken
+  Validation table (fixed text split into letters) removed. Start page: one
+  card per customer (definition count, status counts, permission); a click
+  opens the new page `/definitions/<customer>` (15-Definitions.ps1) with the
+  table; Finish in the wizard returns there; permanent menu with icons; 899
+  tests.
+- 2026-12-16: Spec Draft 0.10: start page cards, permanent menu, step 10
+  settings by wizard step, step 11 package summary, customer definitions
+  page, no script preview in phase 1; text applies where it differs from a
+  wireframe.
 
 ## Stable capabilities
 

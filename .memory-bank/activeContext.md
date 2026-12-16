@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-13
+last-verified: 2026-12-16
 owner: active-agent
 source: repository evidence
 ---
@@ -72,7 +72,11 @@ WP6 slice 2 checked by the user on LAB; slice 3 (steps 4, 5, 6, 8) built; after 
 
 ## Next step
 
-Verify slice 1 on LAB PSU (customer page creates roles with caller rights inside a module function; `$Roles` visible). Then WP6 slice 2: wizard 1-6 and 8 on `New-UDStepper` with drafts, then review (step 10), and download (step 11), version admin page, timing test (N3).
+Slice 3 checked by the user. Step 10 regrouped by wizard step after the
+user's review (2026-12-16). User checks slice 4 on LAB (steps 10, 11),
+then merge `ai/wp6-app-pages` into `main`, then slice 5: version admin page,
+clone, N3 timing test, Reader and customer isolation checks. Pending the
+user's go: `lab/Grant-SqlWizardNodeLookup.ps1` for the node lookup.
 
 Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note
  rows, HTML tables), no script preview (user: not needed); info
