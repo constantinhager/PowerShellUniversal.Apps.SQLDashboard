@@ -14,8 +14,8 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.9 |
-| Date | 2026-12-12 |
+| Status | Draft 0.10 |
+| Date | 2026-12-16 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
 
@@ -271,8 +271,8 @@ stateDiagram-v2
 | 7 | High availability | Cluster, quorum, FCI network name, AG replicas, listener | See [High availability topologies](#high-availability-topologies) |
 | 8 | Instance configuration | Max memory, MAXDOP, cost threshold, TempDB files, power plan, error logs | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure`, `Set-DbaTempDbConfig`, `Set-DbaPowerPlan`, `Set-DbaErrorLogConfig` |
 | 9 | Custom steps | Pick, order, and parameterize steps from the step library | See [Custom install steps](#custom-install-steps) |
-| 10 | Review and validate | Summary, policy check, topology picture, script preview, diff to last version | Generator dry run |
-| 11 | Generate | Package version, download or publish | Generator |
+| 10 | Review and validate | Policy and topology checks, diff to last version, effective settings grouped by wizard step | Generator dry run |
+| 11 | Generate | Save the version, package summary, download or publish | Generator |
 
 Step 8 also offers opt-in tooling: `Install-DbaMaintenanceSolution`,
 `Install-DbaWhoIsActive`, and `Install-DbaFirstResponderKit`. For AG
@@ -284,12 +284,22 @@ The screens below are wireframes of one Prod availability group definition,
 `PRD-AG01`, walked through from start to finish. Policy-locked fields show a
 lock icon and the profile that locked them. Purple badges mark prerequisite
 requests handed off to another team. Dark panels preview the generated
-configuration and the commands it drives.
+configuration and the commands it drives; the phase 1 app leaves the script
+preview out, because the review on step 10 shows the effective settings.
+Where the text below differs from a wireframe, the text applies.
+
+The app's menu stays open on the left with an icon per entry: Install
+definitions (the start page) for everyone, and Customers for administrators.
 
 #### Start page
 
-The list of saved definitions, with status, open prerequisite requests, and
-the last generated package.
+One card per customer the user may see, with the number of install
+definitions, how many are in each status, and the user's permission (Author
+or Reader). A click on a card opens the customer's definitions page
+(`/definitions/<customer>`): the table of that customer's definitions with
+status, open prerequisite requests, and the last generated package, and the
+actions to create or clone a definition. Finishing the wizard returns to
+that page.
 
 ![Start page with the list of install definitions](images/wizard-00-start.svg)
 
@@ -369,13 +379,21 @@ parameters.
 #### Step 10: Review and validate
 
 Policy and topology checks, the diff to the previous draft, and all
-prerequisite requests with their verification status.
+prerequisite requests with their verification status. The effective settings
+after the profile merge are grouped by wizard step, one card per step with a
+link back to it. Values read as words (for example "Virtual account", "Yes",
+"2048 MB"), not as JSON; each node gets a column, a value shared by all nodes
+shows once, and a tag names the layer each value comes from.
 
 ![Wizard step 10: review and validate](images/wizard-10-review.svg)
 
 #### Step 11: Generate
 
-Package contents, validation results, and the download or publish actions.
+Saving the draft as the next version, the list of packages with the download
+or publish actions, and a summary of the newest package: start script,
+definition, node files, steps, tests, file count, and content hash. The
+validation results are one line, because a package is written only when every
+check passes.
 
 ![Wizard step 11: generate](images/wizard-11-generate.svg)
 
@@ -1585,7 +1603,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.9. All answers are recorded in
+No open questions remain as of Draft 0.10. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).
