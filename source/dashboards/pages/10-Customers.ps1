@@ -1,7 +1,7 @@
 New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
     New-UDCard -Content {
         New-UDTypography -Text 'Customers' -Variant 'h5'
-        New-UDTypography -Text 'Adding a customer creates its PSU roles <Customer>-Reader and <Customer>-Author, each mapped to an identity group. Members of these groups also need the PSU role SqlWizard-User to open the app. Deactivating a customer removes its PSU roles and keeps its data; reactivating creates the roles again.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        New-UDTypography -Text 'Adding a customer creates its PSU roles <Customer>-Reader and <Customer>-Author, each mapped to an identity group. Members of these groups also need the PSU role SqlWizard-User to open the app. Edit groups maps both roles to other groups. Deactivating a customer removes its PSU roles and keeps its data; reactivating creates the roles again.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
 
         New-UDDynamic -Id 'customerTable' -Content {
             $customers = @(Get-SqlWizardAppCustomer -IncludeDeactivated | ForEach-Object -Process {
@@ -9,7 +9,8 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                         Id        = $_.Id
                         Name      = $_.Name
                         Status    = $_.Status
-                        Roles     = (@($_.Roles | ForEach-Object -Process { "$($_.RoleName) ($($_.IdentityGroup))" }) -join ', ')
+                        ReaderGroup = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Read')[0].IdentityGroup)
+                        AuthorGroup = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Author')[0].IdentityGroup)
                         CreatedBy = $_.CreatedBy
                         CreatedAt = ([datetime]::Parse($_.CreatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')
                     }
@@ -24,12 +25,48 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                     New-UDTableColumn -Property 'Status' -Title 'Status' -OnRender {
                         New-UDChip -Label $EventData.Status -Size 'small' -Color (@{ Active = 'success'; Deactivated = 'default' })[$EventData.Status]
                     }
-                    New-UDTableColumn -Property 'Roles' -Title 'PSU roles (identity group)'
+                    New-UDTableColumn -Property 'ReaderGroup' -Title 'Reader group'
+                    New-UDTableColumn -Property 'AuthorGroup' -Title 'Author group'
                     New-UDTableColumn -Property 'CreatedBy' -Title 'Created by'
                     New-UDTableColumn -Property 'CreatedAt' -Title 'Created at (UTC)'
                     New-UDTableColumn -Property 'Id' -Title ' ' -OnRender {
                         $customerId = $EventData.Id
                         $customerName = $EventData.Name
+                        $currentReaderGroup = $EventData.ReaderGroup
+                        $currentAuthorGroup = $EventData.AuthorGroup
+                        $roleNote = if ($EventData.Status -eq 'Active') {
+                            "The PSU roles $customerName-Reader and $customerName-Author are created again for the new groups. Members of the old groups lose access; members of the new groups get it at their next sign-in."
+                        }
+                        else {
+                            "$customerName is deactivated, so only the record changes. Reactivating creates the PSU roles for the new groups."
+                        }
+                        New-UDButton -Text 'Edit groups' -Variant 'outlined' -Size 'small' -Style @{ marginRight = '8px' } -OnClick {
+                            Show-UDModal -Header { New-UDTypography -Text "Groups of $customerName" -Variant 'h6' } -Content {
+                                New-UDTypography -Text $roleNote -Variant 'body2' -GutterBottom
+                                New-UDTextbox -Id 'editReaderGroup' -Label 'Reader group' -Value $currentReaderGroup -HelperText 'DOMAIN\Group or SID' -FullWidth
+                                New-UDTextbox -Id 'editAuthorGroup' -Label 'Author group' -Value $currentAuthorGroup -HelperText 'DOMAIN\Group or SID' -FullWidth
+                            } -Footer {
+                                New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
+                                    $newReaderGroup = [string](Get-UDElement -Id 'editReaderGroup').value
+                                    $newAuthorGroup = [string](Get-UDElement -Id 'editAuthorGroup').value
+                                    if ([string]::IsNullOrWhiteSpace($newReaderGroup) -or [string]::IsNullOrWhiteSpace($newAuthorGroup)) {
+                                        Show-UDToast -Message 'Enter both groups.'
+                                        return
+                                    }
+                                    try {
+                                        $updated = Set-SqlWizardAppCustomer -Id $customerId -ReaderGroup $newReaderGroup -AuthorGroup $newAuthorGroup -Confirm:$false
+                                        $mapping = @($updated.Roles | ForEach-Object -Process { "$($_.RoleName) = $($_.IdentityGroup)" }) -join ', '
+                                        Show-UDToast -Message "Saved the groups of ${customerName}: $mapping."
+                                        Hide-UDModal
+                                        Sync-UDElement -Id 'customerTable'
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "The groups of $customerName were not changed: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
+                            }
+                        }
                         if ($EventData.Status -eq 'Active') {
                             New-UDButton -Text 'Deactivate' -Variant 'outlined' -Size 'small' -Color 'error' -OnClick {
                                 Show-UDModal -Header { New-UDTypography -Text "Deactivate $customerName?" -Variant 'h6' } -Content {

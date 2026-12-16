@@ -169,6 +169,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UnauthorizedAccessException`, only an Administrator manages customers, and
   a refused call changes no table and writes no package file. A test fails
   when a new app command has no isolation case.
+- Customers page: Edit groups maps a customer's Reader and Author roles to
+  other identity groups (`Set-SqlWizardAppCustomer`). PSU has no command to
+  change a role, so each changed role is created again under the same name
+  with the new group's claim; on a failure the old roles and records come
+  back. The table shows the Reader and Author group in their own columns.
 
 ### Fixed
 

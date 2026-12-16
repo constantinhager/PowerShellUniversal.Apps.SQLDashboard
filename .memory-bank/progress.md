@@ -164,6 +164,11 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   non-administrator; refused calls change no table or package file; a new
   app command without a case fails the test. Mutation check: breaking the
   Author check fails 12 tests, breaking the membership check 7; 920 tests.
+- 2026-12-16: Customers page: Edit groups (Set-SqlWizardAppCustomer,
+  Set-SqlWizardCustomerRole). PSU has no Set-PSURole, so a changed role is
+  removed and created again under its name with the new claim; rollback on
+  failure. User asked for it: Contoso was mapped to SQLWIZARD\Domain Users.
+  947 tests; deployed.
 
 ## Stable capabilities
 
