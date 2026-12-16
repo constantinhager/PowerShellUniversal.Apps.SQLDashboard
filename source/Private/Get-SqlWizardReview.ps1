@@ -10,7 +10,9 @@ function Get-SqlWizardReview {
         generating a package does. Returns the errors (Step, Field, Message),
         a list of policy checks with the result Passed, Warning, or Failed,
         the effective settings per node with the layer each value comes from,
-        and the changes since the latest saved version. CanSave is true when
+        the same settings grouped by wizard step as readable text (Sections,
+        from Get-SqlWizardReviewSection), and the changes since the latest
+        saved version. CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
         customer.
@@ -152,6 +154,7 @@ function Get-SqlWizardReview {
         Errors         = $errors
         Checks         = $checks.ToArray()
         Configurations = $configurations
+        Sections       = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
         Changes        = $changes
         HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
         CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))

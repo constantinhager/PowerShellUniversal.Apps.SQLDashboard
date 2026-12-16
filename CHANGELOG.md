@@ -137,16 +137,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the settings of every node after the baseline, environment, and site
   profiles are merged, lists the errors with a link to their step, shows
   warnings for memory left for Windows, MAXDOP above the cores, and volume
-  sizes that differ between nodes, the effective settings per node with the
-  layer each value comes from, and the changes since the latest version.
+  sizes that differ between nodes, the effective settings grouped by wizard
+  step in one card per step with a link back to the step, readable values
+  instead of JSON (accounts, lists, Yes or No, MB), one column per node, and
+  a tag naming the layer each value comes from, and the changes since the
+  latest version.
   Step 11 (Generate) saves the draft as the next version, generates the
   package of the latest version, lists the packages with a zip download, and
-  shows the content of the newest package. Readers can review and download
+  shows a summary of the newest package (start script, nodes, steps, tests,
+  file count, and hash). Readers can review and download
   but not save or generate. New app commands `Get-SqlWizardAppReview`,
   `Save-SqlWizardAppVersion`, `New-SqlWizardAppPackage`, and
   `Get-SqlWizardAppPackage`.
-- The start page lists the install definitions the user may see. The app
-  creates or migrates its database when it starts. The pages follow the
+- The start page shows one card per customer the user may see, with the
+  number of install definitions, their status counts, and the user's
+  permission; a click on a card opens the customer's definitions page
+  (`/definitions/<customer>`) with the definition table, and Finish in the
+  wizard returns there. The menu stays open on the left with icons
+  (Install definitions, Customers).
+  The app creates or migrates its database when it starts. The pages follow the
   spec mockups for the phase 1 scope: dark header, cards, a definition table
   with search, Topology and Environment filters, status chips (Draft, Saved,
   Generated), and the last package; creation times show as

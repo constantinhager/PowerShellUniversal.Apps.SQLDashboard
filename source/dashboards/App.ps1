@@ -5,11 +5,12 @@ $pages = foreach ($pageFile in Get-ChildItem -Path $pagesPath -Filter '*.ps1' | 
 }
 
 # The wizard page takes a definition ID in its URL, so the navigation lists only the pages a user opens directly.
+# Icons are FontAwesome 6 names (New-UDIcon).
 $navigation = {
-    New-UDListItem -Label 'Start' -Href '/'
+    New-UDListItem -Label 'Install definitions' -Href '/' -Icon (New-UDIcon -Icon 'Database' -FixedWidth)
     if ('Administrator' -in $Roles) {
-        New-UDListItem -Label 'Customers' -Href '/customers'
+        New-UDListItem -Label 'Customers' -Href '/customers' -Icon (New-UDIcon -Icon 'Building' -FixedWidth)
     }
 }
-# Header colors follow the spec mockups (docs/spec/images).
-New-UDApp -Title 'SQL Server Install Wizard' -Pages $pages -HeaderBackgroundColor '#1f3a5f' -HeaderColor '#ffffff' -LoadNavigation $navigation
+# Header colors follow the spec mockups (docs/spec/images); the menu stays open on the left.
+New-UDApp -Title 'SQL Server Install Wizard' -Pages $pages -HeaderBackgroundColor '#1f3a5f' -HeaderColor '#ffffff' -LoadNavigation $navigation -NavigationLayout 'Permanent'

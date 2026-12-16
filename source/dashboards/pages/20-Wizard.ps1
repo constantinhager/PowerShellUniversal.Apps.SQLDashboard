@@ -489,8 +489,8 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
                                 New-UDElement -Tag 'thead' -Content {
                                     New-UDElement -Tag 'tr' -Content {
-                                        foreach ($header in 'Check', 'Result', 'Detail') {
-                                            New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                                        foreach ($header in @{ Text = 'Check'; Width = '55%' }, @{ Text = 'Result'; Width = '120px' }, @{ Text = 'Detail'; Width = 'auto' }) {
+                                            New-UDElement -Tag 'th' -Attributes @{ style = $headStyle.style + @{ width = $header.Width } } -Content { $header.Text }
                                         }
                                     }
                                 }
@@ -556,26 +556,77 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
 
-                            & $sectionTitle 'Effective settings per node'
-                            New-UDTypography -Text 'Baseline, environment, and site profiles merged with this definition; "From" names the layer each value comes from.' -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 1 }
-                            foreach ($configuration in $review.Configurations) {
-                                New-UDTypography -Text $configuration.ComputerName -Variant 'body2' -Style @{ fontWeight = '600'; marginTop = '8px' }
-                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
-                                    New-UDElement -Tag 'thead' -Content {
-                                        New-UDElement -Tag 'tr' -Content {
-                                            foreach ($header in 'Setting', 'Value', 'From') {
-                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
+                            $nodeNames = @($review.Configurations | ForEach-Object -Process { [string]$_.ComputerName })
+                            & $sectionTitle 'Settings by wizard step'
+                            $settingsIntro = 'Your answers merged with the baseline, environment, and site profiles. The tag after a value names where it comes from.'
+                            if ($nodeNames.Count -eq 1) {
+                                $settingsIntro = "Settings for $($nodeNames[0]). $settingsIntro"
+                            }
+                            New-UDTypography -Text $settingsIntro -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 1 }
+                            $originStyle = @{
+                                Definition  = @{ backgroundColor = '#e0e7ff'; color = '#3730a3' }
+                                Computed    = @{ backgroundColor = '#f3e8ff'; color = '#6b21a8' }
+                                Default     = @{ backgroundColor = '#f3f4f6'; color = '#4b5563' }
+                                Node        = @{ backgroundColor = '#e0f2fe'; color = '#075985' }
+                                Baseline    = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
+                                Environment = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
+                                Site        = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
+                            }
+                            $valueCell = {
+                                param ([string]$Text, [string]$Origin, [int]$Span = 1)
+                                $tagStyle = if ($originStyle.ContainsKey($Origin)) { $originStyle[$Origin] } else { $originStyle['Default'] }
+                                New-UDElement -Tag 'td' -Attributes @{ colSpan = $Span; style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; wordBreak = 'break-word' } } -Content {
+                                    New-UDElement -Tag 'span' -Attributes @{ style = @{ marginRight = '8px' } } -Content { $Text }
+                                    if ($Origin) {
+                                        New-UDElement -Tag 'span' -Attributes @{ style = $tagStyle + @{ borderRadius = '10px'; padding = '1px 8px'; fontSize = '11px'; fontWeight = '600'; whiteSpace = 'nowrap' } } -Content { $Origin }
+                                    }
+                                }
+                            }
+                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'grid'; gridTemplateColumns = 'repeat(auto-fill, minmax(max(420px, calc((100% - 48px) / 4)), 1fr))'; gap = '16px'; alignItems = 'stretch' } } -Content {
+                                foreach ($section in $review.Sections) {
+                                    $sectionStep = [int]$section.Step
+                                    $sectionReady = @($wizardSteps | Where-Object -FilterScript { $_.Number -eq $sectionStep -and $_.Ready }).Count -gt 0
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ border = '1px solid #e5e7eb'; borderRadius = '6px'; overflow = 'hidden'; backgroundColor = '#ffffff' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; backgroundColor = '#f8fafc'; borderBottom = '1px solid #e5e7eb'; padding = '6px 12px' } } -Content {
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '10px'; fontWeight = '600' } } -Content {
+                                                if ($sectionStep -lt 99) {
+                                                    New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; alignItems = 'center'; justifyContent = 'center'; width = '24px'; height = '24px'; borderRadius = '50%'; backgroundColor = '#1e3a5f'; color = '#ffffff'; fontSize = '12px' } } -Content { [string]$sectionStep }
+                                                }
+                                                New-UDElement -Tag 'span' -Content { $section.Title }
+                                            }
+                                            if ($sectionReady) {
+                                                New-UDButton -Text 'Edit' -Variant 'text' -Size 'small' -OnClick {
+                                                    $Session:SqlWizardStep[$DefinitionId] = $sectionStep
+                                                    $Session:SqlWizardErrors[$DefinitionId] = @()
+                                                    Sync-UDElement -Id 'wizardBody'
+                                                }
                                             }
                                         }
-                                    }
-                                    New-UDElement -Tag 'tbody' -Content {
-                                        foreach ($key in @($configuration.Settings.Keys | Sort-Object)) {
-                                            $value = $configuration.Settings[$key]
-                                            $valueText = if ($null -eq $value) { 'computed at run time' } elseif ($value -is [string]) { $value } else { ConvertTo-Json -InputObject $value -Depth 8 -Compress }
-                                            New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $key }
-                                                New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '4px 8px'; borderBottom = '1px solid #e5e7eb'; fontFamily = 'Consolas, monospace'; fontSize = '13px'; wordBreak = 'break-all' } } -Content { $valueText }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { [string]$configuration.Origin[$key] }
+                                        New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px' } } -Content {
+                                            if ($nodeNames.Count -gt 1) {
+                                                New-UDElement -Tag 'thead' -Content {
+                                                    New-UDElement -Tag 'tr' -Content {
+                                                        New-UDElement -Tag 'th' -Attributes @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px' } } -Content { 'Setting' }
+                                                        foreach ($nodeName in $nodeNames) {
+                                                            New-UDElement -Tag 'th' -Attributes @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px' } } -Content { $nodeName }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            New-UDElement -Tag 'tbody' -Content {
+                                                foreach ($row in $section.Rows) {
+                                                    New-UDElement -Tag 'tr' -Content {
+                                                        New-UDElement -Tag 'td' -Attributes @{ style = @{ width = '38%'; padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; color = '#475569'; verticalAlign = 'top' } } -Content { $row.Label }
+                                                        if ($row.Same) {
+                                                            & $valueCell $row.Values[0] $row.Origins[0] ([Math]::Max(1, $nodeNames.Count))
+                                                        }
+                                                        else {
+                                                            for ($index = 0; $index -lt $row.Values.Count; $index++) {
+                                                                & $valueCell $row.Values[$index] $row.Origins[$index]
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -679,34 +730,28 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
 
                                 $newest = $packages[0]
                                 & $sectionTitle "Package contents (v$($newest.Version))"
-                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; fontSize = '13px'; backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; whiteSpace = 'pre-wrap' } } -Content {
-                                    (@($newest.Files) -join "`n") + "`n`nSHA-256 $($newest.ContentHash)  |  generator $($newest.GeneratorVersion)"
-                                }
-
-                                & $sectionTitle 'Validation'
+                                $packageFiles = @($newest.Files | ForEach-Object -Process { ([string]$_) -replace '\\', '/' })
+                                $stepNames = @($packageFiles | Where-Object -FilterScript { $_ -like 'Steps/*/*' } | ForEach-Object -Process { ($_ -split '/')[1] } | Sort-Object -Unique)
+                                $nodeFiles = @($packageFiles | Where-Object -FilterScript { $_ -like 'Nodes/*' } | ForEach-Object -Process { [System.IO.Path]::GetFileNameWithoutExtension($_) })
+                                $testFiles = @($packageFiles | Where-Object -FilterScript { $_ -like 'Tests/*' } | ForEach-Object -Process { ($_ -split '/')[-1] })
+                                $contentRows = @(
+                                    [pscustomobject]@{ Part = 'Install-SqlServer.ps1'; Text = 'Start script; run it on the run host' }
+                                    [pscustomobject]@{ Part = 'Definition.psd1'; Text = "Answers of version $($newest.Version)" }
+                                    [pscustomobject]@{ Part = 'Nodes'; Text = $(if ($nodeFiles.Count) { $nodeFiles -join ', ' } else { 'none' }) }
+                                    [pscustomobject]@{ Part = "Steps ($($stepNames.Count))"; Text = $stepNames -join ', ' }
+                                    [pscustomobject]@{ Part = 'Tests'; Text = $(if ($testFiles.Count) { $testFiles -join ', ' } else { 'none' }) }
+                                )
                                 New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
-                                    New-UDElement -Tag 'thead' -Content {
-                                        New-UDElement -Tag 'tr' -Content {
-                                            foreach ($header in 'Check', 'Result') {
-                                                New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
-                                            }
-                                        }
-                                    }
                                     New-UDElement -Tag 'tbody' -Content {
-                                        foreach ($row in @(
-                                                @('Settings of every node', 'Valid')
-                                                @('PowerShell parse of all scripts', '0 errors')
-                                                @('Secret scan', 'Clean')
-                                                @('Content hash', 'Same content gives the same hash and file')
-                                            )) {
+                                        foreach ($contentRow in $contentRows) {
                                             New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row[0] }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row[1] }
+                                                New-UDElement -Tag 'td' -Attributes @{ style = $cellStyle.style + @{ width = '220px'; fontWeight = '600' } } -Content { $contentRow.Part }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $contentRow.Text }
                                             }
                                         }
                                     }
                                 }
-                                New-UDTypography -Text 'A package is only written when every check passes; otherwise Generate reports the problem and writes nothing.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                New-UDTypography -Text "$($packageFiles.Count) files, SHA-256 $($newest.ContentHash), generator $($newest.GeneratorVersion). Every package passed validation of the node settings, a parse check of all scripts, and the secret scan; Generate writes nothing when one of them fails." -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; wordBreak = 'break-all' }
                             }
                         }
                     }
@@ -833,8 +878,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     }
                     $next = @($wizardSteps | Where-Object -FilterScript { $_.Number -gt $current -and $_.Ready } | Select-Object -First 1).Number
                     if ($current -ge $lastReadyStep) {
+                        $finishCustomerId = $state.Definition.CustomerId
                         New-UDButton -Text 'Finish' -Variant 'contained' -OnClick {
-                            Invoke-UDRedirect -Url '/'
+                            Invoke-UDRedirect -Url "/definitions/$finishCustomerId"
                         }
                     }
                     else {
