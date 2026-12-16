@@ -15,6 +15,12 @@ AfterAll {
 Describe 'Get-SqlWizardCustomerAccess' -Tag 'Unit' -Skip:(-not $IsWindows) {
     BeforeAll {
         $script:data = Initialize-SqlWizardTestDatabase -DatabasePath (Join-Path -Path $TestDrive -ChildPath 'access.db')
+        # Fabrikam gets a Read role mapped to BUILTIN\Users by name and an Author role mapped to BUILTIN\Administrators by SID.
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.FabrikamId -RoleName 'Fabrikam-Reader' -Permission Read -IdentityGroup 'BUILTIN\Users'
+            $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.FabrikamId -RoleName 'Fabrikam-Admins' -Permission Author -IdentityGroup 'S-1-5-32-544'
+        }
     }
 
     It 'Gives <Name> the expected permissions' -ForEach @(
@@ -23,6 +29,9 @@ Describe 'Get-SqlWizardCustomerAccess' -Tag 'Unit' -Skip:(-not $IsWindows) {
         @{ Name = 'a caller with a Read and an Author role'; Roles = @('Contoso-Reader', 'Contoso-Author'); Expected = @{ Contoso = 'Author' } }
         @{ Name = 'a role name in another case'; Roles = @('contoso-author'); Expected = @{ Contoso = 'Author' } }
         @{ Name = 'a caller without customer roles'; Roles = @('SqlWizard-User'); Expected = @{} }
+        @{ Name = 'a Windows user with the SID of a group entered by name'; Roles = @('SqlWizard-User', 'S-1-5-32-545'); Expected = @{ Fabrikam = 'Read' } }
+        @{ Name = 'a Windows user with the SID of a group entered as SID'; Roles = @('S-1-5-32-545', 'S-1-5-32-544'); Expected = @{ Fabrikam = 'Author' } }
+        @{ Name = 'a Windows user whose groups map to no customer'; Roles = @('SqlWizard-User', 'S-1-5-11', 'S-1-1-0'); Expected = @{} }
     ) {
         $access = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Roles = $Roles } -ScriptBlock {
             param ($Data, $Roles)

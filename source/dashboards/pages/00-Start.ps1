@@ -1,14 +1,4 @@
 New-UDPage -Name 'Start' -Url '/' -Content {
-    # Once per session, record which roles and group claims PSU gave the user, so missing customer access can be traced.
-    if (-not $Session:SqlWizardAccessLogged) {
-        $Session:SqlWizardAccessLogged = $true
-        $principal = Get-Variable -Name 'ClaimsPrincipal' -ValueOnly -ErrorAction SilentlyContinue
-        $claimSummary = if ($principal) {
-            @($principal.Claims | Where-Object -FilterScript { $_.Type -match 'groupsid|primarygroupsid|role|groups' } | ForEach-Object -Process { "$(($_.Type -split '/')[-1])=$($_.Value)" })
-        }
-        Write-PSFMessage -Level Verbose -Message "Signed in: $User with the PSU roles $(@($Roles) -join ', '); group claims: $(@($claimSummary) -join ', ')" -Tag 'Access', 'SignIn' -Data @{ UserName = $User; Roles = @($Roles); Claims = @($claimSummary) }
-    }
-
     $authorCustomers = @(Get-SqlWizardAppCustomer | Where-Object -FilterScript { $_.Permission -eq 'Author' })
 
     New-UDCard -Content {
@@ -49,7 +39,8 @@ New-UDPage -Name 'Start' -Url '/' -Content {
 
         $customers = @(Get-SqlWizardAppCustomer)
         if ($customers.Count -eq 0) {
-            $roleList = @($Roles | Where-Object -FilterScript { -not [string]::IsNullOrWhiteSpace($_) }) -join ', '
+            # Windows group SIDs arrive as roles too; only the named PSU roles help the reader.
+            $roleList = @($Roles | Where-Object -FilterScript { -not [string]::IsNullOrWhiteSpace($_) -and $_ -notmatch '^S-1-\d+(-\d+)+$' }) -join ', '
             if (-not $roleList) { $roleList = 'none' }
             New-UDAlert -Severity 'info' -Text "You have no customer role yet, so there is nothing to show. Ask an administrator to add you to the Reader or Author group of your customer. Your PSU roles: $roleList."
             return

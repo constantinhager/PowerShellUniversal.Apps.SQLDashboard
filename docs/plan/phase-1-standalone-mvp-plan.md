@@ -270,6 +270,13 @@ The app creates its roles inside PSU (P9).
   `SqlInstallWizard.Role.ClaimType` to its groups claim and enters the claim
   value as it is. PSU roles and database rows are created together: a
   failure removes the roles the call created (WP6).
+- LAB finding (2026-12-16): with Windows authentication, PSU 2027.1.1 passes
+  the user's group SIDs to the app in `$Roles` but does not add the roles
+  mapped to those SIDs by claim. The app's access check therefore grants a
+  customer role for the role name or for the claim value of the role's
+  identity group, looked up from the recorded group and cached for 15
+  minutes. The PSU roles stay, for PSU's own resource permissions and for
+  providers whose claim mapping works.
 - Pages call only the exported `*-SqlWizardApp*` commands. These read the
   signed-in user from PSU's `$User` and `$Roles` in the calling endpoint and
   have no user or role parameters, so a page cannot act for anybody else.

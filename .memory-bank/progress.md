@@ -169,6 +169,11 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   removed and created again under its name with the new claim; rollback on
   failure. User asked for it: Contoso was mapped to SQLWIZARD\Domain Users.
   947 tests; deployed.
+- 2026-12-16: LAB Reader check found: with Windows auth PSU puts the
+  group SIDs into $Roles but does not add claim-mapped roles (cadmin saw no
+  Contoso). Get-SqlWizardCustomerAccess also grants by the group SID (cached
+  15 min). The page-level PSF log line never reached the log: the logfile
+  provider includes only module messages. 950 tests; deployed.
 
 ## Stable capabilities
 

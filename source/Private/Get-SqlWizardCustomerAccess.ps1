@@ -6,7 +6,11 @@ function Get-SqlWizardCustomerAccess {
     .DESCRIPTION
         Returns a hashtable that maps each customer ID the caller may access to
         the highest permission, Author or Read. Customer roles from the
-        CustomerRole table grant the access. A caller with the PSU role
+        CustomerRole table grant the access, either by the PSU role name or by
+        the claim value of the role's identity group among the caller's roles:
+        with Windows authentication PSU passes the user's group SIDs as roles
+        but does not add the roles mapped to them by claim. The group's claim
+        value is looked up once and kept for 15 minutes. A caller with the PSU role
         Administrator gets Author on every customer. Every data access function
         uses this result, so the customer check lives in one place (spec A6).
         A deactivated customer (plan P15) grants nothing, also not to an
@@ -69,12 +73,34 @@ function Get-SqlWizardCustomerAccess {
         return $access
     }
 
-    $queryParameters = @{
-        Roles = ConvertTo-Json -InputObject @($Context.Roles) -Compress
-    }
-    $rows = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -Parameter $queryParameters -CommandText 'SELECT r.CustomerId, r.Permission FROM CustomerRole r JOIN Customer c ON c.Id = r.CustomerId WHERE c.DeactivatedAt IS NULL AND r.RoleName IN (SELECT value FROM json_each($Roles));'
+    $rows = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -CommandText 'SELECT r.CustomerId, r.Permission, r.RoleName, r.IdentityGroup FROM CustomerRole r JOIN Customer c ON c.Id = r.CustomerId WHERE c.DeactivatedAt IS NULL;'
 
+    # With Windows authentication PSU hands the app the user's group SIDs as roles but does not add the
+    # roles mapped to them by claim, so the group's claim value grants the role as well as the role name.
+    if ($null -eq $script:SqlWizardGroupClaimCache) {
+        $script:SqlWizardGroupClaimCache = @{}
+    }
+    $now = [datetime]::UtcNow
     foreach ($row in $rows) {
+        $granted = $Context.Roles -contains $row.RoleName
+        if (-not $granted -and -not [string]::IsNullOrWhiteSpace($row.IdentityGroup)) {
+            $cached = $script:SqlWizardGroupClaimCache[$row.IdentityGroup]
+            if (-not $cached -or $cached.ExpiresAt -lt $now) {
+                $claimValue = try {
+                    (Resolve-SqlWizardGroupClaim -IdentityGroup $row.IdentityGroup).ClaimValue
+                }
+                catch {
+                    # A group that no longer resolves grants nothing through its claim; the role name still does.
+                    $null
+                }
+                $cached = @{ ClaimValue = $claimValue; ExpiresAt = $now.AddMinutes(15) }
+                $script:SqlWizardGroupClaimCache[$row.IdentityGroup] = $cached
+            }
+            $granted = $cached.ClaimValue -and $Context.Roles -contains $cached.ClaimValue
+        }
+        if (-not $granted) {
+            continue
+        }
         if ($row.Permission -eq 'Author' -or -not $access.ContainsKey($row.CustomerId)) {
             $access[$row.CustomerId] = $row.Permission
         }

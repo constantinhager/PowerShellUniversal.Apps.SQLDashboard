@@ -174,9 +174,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change a role, so each changed role is created again under the same name
   with the new group's claim; on a failure the old roles and records come
   back. The table shows the Reader and Author group in their own columns.
-- Start page: a user without a customer sees their PSU roles in the note,
-  and the app log records once per session the user's PSU roles and group
-  claims (tags Access, SignIn), so missing customer access can be traced.
+- Start page: a user without a customer sees their named PSU roles in the
+  note.
 
 ### Fixed
 
@@ -185,3 +184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   step and checks it again; Look up on step 1 saves the facts it reads at
   once. A path on step 5 that moves to another drive updates its Volume and
   Check columns when the field is left.
+- Customer access with Windows authentication: PSU passes a user's group
+  SIDs to the app as roles but does not add the customer roles mapped to
+  those SIDs by claim, so members of a customer's groups saw no customer.
+  The access check now also grants a customer role when the caller holds the
+  SID of the role's identity group, looked up once and kept for 15 minutes.
