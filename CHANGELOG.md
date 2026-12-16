@@ -174,6 +174,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change a role, so each changed role is created again under the same name
   with the new group's claim; on a failure the old roles and records come
   back. The table shows the Reader and Author group in their own columns.
+- Start page: a user without a customer sees their PSU roles in the note,
+  and the app log records once per session the user's PSU roles and group
+  claims (tags Access, SignIn), so missing customer access can be traced.
 
 ### Fixed
 
