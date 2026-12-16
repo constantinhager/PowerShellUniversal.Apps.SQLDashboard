@@ -149,6 +149,16 @@ built on `ai/wp6-app-pages` (not merged); slice 5 and WP7, WP8 open.
   settings by wizard step, step 11 package summary, customer definitions
   page, no script preview in phase 1; text applies where it differs from a
   wireframe.
+- 2026-12-16: First package downloaded from the app (SQL-LAB-01 v1,
+  standalone, virtual accounts) installed on SQLLabSQL2 by the user from a
+  Hyper-V checkpoint; second run of Install-SqlServer.ps1 also OK (user).
+  Early evidence for acceptance criterion 2; WP8 repeats it with run logs.
+- 2026-12-16: Contoso customer created by the user; card and page OK. Fixed
+  stale wizard errors: leaving a text field rechecks while errors show, Look
+  up saves the facts, a path on another drive updates Volume and Check; 899
+  tests; deployed. Mixed mode needs SecretManagement and a vault on the run
+  host, which the lab scripts do not set up yet (user: not now). Spec:
+  wizard experience describes the own step bar instead of New-UDStepper.
 
 ## Stable capabilities
 

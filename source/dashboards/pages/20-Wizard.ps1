@@ -41,7 +41,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $savesInput = $isAuthor -and $current -le 8
         $nodes = @($state.Nodes)
         $nodeCount = [Math]::Max(1, $nodes.Count)
-        $errors = @($Session:SqlWizardErrors[$DefinitionId])
+        # While errors are shown, leaving a text field saves the step and checks it again, so fixed fields drop out of the list without Next.
+        $recheckOnBlur = {
+            if ($savesInput -and @($Session:SqlWizardErrors[$DefinitionId]).Count -gt 0) {
+                $recheck = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
+                $Session:SqlWizardErrors[$DefinitionId] = @($recheck.Errors)
+                Sync-UDElement -Id 'wizardErrors'
+            }
+        }
         $answers = $state.Answers
         $instanceName = if ($null -ne $answers['instanceName']) { [string]$answers['instanceName'] } else { 'MSSQLSERVER' }
 
@@ -129,10 +136,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
             # Left: the form of the step
             New-UDGrid -Item -ExtraSmallSize 12 -MediumSize $(if ($hasSidePanel) { 8 } else { 12 }) -Children {
                 New-UDCard -Content {
-                    if ($errors.Count -gt 0) {
-                        New-UDAlert -Severity 'warning' -Title 'Please check these fields' -Children {
-                            foreach ($validationError in $errors) {
-                                New-UDTypography -Text "$($validationError.Field): $($validationError.Message)" -Variant 'body2'
+                    New-UDDynamic -Id 'wizardErrors' -Content {
+                        $shownErrors = @($Session:SqlWizardErrors[$DefinitionId])
+                        if ($shownErrors.Count -gt 0) {
+                            New-UDAlert -Severity 'warning' -Title 'Please check these fields' -Children {
+                                foreach ($validationError in $shownErrors) {
+                                    New-UDTypography -Text "$($validationError.Field): $($validationError.Message)" -Variant 'body2'
+                                }
                             }
                         }
                     }
@@ -150,7 +160,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             & $fieldRow 'Definition name' { New-UDTypography -Text $state.Definition.Name -Variant 'body2' }
                             & $fieldRow 'Environment' { New-UDTypography -Text $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'none (profiles follow later)' }) -Variant 'body2' }
-                            & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor) } 'DNS domain of the nodes'
+                            & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor) } 'DNS domain of the nodes'
 
                             & $sectionTitle 'Nodes'
                             $largeMemoryNodes = @($nodes | Where-Object -FilterScript { ($_['MemoryGB'] -is [int] -or $_['MemoryGB'] -is [long]) -and $_['MemoryGB'] -ge 1024 })
@@ -170,9 +180,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         $node = if ($index -lt $nodes.Count) { $nodes[$index] } else { @{} }
                                         $nodeIndex = $index
                                         New-UDElement -Tag 'tr' -Content {
-                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-node-$nodeIndex-computerName" -Value $node['ComputerName'] -Placeholder 'SQL01' -Disabled:(-not $isAuthor) }
-                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-node-$nodeIndex-memoryGB" -Value $(if ($null -ne $node['MemoryGB']) { [string]$node['MemoryGB'] }) -Placeholder '32 or 4096 MB' -Disabled:(-not $isAuthor) }
-                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-node-$nodeIndex-logicalCores" -Value $(if ($null -ne $node['LogicalCores']) { [string]$node['LogicalCores'] }) -Placeholder '8' -Disabled:(-not $isAuthor) }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-node-$nodeIndex-computerName" -OnBlur $recheckOnBlur -Value $node['ComputerName'] -Placeholder 'SQL01' -Disabled:(-not $isAuthor) }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-node-$nodeIndex-memoryGB" -OnBlur $recheckOnBlur -Value $(if ($null -ne $node['MemoryGB']) { [string]$node['MemoryGB'] }) -Placeholder '32 or 4096 MB' -Disabled:(-not $isAuthor) }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-node-$nodeIndex-logicalCores" -OnBlur $recheckOnBlur -Value $(if ($null -ne $node['LogicalCores']) { [string]$node['LogicalCores'] }) -Placeholder '8' -Disabled:(-not $isAuthor) }
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDElement -Tag 'span' -Id "wizard-node-$nodeIndex-status" -Content { 'Not tested' } }
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
                                                 if ($isAuthor) {
@@ -184,7 +194,17 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-memoryGB" -Properties @{ value = [string]$facts.MemoryGB }
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-logicalCores" -Properties @{ value = [string]$facts.LogicalCores }
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-status" -Content { "Reachable - $($facts.OperatingSystem)" }
-                                                            Show-UDToast -Message "Read the facts of $computerName. Save the draft to keep them."
+                                                            # Keep the facts at once and check the step again while errors are shown; the fields may not hold the new values yet, so they are set here.
+                                                            $lookupInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                                            $lookupInput['nodes'][$nodeIndex]['ComputerName'] = $computerName
+                                                            $lookupInput['nodes'][$nodeIndex]['MemoryGB'] = [string]$facts.MemoryGB
+                                                            $lookupInput['nodes'][$nodeIndex]['LogicalCores'] = [string]$facts.LogicalCores
+                                                            $lookupResult = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $lookupInput -CurrentStep 1 -Confirm:$false
+                                                            if (@($Session:SqlWizardErrors[$DefinitionId]).Count -gt 0) {
+                                                                $Session:SqlWizardErrors[$DefinitionId] = @($lookupResult.Errors)
+                                                                Sync-UDElement -Id 'wizardErrors'
+                                                            }
+                                                            Show-UDToast -Message "Read and saved the facts of $computerName."
                                                         }
                                                         catch {
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-status" -Content { 'Not reachable' }
@@ -237,9 +257,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     }
                                 }
                             }
-                            & $fieldRow 'Setup media' { New-UDTextbox -Id 'wizard-mediaPath' -Value $answers['mediaPath'] -Placeholder '\\fileserver\media\SQL2022' -FullWidth -Disabled:(-not $isAuthor) } 'UNC path of the extracted setup media'
-                            & $fieldRow 'Cumulative update' { New-UDTextbox -Id 'wizard-updatePath' -Value $answers['updatePath'] -Placeholder '\\fileserver\media\SQL2022-CU' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; UNC path of the update folder'
-                            & $fieldRow 'Product key' { New-UDTextbox -Id 'wizard-productKeySecret' -Value $answers['productKeySecret'] -Placeholder 'sql2022-ent-pid' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; name of the secret on the run host'
+                            & $fieldRow 'Setup media' { New-UDTextbox -Id 'wizard-mediaPath' -OnBlur $recheckOnBlur -Value $answers['mediaPath'] -Placeholder '\\fileserver\media\SQL2022' -FullWidth -Disabled:(-not $isAuthor) } 'UNC path of the extracted setup media'
+                            & $fieldRow 'Cumulative update' { New-UDTextbox -Id 'wizard-updatePath' -OnBlur $recheckOnBlur -Value $answers['updatePath'] -Placeholder '\\fileserver\media\SQL2022-CU' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; UNC path of the update folder'
+                            & $fieldRow 'Product key' { New-UDTextbox -Id 'wizard-productKeySecret' -OnBlur $recheckOnBlur -Value $answers['productKeySecret'] -Placeholder 'sql2022-ent-pid' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; name of the secret on the run host'
                         }
                         3 {
                             New-UDTypography -Text '3  Features and instance' -Variant 'h6' -GutterBottom
@@ -263,7 +283,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             if (-not $isDefault) {
-                                & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor) } 'Up to 16 letters, digits, or underscores'
+                                & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -OnBlur $recheckOnBlur -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor) } 'Up to 16 letters, digits, or underscores'
                             }
 
                             & $sectionTitle 'Collation'
@@ -325,9 +345,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         foreach ($row in $rows) {
                                             New-UDElement -Tag 'tr' -Content {
                                                 New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row.Name }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor) }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor) }
                                                 if ($accountType -eq 'DomainUser') {
-                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor) }
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor) }
                                                 }
                                                 else {
                                                     New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; must exist already' }
@@ -356,9 +376,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             if ($answers['authenticationMode'] -eq 'Mixed') {
-                                & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor) } 'Name of the secret on the run host'
+                                & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -OnBlur $recheckOnBlur -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor) } 'Name of the secret on the run host'
                             }
-                            & $fieldRow 'sysadmin groups' { New-UDTextbox -Id 'wizard-sysadminGroups' -Value (@($answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -Placeholder 'CONTOSO\SQL-Admins' -FullWidth -Disabled:(-not $isAuthor) } 'DOMAIN\group, separated by commas'
+                            & $fieldRow 'sysadmin groups' { New-UDTextbox -Id 'wizard-sysadminGroups' -OnBlur $recheckOnBlur -Value (@($answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -Placeholder 'CONTOSO\SQL-Admins' -FullWidth -Disabled:(-not $isAuthor) } 'DOMAIN\group, separated by commas'
                         }
                         5 {
                             New-UDTypography -Text '5  Storage layout' -Variant 'h6' -GutterBottom
@@ -385,15 +405,20 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         New-UDElement -Tag 'tr' -Content {
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $pathField.Label }
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
-                                                # A path on a new drive adds a column to the volume check.
+                                                # A path on another drive saves the step and redraws it: Volume and Check follow the drive, and a new drive adds a column to the volume check.
                                                 New-UDTextbox -Id $pathId -Value $answers[$pathField.Name] -Placeholder $pathField.Example -FullWidth -Disabled:(-not $isAuthor) -OnBlur {
                                                     if (-not $isAuthor) {
                                                         return
                                                     }
                                                     $typed = [string](Get-UDElement -Id $pathId).value
-                                                    if ($typed -match '^([A-Za-z]):' -and $Matches[1].ToUpperInvariant() -notin $volumeLetters) {
-                                                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 5 -Value (Get-SqlWizardAppStepInput -Step 5 -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep 5 -Confirm:$false
-                                                        Sync-UDElement -Id 'wizardBody'
+                                                    $typedLetter = if ($typed -match '^\s*([A-Za-z]):') { $Matches[1].ToUpperInvariant() }
+                                                    $errorsShown = @($Session:SqlWizardErrors[$DefinitionId]).Count -gt 0
+                                                    if ($typedLetter -ne $letter -or $errorsShown) {
+                                                        $pathResult = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 5 -Value (Get-SqlWizardAppStepInput -Step 5 -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep 5 -Confirm:$false
+                                                        if ($errorsShown) {
+                                                            $Session:SqlWizardErrors[$DefinitionId] = @($pathResult.Errors)
+                                                        }
+                                                        Sync-UDElement -Id $(if ($typedLetter -ne $letter) { 'wizardBody' } else { 'wizardErrors' })
                                                     }
                                                 }
                                             }
@@ -410,13 +435,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         }
                         6 {
                             New-UDTypography -Text '6  Network' -Variant 'h6' -GutterBottom
-                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor) } 'Static; 1024 to 65535, not 1434, 5985, or 5986'
+                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor) } 'Static; 1024 to 65535, not 1434, 5985, or 5986'
                             & $optionRow 'Firewall and SPNs' {
                                 New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor)
                                 New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor)
                             }
                             & $sectionTitle 'TLS certificate'
-                            & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor) } 'Certificate in the machine store of every node; empty: none'
+                            & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -OnBlur $recheckOnBlur -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor) } 'Certificate in the machine store of every node; empty: none'
 
                             & $sectionTitle 'Service principal names'
                             $port = if ($null -ne $answers['tcpPort']) { $answers['tcpPort'] } else { 1433 }
@@ -467,7 +492,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     @{ Name = 'tempDbFileSizeMB'; Label = 'TempDB file size (MB)'; Placeholder = '8 (setup default)'; Note = '8 to 1048576' }
                                     @{ Name = 'errorLogCount'; Label = 'Error log files'; Placeholder = '6 (SQL Server default)'; Note = '6 to 99' }
                                 )) {
-                                & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor) } $field.Note
+                                & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor) } $field.Note
                             }
                             $tools = @($answers['optionalTools'])
                             & $optionRow 'Optional tooling' {
@@ -808,7 +833,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     foreach ($letter in $volumeLetters) {
                                                         $volume = @($node['Volumes'] | Where-Object -FilterScript { $null -ne $_ -and ([string]$_['Letter']).ToUpperInvariant() -eq $letter }) | Select-Object -First 1
                                                         New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
-                                                            New-UDTextbox -Id "wizard-volume-$nodeIndex-$letter" -Value $(if ($volume -and $null -ne $volume['SizeGB']) { [string]$volume['SizeGB'] }) -Placeholder '-' -Disabled:(-not $isAuthor)
+                                                            New-UDTextbox -Id "wizard-volume-$nodeIndex-$letter" -OnBlur $recheckOnBlur -Value $(if ($volume -and $null -ne $volume['SizeGB']) { [string]$volume['SizeGB'] }) -Placeholder '-' -Disabled:(-not $isAuthor)
                                                         }
                                                     }
                                                     New-UDElement -Tag 'td' -Attributes $cellStyle -Content {

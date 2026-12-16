@@ -216,10 +216,14 @@ one audit trail and reuses branch policies that already exist.
 
 ## Wizard experience
 
-The wizard is a PSU stepper (`New-UDStepper`). Every step validates on
-**Next** (`-OnValidateStep`), the answers persist as a draft after every
-step, and the engineer can jump back to any completed step. Step 7 appears
-only when the topology is not standalone.
+The wizard is one PSU page with its own step bar: all 11 steps as numbered
+circles, and the engineer can jump back to any completed step. Every step
+validates on **Next**, which stays on the step while it has errors. The
+answers persist as a draft on **Next**, **Back**, and **Save draft**, and
+**Look up** keeps the node facts it reads at once. While the list of fields
+to check shows, leaving a field saves the step and checks it again, so fixed
+fields drop out of the list. Step 7 applies only when the topology is not
+standalone; in phase 1 steps 7 and 9 show greyed out.
 
 ### Wizard flow
 

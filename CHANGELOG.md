@@ -164,3 +164,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
   share, the required modules on the run host, and a generated package on
   SQLLabRUN1.
+
+### Fixed
+
+- Wizard: the list of fields to check no longer stays after a fix until the
+  next Next or Save draft. While it shows, leaving a text field saves the
+  step and checks it again; Look up on step 1 saves the facts it reads at
+  once. A path on step 5 that moves to another drive updates its Volume and
+  Check columns when the field is left.

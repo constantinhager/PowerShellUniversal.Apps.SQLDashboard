@@ -59,4 +59,5 @@ source: docs/spec/sql-install-wizard-spec.md
   a log file. `Import-Lab` plus `Invoke-LabCommand` hung without output when
   run inline (`-Command`) from the agent's non-interactive shell, with or
   without the profile and sandbox; the same steps as a `-File` script finish
-  in about 20 s, sandbox included.
+  in about 20 s, sandbox included. `lab/Copy-SqlWizardModule.ps1` also hung
+  once via `-Command`; run it with `-File` and redirected output.
