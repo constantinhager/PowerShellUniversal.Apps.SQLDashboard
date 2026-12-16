@@ -76,8 +76,9 @@ WP6 slices 1 to 4 checked by the user and merged into `main` (2026-12-16);
 Contoso is the second customer on LAB; the node lookup works on LAB. Next:
 slice 5 on `ai/wp6-slice5`: isolation and Reader checks done (tests and
 LAB, 2026-12-16), Edit groups, Clone, and the SQL Server versions
-admin page added; next the N3 timing test, which closes WP6. The sa secret on the run host
-(SecretManagement vault) waits for WP8 (user, not now).
+admin page added; next the N3 timing test, which closes WP6. The sa
+secret on the run host (SecretManagement vault) waits for WP8 (user, not
+now).
 
 Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note
  rows, HTML tables), no script preview (user: not needed); info
