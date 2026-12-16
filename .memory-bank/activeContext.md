@@ -72,12 +72,11 @@ WP6 slice 2 checked by the user on LAB; slice 3 (steps 4, 5, 6, 8) built; after 
 
 ## Next step
 
-Slice 3 checked by the user. Step 10 regrouped by wizard step after the
-user's review (2026-12-16). App package installed on SQLLabSQL2 (user,
-2026-12-16). User checks slice 4 on LAB (steps 10, 11),
-then merge `ai/wp6-app-pages` into `main`, then slice 5: version admin page,
-clone, N3 timing test, Reader and customer isolation checks. Pending the
-user's go: `lab/Grant-SqlWizardNodeLookup.ps1` for the node lookup.
+WP6 slices 1 to 4 checked by the user and merged into `main` (2026-12-16);
+Contoso is the second customer on LAB; the node lookup works on LAB. Next:
+slice 5 on `ai/wp6-slice5`: customer isolation and Reader checks (tests,
+then a user check on LAB), clone, version admin page, N3 timing test. The sa
+secret on the run host (SecretManagement vault) waits for WP8 (user, not now).
 
 Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note
  rows, HTML tables), no script preview (user: not needed); info

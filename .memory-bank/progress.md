@@ -9,8 +9,8 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1, WP1 to WP5 on `main`; WP6 slices 1 to 4
-built on `ai/wp6-app-pages` (not merged); slice 5 and WP7, WP8 open.
+Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
+`main`; WP6 slice 5, WP7, and WP8 open.
 
 ## Recent milestones
 
@@ -166,5 +166,5 @@ built on `ai/wp6-app-pages` (not merged); slice 5 and WP7, WP8 open.
 
 ## Open work
 
-- WP6 (PSU app pages) on `ai/wp6-app-pages`.
+- WP6 slice 5 (version page, clone, N3 timing, isolation checks).
 - Create a remote.
