@@ -10,6 +10,7 @@ $navigation = {
     New-UDListItem -Label 'Install definitions' -Href '/' -Icon (New-UDIcon -Icon 'Database' -FixedWidth)
     if ('Administrator' -in $Roles) {
         New-UDListItem -Label 'Customers' -Href '/customers' -Icon (New-UDIcon -Icon 'Building' -FixedWidth)
+        New-UDListItem -Label 'SQL Server versions' -Href '/sql-versions' -Icon (New-UDIcon -Icon 'CalendarDays' -FixedWidth)
     }
 }
 # Header colors follow the spec mockups (docs/spec/images); the menu stays open on the left.

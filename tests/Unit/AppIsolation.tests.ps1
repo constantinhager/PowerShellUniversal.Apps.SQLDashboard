@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -88,6 +88,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Disable-SqlWizardAppCustomer' = { param ($Ids) Disable-SqlWizardAppCustomer -Id $Ids.CustomerId -Confirm:$false }
             'Enable-SqlWizardAppCustomer'  = { param ($Ids) Enable-SqlWizardAppCustomer -Id $Ids.CustomerId -Confirm:$false }
             'Set-SqlWizardAppCustomer'     = { param ($Ids) Set-SqlWizardAppCustomer -Id $Ids.CustomerId -ReaderGroup 'BUILTIN\Users' -Confirm:$false }
+            'Set-SqlWizardAppSqlVersion'   = { param ($Ids) Set-SqlWizardAppSqlVersion -Version '2030' -ExtendedEnd '2040-01-01' -DbatoolsSupported $true -Confirm:$false }
         }
         # Commands without customer data: they read reference data, the page, or a node, never a customer's records.
         $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact'
@@ -178,7 +179,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     Context 'Users without the Administrator role' {
         It '<User> cannot use <Command>, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer') {
+            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'dave'; Roles = @('SqlWizard-User') }
             }

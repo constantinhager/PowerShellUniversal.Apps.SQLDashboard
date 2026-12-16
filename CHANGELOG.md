@@ -182,6 +182,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and volumes, and opens the wizard on step 1. Version 1 of the clone is
   created on its first save, so no version names the source's servers. It
   replaces the disabled Clone selected button.
+- SQL Server versions admin page (`/sql-versions`, Administrator only): the
+  lifecycle table with each version's last day of extended support, days
+  left, dbatools support, and whether step 2 offers it, warns, or hides it.
+  Edit per row and a form to add a version (`Set-SqlWizardAppSqlVersion`);
+  versions are never deleted. `Get-SqlWizardAppSqlVersion -IncludeUnavailable`
+  also lists the hidden versions.
 
 ### Fixed
 

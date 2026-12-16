@@ -69,6 +69,7 @@ function Get-SqlWizardSqlVersion {
             Name                = $row.Name
             ExtendedEnd         = $extendedEnd
             DaysLeft            = [int]($extendedEnd - $day).TotalDays
+            DbatoolsSupported   = [bool]$row.DbatoolsSupported
             IsAvailable         = $isAvailable
             EndOfSupportWarning = $isAvailable -and $extendedEnd -lt $day.AddMonths(12)
         }

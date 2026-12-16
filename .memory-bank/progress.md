@@ -182,7 +182,14 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   definition row). Design: clone = new definition with a draft of the latest
   version's answers, same node count, empty names and facts; v1 on first
   save (the data-layer Copy-SqlWizardDefinition saves v1 at once and stays
-  unused by the app). Spec W3 updated. 965 tests; deployed.
+  unused by the app). Spec W3 updated. 965 tests; deployed. User checked
+  Clone on LAB: everything works.
+- 2026-12-16: "Version admin page" of WP6 = admin page for the SQL Server
+  lifecycle table (spec Supported versions), not a definition history (I
+  had told the user the latter; corrected). Step 10 already shows changes
+  since the last version. Added /sql-versions (Set-SqlWizardAppSqlVersion,
+  Set-SqlWizardSqlVersion, Get-SqlWizardAppSqlVersion -IncludeUnavailable);
+  no delete. 989 tests; deployed.
 
 ## Stable capabilities
 
