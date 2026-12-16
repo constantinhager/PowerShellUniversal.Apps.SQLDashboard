@@ -1,0 +1,204 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'SqlWizardTestHelper.ps1')
+
+    # PowerShell Universal is not installed on build agents; stub its role commands so they can be mocked.
+    $script:stubbedCommands = foreach ($commandName in 'New-PSURole', 'Get-PSURole', 'Remove-PSURole') {
+        if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
+            $null = New-Item -Path "Function:\global:$commandName" -Value {
+                [CmdletBinding()]
+                param ($Name, $Description, $ClaimType, $ClaimValue, $Id)
+                throw 'Not mocked.'
+            }
+            $commandName
+        }
+    }
+
+    # Every table of the database; a refused call must leave all of them unchanged.
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package'
+    $script:getState = {
+        $state = [ordered]@{}
+        foreach ($table in $script:tables) {
+            $state[$table] = Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table $table
+        }
+        $state['PackageFiles'] = @(Get-ChildItem -Path $script:packagePath -File -Recurse -ErrorAction SilentlyContinue).Count
+        $state['Deactivated'] = @(InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
+                param ($Context)
+                Get-SqlWizardCustomer -Context $Context -IncludeDeactivated | Where-Object -Property Status -EQ 'Deactivated'
+            }).Count
+        # As JSON, so two states compare as one string.
+        $state | ConvertTo-Json -Compress
+    }
+}
+
+AfterAll {
+    foreach ($commandName in $script:stubbedCommands) {
+        Remove-Item -Path "Function:\global:$commandName" -ErrorAction SilentlyContinue
+    }
+    Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+# WP6 acceptance: a Reader cannot save, and a member of one customer sees nothing of another.
+# The cases go through the exported app commands the pages call, with the user from $User and $Roles.
+# The bundled native SQLite library is the Windows x64 build.
+Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWindows) {
+    BeforeAll {
+        $script:originalPath = Get-PSFConfigValue -FullName 'SqlInstallWizard.Database.Path'
+        $script:originalOutput = Get-PSFConfigValue -FullName 'SqlInstallWizard.Package.OutputPath'
+        $script:packagePath = Join-Path -Path $TestDrive -ChildPath 'packages'
+        $script:data = Initialize-SqlWizardTestDatabase -DatabasePath (Join-Path -Path $TestDrive -ChildPath 'app-isolation.db')
+        Set-PSFConfig -FullName 'SqlInstallWizard.Database.Path' -Value $script:data.DatabasePath
+        Set-PSFConfig -FullName 'SqlInstallWizard.Package.OutputPath' -Value $script:packagePath
+
+        # Contoso holds a definition with version 1, a package of it, and a changed draft that an author could save.
+        $script:version = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'SQL-Contoso'
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $null = New-SqlWizardAppPackage -DefinitionId $script:version.DefinitionId -Confirm:$false
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:version.DefinitionId -Step 8 -Value @{ maxDop = '2' } -CurrentStep 8 -Confirm:$false
+
+        $script:ids = @{
+            CustomerId   = $script:data.ContosoId
+            DefinitionId = $script:version.DefinitionId
+        }
+        $script:unknownIds = @{
+            CustomerId   = [guid]::NewGuid().ToString()
+            DefinitionId = [guid]::NewGuid().ToString()
+        }
+
+        # Commands that read or change customer data, with a call that takes the IDs to use.
+        $script:readCommands = [ordered]@{
+            'Get-SqlWizardAppDraft'   = { param ($Ids) Get-SqlWizardAppDraft -DefinitionId $Ids.DefinitionId }
+            'Get-SqlWizardAppReview'  = { param ($Ids) Get-SqlWizardAppReview -DefinitionId $Ids.DefinitionId }
+            'Get-SqlWizardAppPackage' = { param ($Ids) Get-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -IncludeContent }
+        }
+        $script:writeCommands = [ordered]@{
+            'New-SqlWizardAppDefinition' = { param ($Ids) New-SqlWizardAppDefinition -CustomerId $Ids.CustomerId -Name 'SQL-INTRUDER' -Confirm:$false }
+            'Save-SqlWizardAppDraft'     = { param ($Ids) Save-SqlWizardAppDraft -DefinitionId $Ids.DefinitionId -Step 8 -Value @{ maxDop = '4' } -CurrentStep 8 -Confirm:$false }
+            'Save-SqlWizardAppVersion'   = { param ($Ids) Save-SqlWizardAppVersion -DefinitionId $Ids.DefinitionId -Confirm:$false }
+            'New-SqlWizardAppPackage'    = { param ($Ids) New-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -Version 1 -Confirm:$false }
+        }
+        $script:adminCommands = [ordered]@{
+            'New-SqlWizardAppCustomer'     = { param ($Ids) New-SqlWizardAppCustomer -Name 'Intruder' -ReaderGroup 'BUILTIN\Users' -AuthorGroup 'BUILTIN\Administrators' -Confirm:$false }
+            'Disable-SqlWizardAppCustomer' = { param ($Ids) Disable-SqlWizardAppCustomer -Id $Ids.CustomerId -Confirm:$false }
+            'Enable-SqlWizardAppCustomer'  = { param ($Ids) Enable-SqlWizardAppCustomer -Id $Ids.CustomerId -Confirm:$false }
+        }
+        # Commands without customer data: they read reference data, the page, or a node, never a customer's records.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact'
+    }
+
+    BeforeEach {
+        Mock -ModuleName $script:moduleName -CommandName Get-PSURole -MockWith { }
+        Mock -ModuleName $script:moduleName -CommandName New-PSURole -MockWith { }
+        Mock -ModuleName $script:moduleName -CommandName Remove-PSURole -MockWith { }
+    }
+
+    AfterAll {
+        if ($script:originalPath) {
+            Set-PSFConfig -FullName 'SqlInstallWizard.Database.Path' -Value $script:originalPath
+        }
+        Set-PSFConfig -FullName 'SqlInstallWizard.Package.OutputPath' -Value $script:originalOutput
+    }
+
+    It 'Covers every exported app command' {
+        $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition') + $script:exemptCommands
+
+        $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
+    }
+
+    Context 'A Fabrikam author' {
+        BeforeAll {
+            $script:caller = @{ User = 'carol'; Roles = @('SqlWizard-User', 'Fabrikam-Author') }
+        }
+
+        It 'Sees neither the customer Contoso nor its definitions' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+
+            @(Get-SqlWizardAppCustomer).Name | Should -Be @('Fabrikam')
+            Get-SqlWizardAppDefinition | Should -BeNullOrEmpty
+            Get-SqlWizardAppDefinition -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+            Get-SqlWizardAppDefinition -Id $script:ids.DefinitionId | Should -BeNullOrEmpty
+        }
+
+        It 'Gets the same error from <_> for a Contoso definition as for an unknown one' -ForEach @('Get-SqlWizardAppDraft', 'Get-SqlWizardAppReview', 'Get-SqlWizardAppPackage') {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $command = $script:readCommands[$_]
+
+            $unknownError = { & $command $script:unknownIds } | Should -Throw -PassThru
+            { & $command $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+        }
+
+        It 'Cannot use <_> on Contoso, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage') {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $command = $script:writeCommands[$_]
+            $before = & $script:getState
+
+            $unknownError = { & $command $script:unknownIds } | Should -Throw -PassThru
+            { & $command $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+
+            & $script:getState | Should -BeExactly $before
+        }
+    }
+
+    Context 'A Contoso reader' {
+        BeforeAll {
+            $script:caller = @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+        }
+
+        It 'Sees the Contoso definition, its review, and its package, without the right to save' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+
+            @(Get-SqlWizardAppDefinition).Name | Should -Be @('SQL-Contoso')
+            (Get-SqlWizardAppDraft -DefinitionId $script:ids.DefinitionId).Permission | Should -Be 'Read'
+            (Get-SqlWizardAppReview -DefinitionId $script:ids.DefinitionId).CanSave | Should -BeFalse
+            @(Get-SqlWizardAppPackage -DefinitionId $script:ids.DefinitionId).Count | Should -Be 1
+        }
+
+        It 'Cannot use <_>, gets UnauthorizedAccessException, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage') {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $before = & $script:getState
+
+            { & $script:writeCommands[$_] $script:ids } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+        }
+    }
+
+    Context 'Users without the Administrator role' {
+        It '<User> cannot use <Command>, and nothing changes' -ForEach @(
+            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer') {
+                @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+                @{ Command = $command; User = 'dave'; Roles = @('SqlWizard-User') }
+            }
+        ) {
+            $before = & $script:getState
+
+            { & $script:adminCommands[$Command] $script:ids } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+            Should -Invoke -ModuleName $script:moduleName -CommandName New-PSURole -Times 0 -Exactly
+            Should -Invoke -ModuleName $script:moduleName -CommandName Remove-PSURole -Times 0 -Exactly
+        }
+    }
+
+    Context 'A user without customer roles' {
+        It 'Sees no customer and no definition' {
+            $User = 'dave'
+            $Roles = @('SqlWizard-User')
+
+            Get-SqlWizardAppCustomer | Should -BeNullOrEmpty
+            Get-SqlWizardAppDefinition | Should -BeNullOrEmpty
+            { Get-SqlWizardAppDraft -DefinitionId $script:ids.DefinitionId } | Should -Throw
+        }
+    }
+}

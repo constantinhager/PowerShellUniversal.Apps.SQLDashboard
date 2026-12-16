@@ -159,6 +159,11 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   tests; deployed. Mixed mode needs SecretManagement and a vault on the run
   host, which the lab scripts do not set up yet (user: not now). Spec:
   wizard experience describes the own step bar instead of New-UDStepper.
+- 2026-12-16: Slice 5 started on `ai/wp6-slice5`: AppIsolation.tests.ps1
+  runs every exported app command as a foreign author, a Reader, and a
+  non-administrator; refused calls change no table or package file; a new
+  app command without a case fails the test. Mutation check: breaking the
+  Author check fails 12 tests, breaking the membership check 7; 920 tests.
 
 ## Stable capabilities
 

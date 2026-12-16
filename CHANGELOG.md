@@ -164,6 +164,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run: gMSA and sysadmin group, SQL Server 2022 Developer media on the media
   share, the required modules on the run host, and a generated package on
   SQLLabRUN1.
+- Customer isolation tests through every exported app command: a member of
+  another customer gets the same error as for an unknown ID, a Reader gets
+  `UnauthorizedAccessException`, only an Administrator manages customers, and
+  a refused call changes no table and writes no package file. A test fails
+  when a new app command has no isolation case.
 
 ### Fixed
 
