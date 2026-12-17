@@ -194,6 +194,10 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   redrawn (start page with customer cards and menu, new
   wizard-00-definitions.svg, step 10 settings-by-step cards, step 11 package
   summary), made with a generator script and checked as PNG via Edge headless.
+- 2026-12-17: N3 timing test `lab/Measure-SqlWizardStepValidation.ps1` on
+  SQLLabPSU1: 20 runs per step, medians 13-22 ms, highest p95 53 ms (step 2);
+  WP6 done. The lab VMs were off after a host restart; Import-Lab hung until
+  they ran again.
 
 ## Stable capabilities
 
@@ -201,5 +205,5 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
 
 ## Open work
 
-- WP6 slice 5 (version page, clone, N3 timing, isolation checks).
+- Merge WP6 slice 5 (`ai/wp6-slice5`) after the user checks it; then WP7.
 - Create a remote.

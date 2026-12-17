@@ -521,6 +521,16 @@ only.
 | Integration | Generate, run from the run host, run again, force a reboot, run Pester end-state tests | `tests/Integration`, LAB only |
 | UI | Manual walkthrough with the wireframes as reference; timing test of step validation | WP6 and WP8 |
 
+The timing test is `lab/Measure-SqlWizardStepValidation.ps1`. On the PSU
+host it imports the installed app module in a new PowerShell 7 process, uses
+a temporary database, and times the command each step runs when the
+engineer leaves it: `Save-SqlWizardAppDraft` for steps 1 to 6 and 8, and
+`Get-SqlWizardAppReview` (plus `Get-SqlWizardAppPackage` for step 11) for
+steps 10 and 11. It measures the module command, not the browser round trip.
+LAB result (2026-12-17, module 0.2.0, 20 runs per step after one warm-up run,
+all input valid): the medians were 13 to 22 ms, and the highest 95th
+percentile was 53 ms (step 2). N3 asks for under 2 seconds, so it is met.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).

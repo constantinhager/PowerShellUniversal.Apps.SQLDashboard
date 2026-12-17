@@ -191,6 +191,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   versions are never deleted. The menu groups Customers and SQL Server
   versions under Administration. `Get-SqlWizardAppSqlVersion -IncludeUnavailable`
   also lists the hidden versions.
+- Timing test `lab/Measure-SqlWizardStepValidation.ps1` for requirement N3: it
+  times the validation of every wizard step 20 times on the lab's PSU host
+  and fails when a 95th percentile reaches 2 seconds.
 
 ### Fixed
 
