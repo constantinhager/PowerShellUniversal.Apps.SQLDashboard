@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-16
+last-verified: 2026-12-17
 owner: active-agent
 source: repository evidence
 ---
@@ -81,8 +81,10 @@ highest 95th percentile 53 ms), which closes WP6. The user checked
 slice 5 (menu group, spec pictures) and it is merged into `main`
 (2026-12-17). WP7 slice 1 on `ai/wp7-delivery`: daily backup (script and
 schedule), data folder ACL, file share feed install with the N8 file check,
-README install/backup/remove; next the user checks it on LAB. Slice 2 (Azure
-Artifacts and ACR) waits until the user has a feed and a registry. The sa
+README install/backup/remove; checked by the user on LAB (Manage > Modules
+finds the module with `*SQLDashboard*`) and merged into `main` (2026-12-17,
+fast-forward 002ef9c). Next: WP8. Slice 2 (Azure Artifacts and ACR) waits
+until the user has a feed and a registry. The sa
 secret on the run host (SecretManagement vault) waits for WP8 (user, not
 now).
 

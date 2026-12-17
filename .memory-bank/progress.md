@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-16
+last-verified: 2026-12-17
 owner: active-agent
 source: repository evidence
 ---
@@ -9,8 +9,8 @@ source: repository evidence
 
 ## Current status
 
-Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
-`main`; WP7 and WP8 open.
+Implementation phase. WP0, LAB, S1, WP1 to WP6, and WP7 slice 1 on `main`;
+WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 
 ## Recent milestones
 
@@ -213,6 +213,9 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   (deploy script), Discover search `SQLDashboard` fails in PSResourceGet
   1.1.1/1.2.1 ("Could not parse version"); full name or `*SQLDashboard*`
   works. README, spec, plan updated.
+- 2026-12-17: Discover finds the module with `*SQLDashboard*` (user);
+  `ai/wp7-delivery` merged into `main` (fast-forward 002ef9c). WP7 slice 1
+  closed.
 
 ## Stable capabilities
 
