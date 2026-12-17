@@ -583,7 +583,19 @@ the token from the Azure CLI for the registry's subscription. LAB result
 (2026-12-17, Basic registry `sqlwizardlab41da` in `rg-sqlwizard-lab`, package
 `0.2.0-ai`): 368 files equal after install and after removal, `.universal` and
 `lib\e_sqlite3.dll` present, HTTP 404/302/404/302, no secret left on the PSU
-host. The registry is deleted after the slice (user decision).
+host. The registry and its resource group were deleted after the slice (user
+decision).
+
+For Azure Artifacts the user stored the PAT in a SecretStore vault on the
+Hyper-V host; the script publishes with it and hands it to the PSU host the
+same way as the ACR token. PSResourceGet 1.2.1 on the PSU host has no
+`-CredentialProvider` parameter and asked for the Azure Artifacts Credential
+Provider on the `pkgs.dev.azure.com` URL even with `CredentialInfo` set;
+`Save-PSResource -Credential` avoids that. LAB result (2026-12-17, feed
+`sqlwizard` in project `constantinhager/sqlwizard`, package `0.2.0-ai`): 368
+files equal after install and after removal, `.universal` and
+`lib\e_sqlite3.dll` present, HTTP 404/302/404/302, no secret left on the PSU
+host. WP7 is done.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
@@ -601,7 +613,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | 5: only supported SQL versions appear in step 2 | WP2 unit test with a fixed date |
 | 7: installing the app leaves other PSU resources unchanged | WP7 hash comparison of `Repository` by `lab/Test-SqlWizardFeedInstall.ps1`; passed on LAB 2026-12-17 (the `Get-PSU*` export needs an app token, see WP7 above) |
 | 8, partly: no generated file contains a secret | WP4 secret scan test; the pipeline validate stage follows in phase 4 |
-| 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed; file share passed on LAB 2026-12-17 (script and Manage > Modules), ACR passed on LAB 2026-12-17 (script, admin install), Azure Artifacts follows in WP7 slice 2 |
+| 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed; file share passed on LAB 2026-12-17 (script and Manage > Modules), ACR and Azure Artifacts passed on LAB 2026-12-17 (script, admin install); results in the WP7 notes above |
 | 17: one customer's members see nothing of another customer | WP1 unit tests; WP6 check with two customers |
 
 ## Risks

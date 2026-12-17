@@ -216,6 +216,12 @@ Delivered as a Universal module. Full rationale lives in the spec.
   the dev PC Az PowerShell and the Azure CLI are signed in to different
   tenants, so lab scripts take the token from `az account get-access-token
   --subscription <registry's>`.
+- PSResourceGet 1.2.1 and Azure Artifacts: on a `pkgs.dev.azure.com` URL it
+  asks for the (unsupported) Azure Artifacts Credential Provider even with
+  `CredentialInfo`; it has no `-CredentialProvider` parameter. Pass
+  `-Credential` (PAT as password) to Find/Save/Publish; Publish also needs
+  any `-ApiKey`. The Azure CLI token is not accepted by the DevOps org
+  `constantinhager`; use the PAT for the REST API too.
 - Probing a PSU URL from PowerShell 7 over HTTP: `Invoke-WebRequest` refuses
   default credentials without `-AllowUnencryptedAuthentication` and throws on
   a redirect even with `-MaximumRedirection 0`; `HttpClient` with

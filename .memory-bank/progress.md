@@ -226,6 +226,11 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   `SqlWizardLocal`. ACR `sqlwizardlab41da` (rg-sqlwizard-lab, Germany West
   Central): feed check passed on LAB (368 files, 404/302/404/302, no secret
   left). Azure Artifacts waits for the user's organization name and PAT.
+- 2026-12-17: Azure Artifacts feed `sqlwizard` created in
+  `constantinhager/sqlwizard` (REST API with the PAT); feed check passed on
+  LAB after passing `-Credential` to Save-PSResource (368 files,
+  404/302/404/302, no secret left). ACR resource group `rg-sqlwizard-lab`
+  deleted. WP7 done.
 
 ## Stable capabilities
 

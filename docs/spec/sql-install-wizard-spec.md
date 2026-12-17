@@ -1427,7 +1427,7 @@ flowchart LR
 
   | Feed | Registration | Notes |
   | --- | --- | --- |
-  | Azure Artifacts | NuGet v3 URL of the feed | Credential through a PAT or the Azure Artifacts credential provider |
+  | Azure Artifacts | NuGet v3 URL of the feed | PAT with Packaging read, write and manage as `-Credential`. PSResourceGet does not support the Azure Artifacts credential provider, yet 1.2.1 asks for it on a `pkgs.dev.azure.com` URL when only `-CredentialInfo` is set, so pass the credential explicitly (checked on LAB 2026-12-17) |
   | File share | UNC path, for example `\\psrepo\modules` | No server needed; share ACLs control publish and read |
   | Azure Container Registry | `https://<name>.azurecr.io` | Needs PSResourceGet 1.1.1 or later; `AcrPull` to read, `AcrPush` to publish. Signs in through the Azure CLI or Az PowerShell, or through `-CredentialInfo` with an Azure access token as secret and the tenant ID as secret name; ACR refuses a token of another tenant (checked on LAB 2026-12-17) |
 

@@ -221,7 +221,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lab/Test-SqlWizardFeedInstall.ps1 -Feed Acr|AzureArtifacts` publishes the
   package to Azure Container Registry or an Azure Artifacts feed and runs the
   install check from there; the PSU host holds the token or PAT only during
-  the check. README section on installing from ACR.
+  the check. README sections on installing from ACR and from Azure
+  Artifacts.
 
 ### Fixed
 

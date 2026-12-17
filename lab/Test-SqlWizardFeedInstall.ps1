@@ -17,7 +17,9 @@
         - AzureArtifacts publishes it to the Azure Artifacts feed -FeedUri
           (NuGet v3 URL) with the PSCredential (user name and PAT) stored in
           -CredentialVault under -CredentialSecretName, unless the feed
-          already holds that version. The PSU host gets the same credential.
+          already holds that version. The PSU host gets the same credential
+          and passes it to Save-PSResource, because PSResourceGet 1.2.1
+          otherwise asks for the Azure Artifacts Credential Provider.
 
         For the Azure feeds the PSU host keeps the token or credential in a
         SecretStore vault of the lab account, which PSResourceGet reads
@@ -195,6 +197,12 @@ $phases = {
             else {
                 $secretName = 'SqlWizardLabFeedCredential'
                 Set-Secret -Vault $vaultName -Name $secretName -Secret ([pscredential]::new($secretInput.Name, $secureSecret))
+                # For an Azure Artifacts URL PSResourceGet looks for the Azure Artifacts Credential Provider unless told not to.
+                $hasCredentialProvider = (Get-Command -Name Register-PSResourceRepository).Parameters.ContainsKey('CredentialProvider')
+                Write-Information -MessageData "PSResourceGet $((Get-Module -Name Microsoft.PowerShell.PSResourceGet).Version), -CredentialProvider: $hasCredentialProvider" -InformationAction Continue
+                if ($hasCredentialProvider) {
+                    $registerParameters.CredentialProvider = 'None'
+                }
             }
             $registerParameters.CredentialInfo = [Microsoft.PowerShell.PSResourceGet.UtilClasses.PSCredentialInfo]::new($vaultName, $secretName)
         }
@@ -264,6 +272,11 @@ $phases = {
         }
         if ($Prerelease) {
             $saveParameters.Prerelease = $true
+        }
+        if ($secretInput.Kind -eq 'Credential') {
+            # PSResourceGet 1.2.1 asks the Azure Artifacts Credential Provider for a pkgs.dev.azure.com URL
+            # despite the CredentialInfo; an explicit credential takes precedence.
+            $saveParameters.Credential = Get-Secret -Vault $vaultName -Name $secretName
         }
         Save-PSResource @saveParameters
     }

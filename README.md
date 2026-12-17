@@ -76,6 +76,24 @@ repository with `-CredentialInfo`
 `([Microsoft.PowerShell.PSResourceGet.UtilClasses.PSCredentialInfo]::new('<vault>', '<tenant ID>'))`.
 The token expires after about an hour.
 
+### Install from Azure Artifacts
+
+Use the NuGet v3 URL of the feed and a PAT with the scope **Packaging: read,
+write & manage**, as a PSCredential with any user name:
+
+```powershell
+$feedUri = 'https://pkgs.dev.azure.com/<organization>/<project>/_packaging/<feed>/nuget/v3/index.json'
+$credential = Get-Credential -UserName 'pat' -Message 'Azure Artifacts PAT as password'
+Register-PSResourceRepository -Name SqlWizardArtifacts -Uri $feedUri -Trusted
+Publish-PSResource -NupkgPath .\output\PowerShellUniversal.Apps.SQLDashboard.<version>.nupkg -Repository SqlWizardArtifacts -Credential $credential -ApiKey 'AzureArtifacts'
+Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardArtifacts -Credential $credential -Prerelease -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+```
+
+Pass `-Credential` on every call. PSResourceGet does not support the Azure
+Artifacts Credential Provider, but version 1.2.1 still asks for it on a
+`pkgs.dev.azure.com` URL when the repository only names the PAT through
+`-CredentialInfo`. Azure Artifacts ignores the API key; NuGet needs one.
+
 ### Install through Manage > Modules
 
 **Manage > Modules > Sources** lists the PSResourceGet repositories of the
