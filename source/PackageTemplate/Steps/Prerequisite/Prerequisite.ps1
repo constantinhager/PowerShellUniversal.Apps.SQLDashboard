@@ -47,7 +47,9 @@ function Get-SqlStepPrerequisiteFinding {
         by the step; every other finding needs the node owner. The TCP port
         of the definition must be free, or used by this instance itself (a
         rerun); another instance or program on it would make the install or
-        the service start fail later.
+        the service start fail later. Every chosen optional tool needs a
+        source the run host can read (see Get-SqlStepOptionalToolSource), or
+        the run would fail at its last step.
 
     .PARAMETER Context
         Run context of the node.
@@ -94,6 +96,12 @@ function Get-SqlStepPrerequisiteFinding {
             }
             $owner = if (@($user.ServiceName).Count -gt 0) { "service $(@($user.ServiceName) -join ', ') ($($user.ProcessName), process $($user.ProcessId))" } else { "$($user.ProcessName) (process $($user.ProcessId))" }
             [pscustomobject]@{ Fixable = $false; Message = "TCP port $port is already in use by $owner; choose another port in the definition." }
+        }
+    }
+
+    if (Test-SqlStepOptionalToolApplicable -Context $Context) {
+        foreach ($source in @(Get-SqlStepOptionalToolSource -Context $Context | Where-Object -FilterScript { $_.Problem })) {
+            [pscustomobject]@{ Fixable = $false; Message = $source.Problem }
         }
     }
 

@@ -404,6 +404,7 @@ is refused on save.
 | 5 | nodes: `Volumes` | Volume check per node: drive letter and size in GB for each drive the paths use; a node without volumes is not checked |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
 | 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
+| 8 | `toolsPath` | Optional UNC folder with `<Tool>.zip` for each chosen tool; needed when the run host has no internet |
 
 ## Built-in steps for standalone
 
@@ -597,7 +598,8 @@ files equal after install and after removal, `.universal` and
 `lib\e_sqlite3.dll` present, HTTP 404/302/404/302, no secret left on the PSU
 host. WP7 is done.
 
-WP8 runs in three slices (user decisions 2026-12-17). Slice 1 prepares the
+WP8 runs in four slices (user decisions 2026-12-17; slice 4 added the same
+day, see below). Slice 1 prepares the
 lab with `lab/Initialize-SqlWizardAcceptance.ps1`: the gMSA `sqlsvc2` for
 SQLLabSQL2, the run host's modules and its access to both nodes and the
 media share, and the Hyper-V checkpoint `BeforeWP8` of both SQL nodes. Slice
@@ -645,6 +647,18 @@ all end-state tests passed. Wizard step 6 gained **Check in AD**, which showed
 the held SPN as a conflict on LAB. The acceptance script now works through one
 remote session per machine, because `Invoke-LabCommand` and
 `Copy-LabFileItem` hung now and then, and writes to `lab\results\wp8`.
+
+Slice 4 tests the optional tools of step 8, which no acceptance criterion
+covered and which had run only in unit tests (user decision 2026-12-17). The
+review found that the OptionalTool step let dbatools download sp_WhoIsActive
+and the First Responder Kit from GitHub, against N5 (offline media). The
+definition now has `toolsPath`, an optional UNC folder with the GitHub
+downloads as `<Tool>.zip`, which the step passes as `-LocalFile`; without it,
+dbatools behaves as before, and the Prerequisite step stops the run when a
+tool has no archive, no cached copy, and no route to github.com. On LAB the
+user adds all three tools and the media share's tools folder to
+`WP8-Virtual` (v4); the package runs twice on SQLLabSQL1: run 1 installs the
+three tools, run 2 changes nothing.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

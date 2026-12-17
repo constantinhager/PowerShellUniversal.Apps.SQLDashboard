@@ -79,6 +79,7 @@ Describe 'Test-SqlWizardDefinition' -Tag 'Unit' {
             tempDbFileSizeMB   = 1024
             errorLogCount      = 30
             optionalTools      = @('MaintenanceSolution', 'WhoIsActive')
+            toolsPath          = '\\fileserver\media\SqlTools'
         }
 
         Get-TestDefinitionError -Change $change | Should -BeNullOrEmpty
@@ -95,6 +96,7 @@ Describe 'Test-SqlWizardDefinition' -Tag 'Unit' {
         @{ Case = 'a version past extended support'; Arguments = @{ SqlVersion = '2016' }; ExpectedStep = 2; ExpectedField = 'sqlVersion' }
         @{ Case = 'an unknown edition'; Arguments = @{ Change = @{ edition = 'Web' } }; ExpectedStep = 2; ExpectedField = 'edition' }
         @{ Case = 'media on a local path'; Arguments = @{ Change = @{ mediaPath = 'D:\media' } }; ExpectedStep = 2; ExpectedField = 'mediaPath' }
+        @{ Case = 'tool archives on a local path'; Arguments = @{ Change = @{ toolsPath = 'D:\tools' } }; ExpectedStep = 8; ExpectedField = 'toolsPath' }
         @{ Case = 'features without the engine'; Arguments = @{ Change = @{ features = @('FullText') } }; ExpectedStep = 3; ExpectedField = 'features' }
         @{ Case = 'an unknown feature'; Arguments = @{ Change = @{ features = @('Engine', 'PolyBase') } }; ExpectedStep = 3; ExpectedField = 'features' }
         @{ Case = 'an invalid instance name'; Arguments = @{ Change = @{ instanceName = 'Sales-1' } }; ExpectedStep = 3; ExpectedField = 'instanceName' }

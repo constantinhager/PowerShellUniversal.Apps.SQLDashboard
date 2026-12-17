@@ -34,6 +34,7 @@
 
         Copies the newest built module to SQLLabPSU1 of the lab SqlWizardLab.
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseUsingScopeModifierInNewRunspaces', '', Justification = 'The remote script blocks declare their values with param() and get them through -ArgumentList.')]
 [CmdletBinding()]
 param (
     [Parameter()]
@@ -92,11 +93,12 @@ if ((Get-LabVM).Name -notcontains $psuHost) {
 Write-Information -MessageData "Starting $psuHost if needed and waiting until it is reachable." -InformationAction Continue
 Start-LabVM -ComputerName $psuHost -Wait
 Wait-LabVM -ComputerName $psuHost -TimeoutInMinutes 10
+# One plain remote session: Invoke-LabCommand and Copy-LabFileItem hung now and then on the Hyper-V host (2026-12-17).
+$session = New-LabPSSession -ComputerName $psuHost
 
 Write-Information -MessageData 'Stopping PowerShell Universal and removing the old module folder.' -InformationAction Continue
-# AutomatedLab calls Invoke-Command from its own module scope, so $using: cannot see this script's variables.
 # PSU host processes keep the module's DLLs loaded, so PSU must stop before the old folder can be removed.
-Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universal and remove $moduleName $version" -ArgumentList $destinationFolder, $version -ScriptBlock {
+Invoke-Command -Session $session -ArgumentList $destinationFolder, $version -ScriptBlock {
     param ($DestinationFolder, $Version)
 
     # Stop-Service waits forever on a service that hangs in StopPending; wait with a limit instead.
@@ -123,7 +125,7 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName "Stop PowerShell Universa
 }
 
 Write-Information -MessageData "Copying $ModuleVersionPath to $psuHost." -InformationAction Continue
-Copy-LabFileItem -Path $ModuleVersionPath -ComputerName $psuHost -DestinationFolderPath $destinationFolder -Recurse
+Copy-Item -ToSession $session -Path $ModuleVersionPath -Destination $destinationFolder -Recurse -Force
 
 # The app imports the modules of Data\AppDependencies.psd1 itself, in at least their MinimumVersion; PSU loads them from the same repository folder.
 # The build fetches the newest version into output\RequiredModules, and that one is copied.
@@ -140,7 +142,7 @@ foreach ($dependencyName in @($appDependencies.Keys)) {
     }
     $dependencyFolder = "C:\ProgramData\UniversalAutomation\Repository\Modules\$($requirement.ModuleName)"
     Write-Information -MessageData "Copying $($requirement.ModuleName) $($dependency.Name) to $psuHost." -InformationAction Continue
-    Invoke-LabCommand -ComputerName $psuHost -ActivityName "Replace $($requirement.ModuleName) $($dependency.Name)" -NoDisplay -ArgumentList $dependencyFolder, $dependency.Name -ScriptBlock {
+    Invoke-Command -Session $session -ArgumentList $dependencyFolder, $dependency.Name -ScriptBlock {
         param ($DependencyFolder, $Version)
         $versionFolder = Join-Path -Path $DependencyFolder -ChildPath $Version
         if (Test-Path -LiteralPath $versionFolder) {
@@ -148,9 +150,9 @@ foreach ($dependencyName in @($appDependencies.Keys)) {
         }
         $null = New-Item -Path $DependencyFolder -ItemType Directory -Force
     }
-    Copy-LabFileItem -Path $dependency.FullName -ComputerName $psuHost -DestinationFolderPath $dependencyFolder -Recurse
+    Copy-Item -ToSession $session -Path $dependency.FullName -Destination $dependencyFolder -Recurse -Force
 }
-Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -PassThru -ArgumentList $destinationFolder, $version, $moduleName -ScriptBlock {
+Invoke-Command -Session $session -ArgumentList $destinationFolder, $version, $moduleName -ScriptBlock {
     param ($DestinationFolder, $Version, $ModuleName)
     $versionFolder = Join-Path -Path $DestinationFolder -ChildPath $Version
     [pscustomobject]@{
@@ -162,7 +164,7 @@ Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Verify copied module' -P
 
 # PSU logs only "could not be loaded" when the import fails; a separate process shows the real error.
 Write-Information -MessageData "Importing $moduleName in a new PowerShell 7 process on $psuHost." -InformationAction Continue
-$importCheck = Invoke-LabCommand -ComputerName $psuHost -ActivityName "Import $moduleName" -PassThru -NoDisplay -ArgumentList $moduleName -ScriptBlock {
+$importCheck = Invoke-Command -Session $session -ArgumentList $moduleName -ScriptBlock {
     param ($ModuleName)
 
     $command = @"
@@ -192,7 +194,7 @@ if ($importCheck.Count -eq 0 -or $importCheck[0] -ne 'Succeeded') {
 
 # PSU picks up a module copied into Repository\Modules only when it starts.
 Write-Information -MessageData 'Starting PowerShell Universal and waiting for port 5000.' -InformationAction Continue
-Invoke-LabCommand -ComputerName $psuHost -ActivityName 'Start PowerShell Universal' -ScriptBlock {
+Invoke-Command -Session $session -ScriptBlock {
     Start-Service -Name PowerShellUniversal
     $deadline = (Get-Date).AddMinutes(3)
     while (-not (Test-NetConnection -ComputerName localhost -Port 5000 -InformationLevel Quiet -WarningAction SilentlyContinue)) {

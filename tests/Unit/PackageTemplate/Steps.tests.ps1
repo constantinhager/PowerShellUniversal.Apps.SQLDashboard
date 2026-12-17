@@ -89,6 +89,19 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             }
         }
 
+        It 'Stops before setup when a chosen tool has no source' {
+            $context = New-SqlInstallTestContext -Settings @{ optionalTools = @('WhoIsActive') }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo) } -ScriptBlock {
+                param ($Context, $Info)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
+                Mock -CommandName Get-SqlStepOptionalToolSource -MockWith { [pscustomobject]@{ Tool = 'WhoIsActive'; LocalFile = $null; Problem = 'WhoIsActive has no source.' } }
+
+                Test-SqlStepPrerequisite -Context $Context | Should -BeFalse
+                { Set-SqlStepPrerequisite -Context $Context } | Should -Throw 'WhoIsActive has no source.'
+            }
+        }
+
         It 'Passes on a rerun when the instance itself listens on the TCP port (<Instance>)' -ForEach @(
             @{ Instance = 'MSSQLSERVER'; Service = 'MSSQLSERVER' }
             @{ Instance = 'VA'; Service = 'MSSQL$VA' }
@@ -495,11 +508,78 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 Mock -CommandName Invoke-DbaQuery -ParameterFilter { $SqlParameter.Name -eq 'dbo.sp_WhoIsActive' } -MockWith { [System.DBNull]::Value }
                 Mock -CommandName Install-DbaMaintenanceSolution -MockWith { }
                 Mock -CommandName Install-DbaWhoIsActive -MockWith { }
+                Mock -CommandName Get-DbatoolsConfigValue -MockWith { 'TestDrive:\dbatools' }
+                Mock -CommandName Test-SqlStepOptionalToolGitHub -MockWith { $true }
 
                 Test-SqlStepOptionalTool -Context $Context | Should -BeFalse
                 (Set-SqlStepOptionalTool -Context $Context).Message | Should -Be 'Installed WhoIsActive.'
-                Should -Invoke -CommandName Install-DbaWhoIsActive -Times 1 -Exactly -ParameterFilter { $Database -eq 'master' }
+                Should -Invoke -CommandName Install-DbaWhoIsActive -Times 1 -Exactly -ParameterFilter { $Database -eq 'master' -and -not $LocalFile }
                 Should -Invoke -CommandName Install-DbaMaintenanceSolution -Times 0 -Exactly
+            }
+        }
+
+        It 'Installs from the archive in toolsPath' {
+            $toolsPath = Join-Path -Path $TestDrive -ChildPath 'tools'
+            $null = New-Item -Path $toolsPath -ItemType Directory -Force
+            Set-Content -LiteralPath (Join-Path -Path $toolsPath -ChildPath 'FirstResponderKit.zip') -Value 'zip'
+            $context = New-SqlInstallTestContext -Settings @{ optionalTools = @('FirstResponderKit'); toolsPath = $toolsPath }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Expected = (Join-Path -Path $toolsPath -ChildPath 'FirstResponderKit.zip') } -ScriptBlock {
+                param ($Context, $Expected)
+                Mock -CommandName Connect-SqlInstallInstance -MockWith { 'connection' }
+                Mock -CommandName Invoke-DbaQuery -MockWith { [System.DBNull]::Value }
+                Mock -CommandName Install-DbaFirstResponderKit -MockWith { }
+                Mock -CommandName Test-SqlStepOptionalToolGitHub -MockWith { throw 'GitHub must not be asked when toolsPath is set.' }
+
+                (Set-SqlStepOptionalTool -Context $Context).Message | Should -Be 'Installed FirstResponderKit.'
+                Should -Invoke -CommandName Install-DbaFirstResponderKit -Times 1 -Exactly -ParameterFilter { $LocalFile -eq $Expected }
+            }
+        }
+
+        It 'Finds no source for <Case>' -ForEach @(
+            @{ Case = 'a missing archive in toolsPath'; Settings = @{ optionalTools = @('WhoIsActive'); toolsPath = 'TestDrive:\empty' }; GitHub = $true; Message = 'The archive TestDrive:\empty\WhoIsActive.zip for WhoIsActive is missing*' }
+            @{ Case = 'a download without GitHub or a cached copy'; Settings = @{ optionalTools = @('WhoIsActive') }; GitHub = $false; Message = 'WhoIsActive is downloaded from GitHub, but the run host cannot reach github.com*set Tool archives in step 8*' }
+        ) {
+            $context = New-SqlInstallTestContext -Settings $Settings
+            Invoke-InSqlInstall -Parameters @{ Context = $context; GitHub = $GitHub; Message = $Message } -ScriptBlock {
+                param ($Context, $GitHub, $Message)
+                Mock -CommandName Get-DbatoolsConfigValue -MockWith { 'TestDrive:\dbatools' }
+                Mock -CommandName Test-SqlStepOptionalToolGitHub -MockWith { $GitHub }
+                Mock -CommandName Connect-SqlInstallInstance -MockWith { 'connection' }
+                Mock -CommandName Invoke-DbaQuery -MockWith { [System.DBNull]::Value }
+                Mock -CommandName Install-DbaWhoIsActive -MockWith { }
+
+                (Get-SqlStepOptionalToolSource -Context $Context).Problem | Should -BeLike $Message
+                { Set-SqlStepOptionalTool -Context $Context } | Should -Throw $Message
+                Should -Invoke -CommandName Install-DbaWhoIsActive -Times 0 -Exactly
+            }
+        }
+
+        It 'Needs no source for <Case>' -ForEach @(
+            @{ Case = 'the maintenance solution, which ships with dbatools'; Tool = 'MaintenanceSolution'; Cached = $false }
+            @{ Case = 'a tool in the dbatools cache'; Tool = 'WhoIsActive'; Cached = $true }
+        ) {
+            if ($Cached) {
+                $null = New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'dbatools\WhoIsActive') -ItemType Directory -Force
+            }
+            $context = New-SqlInstallTestContext -Settings @{ optionalTools = @($Tool) }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Data = (Join-Path -Path $TestDrive -ChildPath 'dbatools') } -ScriptBlock {
+                param ($Context, $Data)
+                Mock -CommandName Get-DbatoolsConfigValue -MockWith { $Data }
+                Mock -CommandName Test-SqlStepOptionalToolGitHub -MockWith { $false }
+
+                $source = Get-SqlStepOptionalToolSource -Context $Context
+                $source.Problem | Should -BeNullOrEmpty
+                $source.LocalFile | Should -BeNullOrEmpty
+                Should -Invoke -CommandName Test-SqlStepOptionalToolGitHub -Times 0 -Exactly
+            }
+        }
+
+        It 'Asks GitHub once per node run' {
+            $context = New-SqlInstallTestContext
+            $context.Cache['GitHubReachable'] = $false
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Test-SqlStepOptionalToolGitHub -Context $Context | Should -BeFalse
             }
         }
     }

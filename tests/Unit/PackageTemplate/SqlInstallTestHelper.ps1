@@ -33,9 +33,10 @@ function Import-SqlInstallTestStub {
         'Set-DbaErrorLogConfig'        = 'SqlInstance, LogCount, [switch]$EnableException'
         'Restart-DbaService'           = 'SqlInstance, Type, [pscredential]$Credential, [switch]$Force, [switch]$EnableException'
         'Invoke-DbaQuery'              = 'SqlInstance, Database, Query, SqlParameter, As, [switch]$EnableException'
-        'Install-DbaMaintenanceSolution' = 'SqlInstance, Database, [switch]$EnableException'
-        'Install-DbaWhoIsActive'       = 'SqlInstance, Database, [switch]$EnableException'
-        'Install-DbaFirstResponderKit' = 'SqlInstance, Database, [switch]$EnableException'
+        'Install-DbaMaintenanceSolution' = 'SqlInstance, Database, LocalFile, [switch]$EnableException'
+        'Install-DbaWhoIsActive'       = 'SqlInstance, Database, LocalFile, [switch]$EnableException'
+        'Install-DbaFirstResponderKit' = 'SqlInstance, Database, LocalFile, [switch]$EnableException'
+        'Get-DbatoolsConfigValue'      = 'FullName'
     }
 
     $code = foreach ($name in $stubs.Keys) {

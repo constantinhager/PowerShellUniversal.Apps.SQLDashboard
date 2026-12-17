@@ -276,3 +276,15 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 
 - WP7: Universal module packaging, install paths, data folder ACL, daily backup (N8).
 - Create a remote.
+- 2026-12-17: WP8 slice 4 on `ai/wp8-optional-tools` (user OK): optional
+  tools never ran on LAB, and OptionalTool let dbatools download
+  sp_WhoIsActive and the First Responder Kit from GitHub (N5). New answer
+  `toolsPath` (step 8 "Tool archives", UNC, profile-settable) with
+  `<Tool>.zip` = GitHub branch zips, passed as -LocalFile; Prerequisite
+  stops on a missing archive, or on a download with no cache and no
+  github.com (maintenance solution ships with dbatools). Lab:
+  Publish-SqlWizardToolArchive.ps1 put the zips on
+  \\SQLLabPSU1\Media\SqlTools; RUN1 has internet, so LAB proves the archive
+  route only. Copy-SqlWizardModule.ps1 moved to one session (hung at the
+  first Invoke-LabCommand; PSU was not stopped). 1064 tests. Next: user
+  makes WP8-Virtual v4 (three tools, toolsPath), two runs on SQL1.

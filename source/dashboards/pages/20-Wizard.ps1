@@ -538,6 +538,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor)
                                 New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
                             }
+                            & $fieldRow 'Tool archives' { New-UDTextbox -Id 'wizard-toolsPath' -OnBlur $recheckOnBlur -Value $answers['toolsPath'] -Placeholder '\\fileserver\media\SqlTools' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; UNC folder with MaintenanceSolution.zip, WhoIsActive.zip, and FirstResponderKit.zip (GitHub downloads). Needed when the run host has no internet.'
                         }
                         10 {
                             New-UDTypography -Text '10  Review and validate' -Variant 'h6' -GutterBottom

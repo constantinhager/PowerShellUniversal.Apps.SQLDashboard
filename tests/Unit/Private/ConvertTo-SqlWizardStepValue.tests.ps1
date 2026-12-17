@@ -117,10 +117,11 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
             $network.registerSpn | Should -BeFalse
             $network.tlsThumbprint | Should -BeNullOrEmpty
 
-            $configuration = ConvertTo-SqlWizardStepValue -Step 8 -Value @{ maxMemoryMB = '4096'; maxDop = ''; optionalTools = @() }
+            $configuration = ConvertTo-SqlWizardStepValue -Step 8 -Value @{ maxMemoryMB = '4096'; maxDop = ''; optionalTools = @(); toolsPath = ' \\fileserver\media\SqlTools ' }
             $configuration.maxMemoryMB | Should -Be 4096
             $configuration.maxDop | Should -BeNullOrEmpty
             $configuration.optionalTools | Should -BeNullOrEmpty
+            $configuration.toolsPath | Should -Be '\\fileserver\media\SqlTools'
         }
     }
 }
