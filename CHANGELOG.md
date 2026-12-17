@@ -229,9 +229,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package from the app twice on the run host and reports the checks. It
   removes the package's checkpoints from an earlier run first, so run 1
   tests every step.
+- Wizard step 6: **Check in AD** looks up, as the PSU service account, which
+  AD account holds each SPN the install will register
+  (`Get-SqlWizardAppSpnCheck`). An SPN that another account holds shows as a
+  conflict, with the `setspn -D` and `setspn -S` commands for the AD team;
+  nothing is changed in AD.
+- Package Prerequisite step: stops before the install when another
+  program, for example another SQL Server instance, already listens on the
+  definition's TCP port.
 
 ### Fixed
 
+- Package Spn step: when AD refuses an SPN, for example because another
+  account already holds it, `Set-DbaSpn` returns `IsSet` false without an
+  error, so the step reported only that its test still found a difference.
+  It now reads the result and warns with the account that holds the SPN and
+  the `setspn -D` and `setspn -S` commands. It never removes an SPN from
+  another account.
+- Package checkpoint: a failed run left its checkpoint in progress, so the
+  next run skipped every completed step without testing it, also after the
+  node was fixed or restored. A failed run now ends its checkpoint and the
+  next run tests every step; only a run that stopped without a result
+  resumes. A pending SQL Server service restart carries over.
 - Wizard: the list of fields to check no longer stays after a fix until the
   next Next or Save draft. While it shows, leaving a text field saves the
   step and checks it again; Look up on step 1 saves the facts it reads at

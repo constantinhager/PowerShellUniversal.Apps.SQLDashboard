@@ -36,6 +36,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo) } -ScriptBlock {
                 param ($Context, $Info)
                 Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
                 Test-SqlStepPrerequisite -Context $Context | Should -BeTrue
             }
         }
@@ -49,6 +50,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo @Info); Message = $Message } -ScriptBlock {
                 param ($Context, $Info, $Message)
                 Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
                 Test-SqlStepPrerequisite -Context $Context | Should -BeFalse
                 { Set-SqlStepPrerequisite -Context $Context } | Should -Throw $Message
             }
@@ -59,7 +61,45 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo -PendingReboot $true) } -ScriptBlock {
                 param ($Context, $Info)
                 Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
                 (Set-SqlStepPrerequisite -Context $Context).RebootRequired | Should -BeTrue
+            }
+        }
+
+        It 'Stops when another instance listens on the TCP port' {
+            $context = New-SqlInstallTestContext -Settings @{ instanceName = 'VA'; tcpPort = 1433 }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo) } -ScriptBlock {
+                param ($Context, $Info)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { [pscustomobject]@{ ProcessId = 4321; ProcessName = 'sqlservr'; ServiceName = @('MSSQLSERVER') } } -ParameterFilter { $Port -eq 1433 }
+
+                Test-SqlStepPrerequisite -Context $Context | Should -BeFalse
+                { Set-SqlStepPrerequisite -Context $Context } | Should -Throw '*TCP port 1433 is already in use by service MSSQLSERVER (sqlservr, process 4321); choose another port*'
+            }
+        }
+
+        It 'Names a program without a service that listens on the TCP port' {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo) } -ScriptBlock {
+                param ($Context, $Info)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { [pscustomobject]@{ ProcessId = 77; ProcessName = 'node'; ServiceName = @() } }
+
+                { Set-SqlStepPrerequisite -Context $Context } | Should -Throw '*TCP port 14330 is already in use by node (process 77)*'
+            }
+        }
+
+        It 'Passes on a rerun when the instance itself listens on the TCP port (<Instance>)' -ForEach @(
+            @{ Instance = 'MSSQLSERVER'; Service = 'MSSQLSERVER' }
+            @{ Instance = 'VA'; Service = 'MSSQL$VA' }
+        ) {
+            $context = New-SqlInstallTestContext -Settings @{ instanceName = $Instance }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo); Service = $Service } -ScriptBlock {
+                param ($Context, $Info, $Service)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { [pscustomobject]@{ ProcessId = 4321; ProcessName = 'sqlservr'; ServiceName = @($Service) } }
+
+                Test-SqlStepPrerequisite -Context $Context | Should -BeTrue
             }
         }
     }
@@ -330,11 +370,53 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 param ($Context)
                 Mock -CommandName Test-DbaSpn -MockWith { [pscustomobject]@{ InstanceName = 'MSSQLSERVER'; IsSet = $false; RequiredSPN = 'MSSQLSvc/SQLN1.contoso.com:14330'; InstanceServiceAccount = 'CONTOSO\sqldev01$' } }
                 Mock -CommandName Set-DbaSpn -MockWith { throw 'Insufficient access rights' }
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { }
 
                 $result = Set-SqlStepSpn -Context $Context
 
                 $result.Status | Should -Be 'Warning'
-                $result.Message | Should -BeLike '*setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
+                $result.Message | Should -BeLike '*may lack the rights*setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
+            }
+        }
+
+        It 'Reports the account that holds an SPN when Set-DbaSpn returns IsSet false without throwing' {
+            $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Test-DbaSpn -MockWith { [pscustomobject]@{ InstanceName = 'MSSQLSERVER'; IsSet = $false; RequiredSPN = 'MSSQLSvc/SQLN1.contoso.com:14330'; InstanceServiceAccount = 'CONTOSO\sqldev01$' } }
+                Mock -CommandName Set-DbaSpn -MockWith { [pscustomobject]@{ Name = $SPN; ServiceAccount = $ServiceAccount; IsSet = $false; Notes = 'Failed to add SPN' } }
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { 'SQLN1$' }
+
+                $result = Set-SqlStepSpn -Context $Context
+
+                $result.Status | Should -Be 'Warning'
+                $result.Message | Should -BeLike '*MSSQLSvc/SQLN1.contoso.com:14330 is registered on SQLN1$, so AD refuses it for CONTOSO\sqldev01$*'
+                $result.Message | Should -BeLike '*setspn -D MSSQLSvc/SQLN1.contoso.com:14330 SQLN1$; setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
+            }
+        }
+
+        It 'Reports nothing when Set-DbaSpn registers every SPN' {
+            $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Test-DbaSpn -MockWith { [pscustomobject]@{ InstanceName = 'MSSQLSERVER'; IsSet = $false; RequiredSPN = 'MSSQLSvc/SQLN1.contoso.com:14330'; InstanceServiceAccount = 'CONTOSO\sqldev01$' } }
+                Mock -CommandName Set-DbaSpn -MockWith { [pscustomobject]@{ Name = $SPN; ServiceAccount = $ServiceAccount; IsSet = $true } }
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { throw 'must not search AD' }
+
+                (Set-SqlStepSpn -Context $Context).Count | Should -Be 0
+            }
+        }
+
+        It 'Expects the SPNs of <ServiceAccount> on <Expected>' -ForEach @(
+            @{ ServiceAccount = 'CONTOSO\sqldev01$'; Expected = 'sqldev01$' }
+            @{ ServiceAccount = 'CONTOSO\svc-sql'; Expected = 'svc-sql' }
+            @{ ServiceAccount = 'NT Service\MSSQL$VA'; Expected = 'SQLN1$' }
+            @{ ServiceAccount = 'LocalSystem'; Expected = 'SQLN1$' }
+        ) {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context; ServiceAccount = $ServiceAccount; Expected = $Expected } -ScriptBlock {
+                param ($Context, $ServiceAccount, $Expected)
+                Get-SqlStepSpnAccountName -Context $Context -ServiceAccount $ServiceAccount | Should -Be $Expected
             }
         }
     }

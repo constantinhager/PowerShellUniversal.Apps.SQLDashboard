@@ -448,27 +448,65 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             $engineAccount = $answers['engineAccount']
                             $spnAccount = if ($engineAccount -is [System.Collections.IDictionary] -and $engineAccount['type'] -ne 'Virtual' -and $engineAccount['name']) { $engineAccount['name'] } else { 'computer account' }
                             $spnMode = if ($answers['registerSpn'] -eq $false) { 'Verify only' } else { 'Register, else report' }
+                            $spnRows = @(foreach ($node in $nodes) {
+                                    $hostName = if ($answers['domain']) { "$($node['ComputerName']).$($answers['domain'])" } else { $node['ComputerName'] }
+                                    $instanceSpn = if ($instanceName -eq 'MSSQLSERVER') { "MSSQLSvc/$hostName" } else { "MSSQLSvc/$($hostName):$instanceName" }
+                                    "MSSQLSvc/$($hostName):$port"
+                                    $instanceSpn
+                                })
                             New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
                                 New-UDElement -Tag 'thead' -Content {
                                     New-UDElement -Tag 'tr' -Content {
-                                        foreach ($header in 'SPN', 'Account', 'Mode') {
+                                        foreach ($header in 'SPN', 'Account', 'Mode', 'In AD') {
                                             New-UDElement -Tag 'th' -Attributes $headStyle -Content { $header }
                                         }
                                     }
                                 }
                                 New-UDElement -Tag 'tbody' -Content {
-                                    foreach ($node in $nodes) {
-                                        $hostName = if ($answers['domain']) { "$($node['ComputerName']).$($answers['domain'])" } else { $node['ComputerName'] }
-                                        $instanceSpn = if ($instanceName -eq 'MSSQLSERVER') { "MSSQLSvc/$hostName" } else { "MSSQLSvc/$($hostName):$instanceName" }
-                                        foreach ($spn in @("MSSQLSvc/$($hostName):$port", $instanceSpn)) {
-                                            New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $spn }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $spnAccount }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $spnMode }
-                                            }
+                                    for ($spnIndex = 0; $spnIndex -lt $spnRows.Count; $spnIndex++) {
+                                        $spn = $spnRows[$spnIndex]
+                                        New-UDElement -Tag 'tr' -Content {
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $spn }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $spnAccount }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $spnMode }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDElement -Tag 'span' -Id "wizard-spn-$spnIndex-ad" -Content { 'Not checked' } }
                                         }
                                     }
                                 }
+                            }
+                            New-UDElement -Tag 'div' -Id 'wizard-spn-advice' -Content { }
+                            if ($isAuthor -and $nodes.Count -gt 0 -and $answers['domain']) {
+                                New-UDButton -Text 'Check in AD' -Variant 'outlined' -Size 'small' -ShowLoading -OnClick {
+                                    $computerNames = @($nodes | ForEach-Object -Process { [string]$_['ComputerName'] })
+                                    $engine = if ($engineAccount -is [System.Collections.IDictionary]) { $engineAccount } else { @{ type = 'Virtual' } }
+                                    try {
+                                        $checks = @(Get-SqlWizardAppSpnCheck -Domain $answers['domain'] -ComputerName $computerNames -InstanceName $instanceName -TcpPort ([int]$port) -EngineAccount $engine)
+                                        for ($checkIndex = 0; $checkIndex -lt $checks.Count; $checkIndex++) {
+                                            $check = $checks[$checkIndex]
+                                            $text = switch ($check.Status) {
+                                                'Free' { 'Not registered yet' }
+                                                'Registered' { 'Registered on the service account' }
+                                                default { "Conflict: on $(@($check.Holder) -join ', ')" }
+                                            }
+                                            Set-UDElement -Id "wizard-spn-$checkIndex-ad" -Content { $text }
+                                        }
+                                        $conflicts = @($checks | Where-Object -FilterScript { $_.Status -eq 'Conflict' })
+                                        Set-UDElement -Id 'wizard-spn-advice' -Content {
+                                            if ($conflicts.Count -gt 0) {
+                                                $commands = @($conflicts | ForEach-Object -Process { $_.Command; "setspn -S $($_.Spn) $(if ($engine['type'] -eq 'Virtual') { "$($_.ComputerName)`$" } else { $engine['name'] })" })
+                                                New-UDAlert -Severity 'warning' -Title 'Another account holds some of these SPNs' -Content {
+                                                    New-UDTypography -Text 'AD refuses a duplicate SPN, so the install cannot register them and reports a warning. Ask the AD team to move them before the install:' -Variant 'body2'
+                                                    New-UDElement -Tag 'pre' -Attributes @{ style = @{ margin = '8px 0 0 0'; whiteSpace = 'pre-wrap' } } -Content { $commands -join "`n" }
+                                                }
+                                            }
+                                        }
+                                        Show-UDToast -Message $(if ($conflicts.Count -gt 0) { "$($conflicts.Count) SPN(s) are held by another account." } else { 'No SPN is held by another account.' })
+                                    }
+                                    catch {
+                                        Show-UDToast -Message $_.Exception.Message -Duration 10000
+                                    }
+                                }
+                                New-UDTypography -Text 'Reads AD as the PSU service account; nothing is changed. Uses the saved port and accounts.' -Variant 'caption' -Sx @{ color = 'text.secondary'; ml = 1 }
                             }
                         }
                         8 {

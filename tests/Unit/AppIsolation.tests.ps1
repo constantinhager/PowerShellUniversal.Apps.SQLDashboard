@@ -90,8 +90,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppCustomer'     = { param ($Ids) Set-SqlWizardAppCustomer -Id $Ids.CustomerId -ReaderGroup 'BUILTIN\Users' -Confirm:$false }
             'Set-SqlWizardAppSqlVersion'   = { param ($Ids) Set-SqlWizardAppSqlVersion -Version '2030' -ExtendedEnd '2040-01-01' -DbatoolsSupported $true -Confirm:$false }
         }
-        # Commands without customer data: they read reference data, the page, or a node, never a customer's records.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact'
+        # Commands without customer data: they read reference data, the page, a node, or AD, never a customer's records.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck'
     }
 
     BeforeEach {

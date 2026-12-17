@@ -1,3 +1,42 @@
+function Get-SqlStepPrerequisitePortUser {
+    <#
+    .SYNOPSIS
+        Lists the processes on the node that listen on a TCP port, with their services.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Port
+        TCP port to look at.
+
+    .EXAMPLE
+        Get-SqlStepPrerequisitePortUser -Context $Context -Port 1433
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [int]
+        $Port
+    )
+
+    Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $Port -ScriptBlock {
+        param ($TcpPort)
+        $processIds = @(Get-NetTCPConnection -LocalPort $TcpPort -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+        foreach ($processId in $processIds) {
+            [pscustomobject]@{
+                ProcessId   = [int]$processId
+                ProcessName = [string](Get-Process -Id $processId -ErrorAction SilentlyContinue).ProcessName
+                ServiceName = @(Get-CimInstance -ClassName Win32_Service -Filter "ProcessId = $processId" | ForEach-Object -Process { [string]$_.Name })
+            }
+        }
+    }
+}
+
 function Get-SqlStepPrerequisiteFinding {
     <#
     .SYNOPSIS
@@ -5,7 +44,10 @@ function Get-SqlStepPrerequisiteFinding {
 
     .DESCRIPTION
         Returns one finding per problem. Only a pending restart can be fixed
-        by the step; every other finding needs the node owner.
+        by the step; every other finding needs the node owner. The TCP port
+        of the definition must be free, or used by this instance itself (a
+        rerun); another instance or program on it would make the install or
+        the service start fail later.
 
     .PARAMETER Context
         Run context of the node.
@@ -40,6 +82,19 @@ function Get-SqlStepPrerequisiteFinding {
     $systemDrive = $info.Volumes | Where-Object -FilterScript { $_.Letter -eq 'C' } | Select-Object -First 1
     if ($systemDrive -and $systemDrive.FreeGB -lt 6) {
         [pscustomobject]@{ Fixable = $false; Message = "Drive C: has $($systemDrive.FreeGB) GB free; setup needs at least 6 GB." }
+    }
+
+    $port = $Context.Settings['tcpPort']
+    if ($port) {
+        $instanceName = [string]$Context.Settings['instanceName']
+        $ownService = if ($instanceName -eq 'MSSQLSERVER') { 'MSSQLSERVER' } else { "MSSQL`$$instanceName" }
+        foreach ($user in @(Get-SqlStepPrerequisitePortUser -Context $Context -Port ([int]$port))) {
+            if (@($user.ServiceName) -contains $ownService) {
+                continue
+            }
+            $owner = if (@($user.ServiceName).Count -gt 0) { "service $(@($user.ServiceName) -join ', ') ($($user.ProcessName), process $($user.ProcessId))" } else { "$($user.ProcessName) (process $($user.ProcessId))" }
+            [pscustomobject]@{ Fixable = $false; Message = "TCP port $port is already in use by $owner; choose another port in the definition." }
+        }
     }
 
     if ($info.PendingReboot) {

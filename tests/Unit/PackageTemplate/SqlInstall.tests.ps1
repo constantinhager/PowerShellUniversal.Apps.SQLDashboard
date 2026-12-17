@@ -286,7 +286,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             }
         }
 
-        It 'Stops at a failed step and resumes after the completed steps in the next run' {
+        It 'Stops at a failed step and tests every step again in the next run' {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Mock -CommandName Test-SqlStepErrorLog -MockWith { $false }
                 Mock -CommandName Set-SqlStepErrorLog -MockWith { throw 'access denied' }
@@ -301,11 +301,14 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $first.Error | Should -Match 'ErrorLog failed: access denied'
             $first.Steps.Step | Should -Be @('PowerPlan', 'ErrorLog')
             $checkpoint = Get-Content -LiteralPath (Join-Path -Path $script:runRoot -ChildPath 'state\SQLN1.json') -Raw | ConvertFrom-Json
-            $checkpoint.Status | Should -Be 'InProgress'
+            $checkpoint.Status | Should -Be 'Failed'
             $checkpoint.CompletedSteps | Should -Be @('PowerPlan')
 
+            # The node was restored in between: the power plan differs again and must be set again.
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
-                Mock -CommandName Test-SqlStepPowerPlan -MockWith { throw 'must not be tested again' }
+                $script:powerPlanSet = $false
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $script:powerPlanSet }
+                Mock -CommandName Set-SqlStepPowerPlan -MockWith { $script:powerPlanSet = $true; @{} }
                 Mock -CommandName Test-SqlStepErrorLog -MockWith { $true }
             }
             $second = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
@@ -314,7 +317,39 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             }
 
             $second.Status | Should -Be 'Succeeded'
-            $second.Steps.Status | Should -Be @('Resumed', 'NoChange', 'NoChange')
+            $second.Steps.Status | Should -Be @('Changed', 'NoChange', 'NoChange')
+        }
+
+        It 'Resumes after the completed steps when the last run stopped without a result' {
+            $statePath = Join-Path -Path $script:runRoot -ChildPath 'state\SQLN1.json'
+            $null = New-Item -Path (Split-Path -Path $statePath -Parent) -ItemType Directory -Force
+            @{ ContentHash = $script:nodeParameters.Package.ContentHash; Status = 'InProgress'; CompletedSteps = @('PowerPlan'); RestartSqlService = $false } |
+                ConvertTo-Json | Set-Content -LiteralPath $statePath
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { throw 'must not be tested again' }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot)
+                Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -Be 'Succeeded'
+            $result.Steps.Status | Should -Be @('Resumed', 'NoChange', 'NoChange')
+        }
+
+        It 'Keeps a pending service restart from a failed run' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $statePath = Join-Path -Path $TestDrive -ChildPath 'failed.json'
+                Set-Content -LiteralPath $statePath -Value (@{ ContentHash = 'abc'; Status = 'Failed'; CompletedSteps = @('Network'); RestartSqlService = $true } | ConvertTo-Json)
+
+                $state = Get-SqlInstallCheckpoint -Path $statePath -ContentHash 'abc'
+                $state.Resumed | Should -BeFalse
+                $state.CompletedSteps.Count | Should -Be 0
+                $state.RestartSqlService | Should -BeTrue
+
+                (Get-SqlInstallCheckpoint -Path $statePath -ContentHash 'other').RestartSqlService | Should -BeFalse
+            }
         }
 
         It 'Fails a step whose test still finds a difference after Set' {

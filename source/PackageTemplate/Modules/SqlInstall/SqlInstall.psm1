@@ -1313,8 +1313,11 @@ function Get-SqlInstallCheckpoint {
 
     .DESCRIPTION
         A checkpoint resumes only an unfinished run of the same package
-        content. After a completed run, or for other content, every step is
-        tested again.
+        content, one that stopped without a result (for example because the
+        run host restarted). After a completed or a failed run, or for other
+        content, every step is tested again: the node may have been fixed or
+        restored since. A failed run of the same content still passes on a
+        pending SQL Server service restart.
 
     .PARAMETER Path
         Checkpoint file of the node.
@@ -1355,6 +1358,9 @@ function Get-SqlInstallCheckpoint {
             }
             $state.RestartSqlService = [bool]$saved['RestartSqlService']
             $state.Resumed = $true
+        }
+        elseif ($saved['ContentHash'] -eq $ContentHash -and $saved['Status'] -eq 'Failed') {
+            $state.RestartSqlService = [bool]$saved['RestartSqlService']
         }
     }
     $state
@@ -1716,6 +1722,16 @@ function Invoke-SqlInstallNode {
         $errorMessage = $_.Exception.Message
     }
     finally {
+        # A failed run is finished: the next run tests every step again instead of resuming.
+        if ($status -ceq 'Failed' -and -not $preview) {
+            $state.Status = 'Failed'
+            try {
+                Save-SqlInstallCheckpoint -Path $statePath -State $state
+            }
+            catch {
+                Write-PSFMessage -Level Warning -Message "[$computerName] Could not write the checkpoint: $($_.Exception.Message)" -Tag $computerName
+            }
+        }
         if ($context -and $context.Session) {
             Remove-PSSession -Session $context.Session -ErrorAction SilentlyContinue -WhatIf:$false
         }

@@ -22,6 +22,95 @@ function Get-SqlStepSpnMissing {
         Where-Object -FilterScript { $_.InstanceName -eq $Context.Settings['instanceName'] -and -not $_.IsSet }
 }
 
+function Get-SqlStepSpnHolder {
+    <#
+    .SYNOPSIS
+        Returns the sAMAccountName of every AD account that holds a service principal name.
+
+    .DESCRIPTION
+        Searches the domain of the definition over LDAP, as the run identity
+        or with the -Credential of the run. Any domain account may read
+        servicePrincipalName, so the search needs no extra rights.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Spn
+        Service principal name to look for.
+
+    .EXAMPLE
+        Get-SqlStepSpnHolder -Context $Context -Spn 'MSSQLSvc/SQL01.contoso.com:1433'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Spn
+    )
+
+    # RFC 4515: escape the characters an LDAP filter value must not hold literally.
+    $value = $Spn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
+    $path = "LDAP://$($Context.Settings['domain'])"
+    $root = if ($Context.Credential) {
+        [System.DirectoryServices.DirectoryEntry]::new($path, $Context.Credential.UserName, $Context.Credential.GetNetworkCredential().Password)
+    }
+    else {
+        [System.DirectoryServices.DirectoryEntry]::new($path)
+    }
+    $searcher = [System.DirectoryServices.DirectorySearcher]::new($root, "(servicePrincipalName=$value)", [string[]]@('sAMAccountName'))
+    try {
+        foreach ($entry in $searcher.FindAll()) {
+            [string]$entry.Properties['samaccountname'][0]
+        }
+    }
+    finally {
+        $searcher.Dispose()
+        $root.Dispose()
+    }
+}
+
+function Get-SqlStepSpnAccountName {
+    <#
+    .SYNOPSIS
+        Returns the sAMAccountName that should hold the SPNs of the instance.
+
+    .DESCRIPTION
+        A virtual account or a built-in account registers its SPNs on the
+        node's computer account; a domain account or gMSA on itself.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER ServiceAccount
+        Service account of the instance, as Test-DbaSpn reports it.
+
+    .EXAMPLE
+        Get-SqlStepSpnAccountName -Context $Context -ServiceAccount 'CONTOSO\sqldev01$'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]
+        $ServiceAccount
+    )
+
+    if ([string]::IsNullOrWhiteSpace($ServiceAccount) -or $ServiceAccount -match '^(NT Service|NT AUTHORITY)\\' -or $ServiceAccount -in 'LocalSystem', 'LocalService', 'NetworkService') {
+        return "$($Context.ComputerName)$"
+    }
+    ($ServiceAccount -split '\\')[-1]
+}
+
 function Test-SqlStepSpnApplicable {
     <#
     .SYNOPSIS
@@ -72,9 +161,13 @@ function Set-SqlStepSpn {
         Registers the missing service principal names.
 
     .DESCRIPTION
-        When the run identity has no right to write them in Active Directory,
-        returns a warning with the setspn commands for the AD team instead of
-        failing (spec: Execute where possible, otherwise Verify and report).
+        When an SPN cannot be registered, returns a warning with the setspn
+        commands for the AD team instead of failing (spec: Execute where
+        possible, otherwise Verify and report). Set-DbaSpn does not throw
+        when AD refuses an SPN, for example because another account already
+        holds it; it returns IsSet false, so the step reads its result. An
+        SPN that another account holds is never removed from that account:
+        the warning names the account and the setspn -D command.
 
     .PARAMETER Context
         Run context of the node.
@@ -91,21 +184,44 @@ function Set-SqlStepSpn {
     )
 
     $credential = Get-SqlInstallCredentialParameter -Context $Context
-    $failed = [System.Collections.Generic.List[string]]::new()
+    $missing = 0
+    $conflicts = [System.Collections.Generic.List[string]]::new()
+    $commands = [System.Collections.Generic.List[string]]::new()
     foreach ($spn in Get-SqlStepSpnMissing -Context $Context) {
         if (-not $PSCmdlet.ShouldProcess($spn.RequiredSPN, "Register for $($spn.InstanceServiceAccount)")) {
             continue
         }
+        $registered = $false
         try {
-            $null = Set-DbaSpn -SPN $spn.RequiredSPN -ServiceAccount $spn.InstanceServiceAccount @credential -EnableException -Confirm:$false
+            $result = @(Set-DbaSpn -SPN $spn.RequiredSPN -ServiceAccount $spn.InstanceServiceAccount @credential -EnableException -Confirm:$false)
+            $registered = $result.Count -gt 0 -and @($result | Where-Object -FilterScript { -not $_.IsSet }).Count -eq 0
         }
         catch {
-            $failed.Add("setspn -S $($spn.RequiredSPN) $($spn.InstanceServiceAccount)")
+            Write-PSFMessage -Level Verbose -Message "Set-DbaSpn $($spn.RequiredSPN): $($_.Exception.Message)" -Tag $Context.ComputerName
         }
+        if ($registered) {
+            continue
+        }
+
+        $missing++
+        $account = $spn.InstanceServiceAccount
+        $owner =Get-SqlStepSpnAccountName -Context $Context -ServiceAccount $spn.InstanceServiceAccount
+        $holders = @(try {
+                Get-SqlStepSpnHolder -Context $Context -Spn $spn.RequiredSPN | Where-Object -FilterScript { $_ -and $_ -ne $owner }
+            }
+            catch {
+                Write-PSFMessage -Level Verbose -Message "Could not search AD for $($spn.RequiredSPN): $($_.Exception.Message)" -Tag $Context.ComputerName
+            })
+        foreach ($holder in $holders) {
+            $conflicts.Add("$($spn.RequiredSPN) is registered on $holder")
+            $commands.Add("setspn -D $($spn.RequiredSPN) $holder")
+        }
+        $commands.Add("setspn -S $($spn.RequiredSPN) $($spn.InstanceServiceAccount)")
     }
 
-    if ($failed.Count -gt 0) {
-        return @{ Status = 'Warning'; Message = "The run identity cannot register $($failed.Count) SPN(s). Ask the AD team to run: $($failed -join '; ')" }
+    if ($missing -gt 0) {
+        $reason = if ($conflicts.Count -gt 0) { "$($conflicts -join '; '), so AD refuses it for $account." } else { 'The run identity may lack the rights in AD.' }
+        return @{ Status = 'Warning'; Message = "Could not register $missing SPN(s). $reason Ask the AD team to run: $($commands -join '; ')" }
     }
     @{}
 }
