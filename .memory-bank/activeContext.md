@@ -93,9 +93,13 @@ sqlsvc2$) both pass (run 1 installs, run 2 changes nothing, 6/6 end-state
 tests, no secret); results in lab\results\wp8. WP8 slice 3 done
 (2026-12-17): Spn step fails on an SPN held by another account, warns on
 missing rights; failed run ends its checkpoint; Prerequisite port check;
-wizard step 6 Check in AD; all checked on LAB. Next: user's OK to merge
-`ai/wp8-lab-install`, close phase 1 (acceptance table), delete the
-BeforeWP8 checkpoints, write the phase 2 plan. The sa secret on the run host
+wizard step 6 Check in AD; all checked on LAB. Merged into main
+(fast-forward, 162a4d1; no remote) and BeforeWP8 checkpoints deleted
+(2026-12-17, user OK). Open before closing phase 1: the OptionalTool step
+(step 8 tools) was never run on LAB, and no acceptance criterion or later
+phase covers it; it calls Install-Dba* without -LocalFile, so it downloads
+from GitHub at run time (conflicts with N5, offline). Proposed WP8 slice 4;
+waiting for the user. Then close phase 1 and write the phase 2 plan. The sa secret on the run host
 (SecretManagement vault) waits (user, not now).
 
 Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note
