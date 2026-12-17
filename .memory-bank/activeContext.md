@@ -86,8 +86,11 @@ finds the module with `*SQLDashboard*`) and merged into `main` (2026-12-17,
 fast-forward 002ef9c). WP7 slice 2 on `ai/wp7-azure`: ACR and Azure Artifacts passed
 on LAB; the ACR resource group is deleted; the Artifacts feed
 `constantinhager/sqlwizard/sqlwizard` stays, PAT in the local vault
-`SqlWizardLocal` (secret `SqlWizardArtifactsPat`). WP7 done. Next: merge
-`ai/wp7-azure` after the user's OK, then WP8. The sa
+`SqlWizardLocal` (secret `SqlWizardArtifactsPat`). WP7 done and merged. WP8 slice 1 done on `ai/wp8-lab-install`
+(lab prepared, checkpoints BeforeWP8). Next, slice 2: the user builds
+WP8-Gmsa (SQL2, default instance, gMSA sqlsvc2) and WP8-Virtual (SQL1,
+named instance VA, port 14330) in the app and downloads both packages; then
+run lab/Invoke-SqlWizardAcceptanceRun.ps1 per package. The sa
 secret on the run host (SecretManagement vault) waits for WP8 (user, not
 now).
 

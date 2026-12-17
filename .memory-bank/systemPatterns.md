@@ -80,6 +80,10 @@ Delivered as a Universal module. Full rationale lives in the spec.
    `param ()` block, never `$using:` (AutomatedLab invokes from its own module
    scope). Post-deployment steps are idempotent, so a rerun completes an
    existing lab; MSI installs wait for the `Global\_MSIExecute` mutex (1618).
+   Start PowerShell 7 inside `Invoke-LabCommand` with a script string or a
+   temp `.ps1` and `-File`; `pwsh -Command { scriptblock }` without `-args`
+   hung on SQLLabRUN1 (2026-12-17). From SQLLabRUN1 the second hop to the
+   SQL nodes and the media share works in the AutomatedLab session.
 1. PSU picks up a module copied into `Repository\Modules` only after a
    service restart (verified on LAB). Loaded DLLs lock the module folder, so
    stop PSU before replacing or removing it, then start it.

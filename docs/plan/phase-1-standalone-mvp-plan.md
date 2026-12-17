@@ -597,6 +597,20 @@ files equal after install and after removal, `.universal` and
 `lib\e_sqlite3.dll` present, HTTP 404/302/404/302, no secret left on the PSU
 host. WP7 is done.
 
+WP8 runs in three slices (user decisions 2026-12-17). Slice 1 prepares the
+lab with `lab/Initialize-SqlWizardAcceptance.ps1`: the gMSA `sqlsvc2` for
+SQLLabSQL2, the run host's modules and its access to both nodes and the
+media share, and the Hyper-V checkpoint `BeforeWP8` of both SQL nodes. Slice
+2 runs two definitions that the user builds in the app and downloads: a gMSA
+default instance on SQLLabSQL2 (criterion 1) and a virtual-account named
+instance `VA` on port 14330 on SQLLabSQL1, next to the WP5 default instance
+(criterion 2). `lab/Invoke-SqlWizardAcceptanceRun.ps1` runs each package
+twice on SQLLabRUN1 (the second run is criterion 3), reads the service
+accounts, and copies the logs to `output\wp8`. Slice 3 fixes what the runs
+find and closes phase 1. SQLLabSQL2 held a virtual-account default instance
+from a test on 2026-12-16 (checkpoint `VirtualAccount`); it was restored to
+the checkpoint `WP5-accepted` before `BeforeWP8` was taken (user decision).
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).

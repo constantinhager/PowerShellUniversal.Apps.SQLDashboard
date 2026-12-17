@@ -231,6 +231,16 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   LAB after passing `-Credential` to Save-PSResource (368 files,
   404/302/404/302, no secret left). ACR resource group `rg-sqlwizard-lab`
   deleted. WP7 done.
+- 2026-12-17: `ai/wp7-azure` merged into `main` (78b161b). WP8 slice 1 on
+  `ai/wp8-lab-install`: Initialize-SqlWizardAcceptance.ps1 (gMSA sqlsvc2 for
+  SQL2, run host modules and access, checkpoints BeforeWP8) and
+  Invoke-SqlWizardAcceptanceRun.ps1 (two runs, service accounts, logs to
+  output\wp8). Decisions: gMSA default instance on SQL2, virtual-account
+  named instance VA (port 14330) on SQL1, checkpoints, script runs the
+  packages. SQL2 had a virtual-account default instance (checkpoint
+  VirtualAccount, 2026-12-16); restored to WP5-accepted (user), BeforeWP8
+  retaken. Lab checkpoints: Baseline, WP5-accepted, VirtualAccount (SQL2),
+  BeforeWP8.
 
 ## Stable capabilities
 
