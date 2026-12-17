@@ -9,6 +9,17 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-17: WP8 slice 4 (optional tools) done on `ai/wp8-optional-tools`,
+not merged: admin page Tool archives (GitHub download, upload, GitHub
+version column), packages carry `Tools/<Tool>.zip`, Generate stops on a
+missing archive. `WP8-Virtual-v6-BA2FE55FEEF1` passed offline on LAB (RUN1
+github.com blocked in hosts and no cached sp_WhoIsActive; run 1 installed
+WhoIsActive from the package, run 2 no change, 6/6; block removed). Next:
+merge after the user's OK, then close phase 1 (acceptance table) and write
+the phase 2 plan. sa secret (SecretManagement) still parked.
+
+Older notes below are history.
+
 WP6 on `ai/wp6-app-pages`, slice 1 done (not merged): exported app commands
 `Get-SqlWizardAppCustomer`, `Get-SqlWizardAppDefinition`,
 `New-SqlWizardAppCustomer` (user from caller `$User`/`$Roles` via

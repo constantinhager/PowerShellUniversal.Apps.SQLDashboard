@@ -663,8 +663,14 @@ package without it leaves the tool to dbatools, and the Prerequisite step
 stops the run when the run host then has no cached copy and no route to
 github.com. On LAB the user filled the page from GitHub and by upload, saw
 Generate refuse a definition whose tool had no archive, and generated
-`WP8-Virtual` v6; it runs twice on SQLLabSQL1 like v5. At the user's request
-the page also shows whether GitHub has a newer version of each archive.
+`WP8-Virtual` v6, whose package carries `Tools/MaintenanceSolution.zip`,
+`Tools/WhoIsActive.zip`, and `Tools/FirstResponderKit.zip`. For an offline
+proof SQLLabRUN1 had github.com blocked in its hosts file and no cached
+sp_WhoIsActive, and sp_WhoIsActive was dropped on SQLLabSQL1. On 2026-12-17
+`WP8-Virtual-v6-BA2FE55FEEF1` passed: run 1 "Installed WhoIsActive." from
+the package's archive, run 2 changed nothing, 6/6 end-state tests in both
+runs; the block was removed afterwards. At the user's request the page also
+shows whether GitHub has a newer version of each archive.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

@@ -308,3 +308,10 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   -CheckGitHub -> Current/Newer/Unknown/Missing/NotChecked + compare link.
   Stored archives on PSU1 = current heads. 1143 tests; deployed.
   Next: v6 two runs on SQL1.
+- 2026-12-17: WP8-Virtual-v6-BA2FE55FEEF1 (carries Tools/*.zip) passed
+  offline: RUN1 hosts blocked github.com/api/codeload/objects, RUN1 dbatools
+  WhoIsActive cache deleted, sp_WhoIsActive dropped on SQLLabSQL1\VA; run 1
+  "Installed WhoIsActive." from the package archive, run 2 NoChange, 6/6.
+  Hosts block removed afterwards (github HTTP 200 from RUN1 in pwsh 7).
+  Lesson: a reachability probe in a lab remote session runs in Windows
+  PowerShell 5.1 (no HttpClient.Send); call pwsh inside the session.
