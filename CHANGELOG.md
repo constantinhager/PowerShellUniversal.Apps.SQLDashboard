@@ -194,6 +194,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Timing test `lab/Measure-SqlWizardStepValidation.ps1` for requirement N3: it
   times the validation of every wizard step 20 times on the lab's PSU host
   and fails when a 95th percentile reaches 2 seconds.
+- `Backup-SqlWizardDatabase` writes a copy of the database with `VACUUM INTO`
+  to `%ProgramData%\SqlInstallWizard\backups` and deletes backups older than
+  14 days (settings `SqlInstallWizard.Backup.Path` and
+  `SqlInstallWizard.Backup.RetentionDays`); a failed backup deletes none.
+  `.universal/scripts.ps1` registers it as a PSU script in the app's
+  environment.
+- At app start, the data folders (database, packages, backups, logs) get an
+  ACL without inherited entries: full control for the PSU service account,
+  administrators, and SYSTEM only. When that fails, the app still starts and
+  logs a warning.
 
 ### Fixed
 

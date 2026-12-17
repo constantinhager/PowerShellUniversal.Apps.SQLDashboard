@@ -4,6 +4,8 @@ BeforeDiscovery {
         @{ RelativePath = '.universal/dashboards.ps1' }
         @{ RelativePath = '.universal/environments.ps1' }
         @{ RelativePath = '.universal/roles.ps1' }
+        @{ RelativePath = '.universal/scripts.ps1' }
+        @{ RelativePath = '.universal/schedules.ps1' }
         @{ RelativePath = 'dashboards/App.ps1' }
         foreach ($page in Get-ChildItem -Path $pageFolder -Filter '*.ps1' -File) {
             @{ RelativePath = "dashboards/pages/$($page.Name)" }

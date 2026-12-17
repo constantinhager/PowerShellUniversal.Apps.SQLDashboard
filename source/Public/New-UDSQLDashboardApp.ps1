@@ -6,7 +6,9 @@ function New-UDSQLDashboardApp {
     .DESCRIPTION
         Builds the PowerShell Universal app of the SQL Server install wizard
         from dashboards/App.ps1 in the module folder, after enabling the app
-        log and bringing the database to the module's schema version.
+        log, restricting the data folders to the PSU service account and
+        administrators, and bringing the database to the module's schema
+        version.
         PowerShell Universal calls this command through the New-PSUApp
         registration in .universal/dashboards.ps1 when it loads the app.
 
@@ -32,6 +34,20 @@ function New-UDSQLDashboardApp {
     $appPath = Join-Path -Path (Join-Path -Path $moduleBase -ChildPath 'dashboards') -ChildPath 'App.ps1'
 
     Enable-SqlWizardLogging
+    # PSU starts the app as its service account, so the ACL names that account (spec A5).
+    $dataFolders = @(
+        Split-Path -Path (Get-PSFConfigValue -FullName 'SqlInstallWizard.Database.Path') -Parent
+        Get-PSFConfigValue -FullName 'SqlInstallWizard.Package.OutputPath'
+        Get-PSFConfigValue -FullName 'SqlInstallWizard.Backup.Path'
+        Get-PSFConfigValue -FullName 'SqlInstallWizard.Logging.Path'
+    )
+    try {
+        $null = Set-SqlWizardDataFolderAcl -Path $dataFolders
+    }
+    catch {
+        # The app still starts; the warning in the app log names the folders to fix.
+        Write-PSFMessage -Level Warning -Message "Could not restrict the ACL of the data folders $($dataFolders -join ', '): $($_.Exception.Message)" -Tag 'DataFolder' -ErrorRecord $_
+    }
     # Creates the database on first start and applies new migrations after a module update.
     $null = Update-SqlWizardDatabase
     & $appPath

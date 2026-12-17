@@ -27,6 +27,7 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -MockWith { }
         Mock -ModuleName $script:moduleName -CommandName Update-SqlWizardDatabase -MockWith { }
+        Mock -ModuleName $script:moduleName -CommandName Set-SqlWizardDataFolderAcl -MockWith { }
 
         Mock -ModuleName $script:moduleName -CommandName New-UDPage -MockWith {
             "page:$Name"
@@ -47,6 +48,17 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
         Should -Invoke -ModuleName $script:moduleName -CommandName New-UDApp -Times 1 -Exactly
         Should -Invoke -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -Times 1 -Exactly
         Should -Invoke -ModuleName $script:moduleName -CommandName Update-SqlWizardDatabase -Times 1 -Exactly
+        Should -Invoke -ModuleName $script:moduleName -CommandName Set-SqlWizardDataFolderAcl -Times 1 -Exactly -ParameterFilter { $Path.Count -eq 4 }
+    }
+
+    It 'Starts the app with a warning when the data folder ACL cannot be set' {
+        Mock -ModuleName $script:moduleName -CommandName Set-SqlWizardDataFolderAcl -MockWith { throw 'Access denied' }
+        Mock -ModuleName $script:moduleName -CommandName Write-PSFMessage -MockWith { } -ParameterFilter { $Level -eq 'Warning' }
+
+        $app = New-UDSQLDashboardApp
+
+        $app.Title | Should -Be 'SQL Server Install Wizard'
+        Should -Invoke -ModuleName $script:moduleName -CommandName Write-PSFMessage -Times 1 -Exactly -ParameterFilter { $Level -eq 'Warning' -and $Message -like '*Access denied*' }
     }
 
     It 'Passes every page under dashboards/pages to the app' {
