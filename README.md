@@ -55,6 +55,27 @@ Without a feed, copy the built `output/module/PowerShellUniversal.Apps.SQLDashbo
 folder to `Repository\Modules\PowerShellUniversal.Apps.SQLDashboard\<version>`
 and restart PSU; `lab/Copy-SqlWizardModule.ps1` does that on the lab.
 
+### Install from Azure Container Registry
+
+PSResourceGet 1.1.1 or later reads modules from ACR. Publish with an
+account that has `AcrPush`, and install with one that has `AcrPull`:
+
+```powershell
+Register-PSResourceRepository -Name SqlWizardAcr -Uri 'https://<registry>.azurecr.io' -Trusted
+Publish-PSResource -NupkgPath .\output\PowerShellUniversal.Apps.SQLDashboard.<version>.nupkg -Repository SqlWizardAcr
+Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardAcr -Prerelease -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+```
+
+Without other settings PSResourceGet signs in through the Azure CLI or Az
+PowerShell session of the current user. ACR accepts only a token of the
+registry's own tenant: if Az PowerShell is signed in to another tenant, use
+the Azure CLI (`az login`) or pass the token explicitly. To pass it, store an
+Azure access token for `https://management.azure.com` as a secret in a
+SecretManagement vault, named after the tenant ID, and register the
+repository with `-CredentialInfo`
+`([Microsoft.PowerShell.PSResourceGet.UtilClasses.PSCredentialInfo]::new('<vault>', '<tenant ID>'))`.
+The token expires after about an hour.
+
 ### Install through Manage > Modules
 
 **Manage > Modules > Sources** lists the PSResourceGet repositories of the

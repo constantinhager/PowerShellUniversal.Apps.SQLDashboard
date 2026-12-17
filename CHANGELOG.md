@@ -218,6 +218,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.universal` files, `lib/e_sqlite3.dll`, and every file of the built
   module. It skips when no package of the built version exists, as after the
   build task alone.
+- `lab/Test-SqlWizardFeedInstall.ps1 -Feed Acr|AzureArtifacts` publishes the
+  package to Azure Container Registry or an Azure Artifacts feed and runs the
+  install check from there; the PSU host holds the token or PAT only during
+  the check. README section on installing from ACR.
 
 ### Fixed
 

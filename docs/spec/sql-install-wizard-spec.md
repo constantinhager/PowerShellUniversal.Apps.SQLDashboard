@@ -1429,7 +1429,7 @@ flowchart LR
   | --- | --- | --- |
   | Azure Artifacts | NuGet v3 URL of the feed | Credential through a PAT or the Azure Artifacts credential provider |
   | File share | UNC path, for example `\\psrepo\modules` | No server needed; share ACLs control publish and read |
-  | Azure Container Registry | `https://<name>.azurecr.io` | Needs PSResourceGet 1.1.1 or later; `AcrPull` to read, `AcrPush` to publish |
+  | Azure Container Registry | `https://<name>.azurecr.io` | Needs PSResourceGet 1.1.1 or later; `AcrPull` to read, `AcrPush` to publish. Signs in through the Azure CLI or Az PowerShell, or through `-CredentialInfo` with an Azure access token as secret and the tenant ID as secret name; ACR refuses a token of another tenant (checked on LAB 2026-12-17) |
 
   The app does not depend on the feed type: it only calls `Find-PSResource`
   and `Save-PSResource` against the registered repository name. It searches

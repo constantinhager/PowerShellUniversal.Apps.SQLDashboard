@@ -210,6 +210,12 @@ Delivered as a Universal module. Full rationale lives in the spec.
   SQLDashboard` (a bare part of a dotted name) throws "Could not parse
   version"; search the full name or `*SQLDashboard*`, with `-Prerelease` for
   a prerelease build. The step library must search the same way.
+- PSResourceGet and ACR: a repository's `CredentialInfo` secret is read as an
+  Azure AD token for `https://management.azure.com`, the secret name as the
+  tenant ID. ACR refuses a token of another tenant ("unknown tenantId"); on
+  the dev PC Az PowerShell and the Azure CLI are signed in to different
+  tenants, so lab scripts take the token from `az account get-access-token
+  --subscription <registry's>`.
 - Probing a PSU URL from PowerShell 7 over HTTP: `Invoke-WebRequest` refuses
   default credentials without `-AllowUnencryptedAuthentication` and throws on
   a redirect even with `-MaximumRedirection 0`; `HttpClient` with

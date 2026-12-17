@@ -83,8 +83,11 @@ slice 5 (menu group, spec pictures) and it is merged into `main`
 schedule), data folder ACL, file share feed install with the N8 file check,
 README install/backup/remove; checked by the user on LAB (Manage > Modules
 finds the module with `*SQLDashboard*`) and merged into `main` (2026-12-17,
-fast-forward 002ef9c). Next: WP8. Slice 2 (Azure Artifacts and ACR) waits
-until the user has a feed and a registry. The sa
+fast-forward 002ef9c). WP7 slice 2 on `ai/wp7-azure`: ACR passed on LAB
+(registry `sqlwizardlab41da` in rg-sqlwizard-lab, delete after the slice);
+Azure Artifacts waits for the user's DevOps organization name and the PAT in
+the local vault `SqlWizardLocal` (secret `SqlWizardArtifactsPat`). Then
+delete the ACR resource group, merge, and start WP8. The sa
 secret on the run host (SecretManagement vault) waits for WP8 (user, not
 now).
 

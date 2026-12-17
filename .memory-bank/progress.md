@@ -219,7 +219,13 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-17: Plan Draft 0.6 (acceptance rows 7 and 11). QA test
   `tests/QA/package.tests.ps1` on `ai/wp7-package-qa` closes the plan's
   promised `.nupkg` check: 7 tests pass after `pack,test` (1022 total), skip
-  without a package.
+  without a package. Merged into `main`.
+- 2026-12-17: WP7 slice 2 on `ai/wp7-azure`. Decisions: create a Basic ACR
+  and delete it after the test; admin install only (no Azure sign-in for the
+  PSU service); PAT stored by the user in a local SecretStore vault
+  `SqlWizardLocal`. ACR `sqlwizardlab41da` (rg-sqlwizard-lab, Germany West
+  Central): feed check passed on LAB (368 files, 404/302/404/302, no secret
+  left). Azure Artifacts waits for the user's organization name and PAT.
 
 ## Stable capabilities
 
