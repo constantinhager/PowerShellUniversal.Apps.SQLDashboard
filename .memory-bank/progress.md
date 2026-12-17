@@ -254,6 +254,19 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   as sqlwizard\sqlsvc2$). Node lookup grant re-applied after the restore
   (user hint). Findings for slice 3: Spn duplicate handling, checkpoint
   after a failed run, port-in-use check.
+- 2026-12-17: WP8 slice 3 on `ai/wp8-lab-install` (6745e27, 0d16178 and
+  this commit): Spn step reads Set-DbaSpn's IsSet and fails when another
+  account holds an SPN (SSPI breaks; seen on LAB), warns when rights are
+  missing; failed run ends its checkpoint (Status Failed, restart flag kept);
+  Prerequisite checks the TCP port; wizard step 6 Check in AD
+  (Get-SqlWizardAppSpnCheck, user's idea) - user confirmed it shows the
+  conflict. LAB: WP8-Gmsa-v1 (SPN on computer account) stopped at Spn;
+  WP8-Virtual-v3 (port 1433) stopped at Prerequisite, nothing changed,
+  checkpoint Failed; SPN moved back; WP8-Gmsa-v1 and WP8-Virtual-v2 reruns
+  with the new template: 0 changed, 6/6 tests. Acceptance script uses
+  New-LabPSSession + Invoke-Command (Invoke-LabCommand hung), results in
+  lab\results\wp8 (output\ is emptied by the build; slice 2 run logs copied
+  back from RUN1). Spec Draft 0.13, plan Draft 0.7. 1056 tests.
 
 ## Stable capabilities
 

@@ -14,7 +14,7 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.12 |
+| Status | Draft 0.13 |
 | Date | 2026-12-17 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
@@ -271,7 +271,7 @@ stateDiagram-v2
 | 3 | Features and instance | Features, default or named instance, collation | `Install-DbaInstance -Feature -InstanceName -SqlCollation` |
 | 4 | Service accounts and security | gMSA (default), domain user, or virtual account (standalone only) per service; auth mode; sysadmin groups | `-EngineCredential -AgentCredential -AdminAccount -AuthenticationMode` |
 | 5 | Storage layout | Data, log, TempDB, backup paths; volume checks; shared disks for FCI | `-DataPath -LogPath -TempPath -BackupPath`, `Test-DbaDiskAllocation` |
-| 6 | Network | TCP port, firewall rules, TLS certificate, SPN | `Set-DbaTcpPort`, `Set-DbaNetworkCertificate`, `Set-DbaSpn` |
+| 6 | Network | TCP port, firewall rules, TLS certificate, SPN; Check in AD shows which account holds each SPN | `Set-DbaTcpPort`, `Set-DbaNetworkCertificate`, `Set-DbaSpn` |
 | 7 | High availability | Cluster, quorum, FCI network name, AG replicas, listener | See [High availability topologies](#high-availability-topologies) |
 | 8 | Instance configuration | Max memory, MAXDOP, cost threshold, TempDB files, power plan, error logs | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure`, `Set-DbaTempDbConfig`, `Set-DbaPowerPlan`, `Set-DbaErrorLogConfig` |
 | 9 | Custom steps | Pick, order, and parameterize steps from the step library | See [Custom install steps](#custom-install-steps) |
@@ -357,6 +357,22 @@ Paths, allocation unit checks, and a per-node volume check.
 
 Port, firewall, TLS, and SPNs. Without AD rights, SPN registration is a
 handoff.
+
+**Check in AD** reads, as the PSU service account, which AD account holds
+each SPN the install will register, and changes nothing. An SPN that another
+account holds, for example the computer account after an earlier
+virtual-account instance, shows as a conflict with the `setspn -D` and
+`setspn -S` commands for the AD team. AD refuses a duplicate SPN, and
+Kerberos would issue tickets for the holder, so Windows logins to the
+instance would fail with "Cannot generate SSPI context". The install's Spn
+step therefore stops on such a conflict; it never removes an SPN from another
+account. A merely missing SPN, when the run identity lacks the rights, is a
+warning: Windows logins use NTLM until the AD team registers it.
+
+The install's Prerequisite step stops before setup when another program, for
+example another instance on the node, already listens on the TCP port. The
+app keeps no inventory of existing instances, so this is the first point
+where a used port shows.
 
 ![Wizard step 6: network](images/wizard-06-network.svg)
 
@@ -779,7 +795,7 @@ domain, and as `Handoff` in Prod.
 | gMSA creation and `PrincipalsAllowedToRetrieveManagedPassword` | AD | `Test-ADServiceAccount` on every node |
 | Pre-staged CNO for the cluster | AD | Computer object exists and is disabled, cluster account has Full Control |
 | Pre-staged VCO for listener or FCI network name | AD | Computer object exists, CNO has Full Control |
-| SPN registration | AD | `Test-DbaSpn` |
+| SPN registration | AD | `Test-DbaSpn`; an SPN that another account holds stops the install |
 | IP addresses for cluster, listener, FCI | Network | Address reserved and not answering ping |
 | DNS records | Network | `Resolve-DnsName` |
 | Azure storage account for the cloud witness | Cloud | Secret exists and the blob endpoint answers on 443 |
@@ -1629,7 +1645,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.12. All answers are recorded in
+No open questions remain as of Draft 0.13. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).

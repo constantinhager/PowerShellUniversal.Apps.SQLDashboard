@@ -228,7 +228,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checkpoints of the SQL nodes; `Invoke-SqlWizardAcceptanceRun.ps1` runs a
   package from the app twice on the run host and reports the checks. It
   removes the package's checkpoints from an earlier run first, so run 1
-  tests every step.
+  tests every step, works through one remote session per machine instead of
+  `Invoke-LabCommand` and `Copy-LabFileItem`, which hung now and then, and
+  writes to `lab\results\wp8`, which git ignores and the build leaves alone.
 - Wizard step 6: **Check in AD** looks up, as the PSU service account, which
   AD account holds each SPN the install will register
   (`Get-SqlWizardAppSpnCheck`). An SPN that another account holds shows as a

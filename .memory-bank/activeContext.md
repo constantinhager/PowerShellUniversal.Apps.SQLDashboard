@@ -90,10 +90,12 @@ on LAB; the ACR resource group is deleted; the Artifacts feed
 (lab prepared, checkpoints BeforeWP8). WP8 slice 2 done (2026-12-17):
 WP8-Virtual-v2 (SQL1, VA, port 14330) and WP8-Gmsa-v1 (SQL2, default,
 sqlsvc2$) both pass (run 1 installs, run 2 changes nothing, 6/6 end-state
-tests, no secret); results in output\wp8. Next, slice 3: fix the three
-findings (Spn step silent on a duplicate SPN; failed run leaves checkpoint
-InProgress, next run skips steps unchecked; no port-in-use check), close
-phase 1, write the phase 2 plan. The sa secret on the run host
+tests, no secret); results in lab\results\wp8. WP8 slice 3 done
+(2026-12-17): Spn step fails on an SPN held by another account, warns on
+missing rights; failed run ends its checkpoint; Prerequisite port check;
+wizard step 6 Check in AD; all checked on LAB. Next: user's OK to merge
+`ai/wp8-lab-install`, close phase 1 (acceptance table), delete the
+BeforeWP8 checkpoints, write the phase 2 plan. The sa secret on the run host
 (SecretManagement vault) waits (user, not now).
 
 Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note

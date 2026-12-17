@@ -246,3 +246,16 @@ Delivered as a Universal module. Full rationale lives in the spec.
   fails on a harmless inner `Get-LabMachineDefinition` "AddRange ... Value
   cannot be null" error; call it outside `try` with `Continue` and check
   the output.
+- AutomatedLab on the Hyper-V host hangs now and then (seen 2026-12-17
+  after 15:40): either while importing (no output after `Import-Lab`) or
+  inside `Invoke-LabCommand` / `Copy-LabFileItem` before any session
+  reaches the machine; `New-LabPSSession` + `Invoke-Command` and
+  `Copy-Item -ToSession` never hung. Lab scripts that run long use one
+  session per machine; drive them with a watchdog that restarts a run
+  whose log stays empty for 90 s. A retry has always worked.
+- The Sampler build's Clean task empties `output\`: never keep lab results
+  there. Acceptance results go to `lab\results\` (git-ignored).
+- SPN held by another account (for example the computer account after a
+  virtual-account instance) breaks Windows logins to a gMSA instance with
+  "Cannot generate SSPI context"; a merely missing SPN only loses Kerberos
+  (NTLM still works). The Spn step fails on the first, warns on the second.

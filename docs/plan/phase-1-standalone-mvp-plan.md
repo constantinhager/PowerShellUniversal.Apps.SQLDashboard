@@ -9,9 +9,9 @@ is proven.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.6 |
+| Status | Draft 0.7 |
 | Date | 2026-12-17 |
-| Specification | Draft 0.12 |
+| Specification | Draft 0.13 |
 | Phase | 1, standalone MVP |
 
 ## Contents
@@ -630,6 +630,21 @@ before run 1. Slice 3 fixes three findings in the package:
 | `Set-DbaSpn` does not throw when AD refuses a duplicate SPN; the step reports only that its test still finds a difference | Read the result of `Set-DbaSpn`; when another account holds the SPN, fail with that account and the `setspn -D` and `setspn -S` commands (Kerberos would issue tickets for the holder, so Windows logins fail with "Cannot generate SSPI context", seen on LAB); when only rights are missing, warn; never remove an SPN from another account; wizard step 6 checks the SPNs in AD before the install |
 | A failed run leaves the node's checkpoint in progress, so the next run skips the completed steps without testing them, also after the node was fixed or restored | A failed node ends its checkpoint, so the next run tests every step; only a run that stopped without a result resumes |
 | A port that another instance on the node already uses passes until the install or the service start fails | The Prerequisite step checks that no other process listens on the TCP port (the spec keeps no inventory of instances) |
+
+Slice 3 fixed the three findings (2026-12-17) and checked each on LAB with
+packages generated from the new template. With the port SPN moved back to the
+SQLLABSQL2 computer account, `WP8-Gmsa-v1` stopped at the Spn step with the
+holder and the setspn commands, and nothing changed; a first version that
+only warned was followed by a failed ResourceSetting step ("Cannot generate
+SSPI context"), which is why a held SPN now fails the step. `WP8-Virtual-v3`,
+the virtual-account definition with port 1433, stopped at the Prerequisite
+step ("TCP port 1433 is already in use by service MSSQLSERVER"), changed
+nothing, and left its checkpoint as `Failed`. After the SPN moved back to the
+gMSA, `WP8-Gmsa-v1` and `WP8-Virtual-v2` ran twice each with no change and
+all end-state tests passed. Wizard step 6 gained **Check in AD**, which showed
+the held SPN as a conflict on LAB. The acceptance script now works through one
+remote session per machine, because `Invoke-LabCommand` and
+`Copy-LabFileItem` hung now and then, and writes to `lab\results\wp8`.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

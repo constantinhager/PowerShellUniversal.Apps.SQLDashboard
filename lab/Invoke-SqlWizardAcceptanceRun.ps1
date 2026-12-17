@@ -47,6 +47,7 @@
         Installs the downloaded package, runs it a second time, and writes lab\results\wp8\WP8-Gmsa-v1-0123456789ab\result.md.
 #>
 #Requires -Version 7.4
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseUsingScopeModifierInNewRunspaces', '', Justification = 'The remote script blocks declare their values with param() and get them through -ArgumentList.')]
 [CmdletBinding(DefaultParameterSetName = 'Local')]
 param (
     [Parameter(Mandatory, ParameterSetName = 'Local')]
@@ -113,14 +114,17 @@ if ($PackageFileName) {
     $PackagePath = Join-Path -Path $resultFolder -ChildPath $PackageFileName
 }
 
+# One remote session per machine with Invoke-Command and Copy-Item -ToSession: Invoke-LabCommand and Copy-LabFileItem
+# hung now and then on the Hyper-V host before they reached the machine (2026-12-17).
 & $progress "Copying $packageName to $runHost and extracting it."
-Invoke-LabCommand -ComputerName $runHost -ActivityName 'Prepare C:\Packages' -NoDisplay -ArgumentList $packageName -ScriptBlock {
+$runSession = New-LabPSSession -ComputerName $runHost
+Invoke-Command -Session $runSession -ArgumentList $packageName -ScriptBlock {
     param ($PackageName)
     $null = New-Item -Path 'C:\Packages' -ItemType Directory -Force
     Remove-Item -LiteralPath (Join-Path -Path 'C:\Packages' -ChildPath "$PackageName.zip") -Force -ErrorAction SilentlyContinue
 }
-Copy-LabFileItem -Path $PackagePath -ComputerName $runHost -DestinationFolderPath 'C:\Packages'
-$nodes = Invoke-LabCommand -ComputerName $runHost -ActivityName 'Extract the package' -PassThru -NoDisplay -ArgumentList $packageName, (Split-Path -Path $PackagePath -Leaf) -ScriptBlock {
+Copy-Item -ToSession $runSession -Path $PackagePath -Destination 'C:\Packages\' -Force
+$nodes = Invoke-Command -Session $runSession -ArgumentList $packageName, (Split-Path -Path $PackagePath -Leaf) -ScriptBlock {
     param ($PackageName, $ZipName)
     $target = Join-Path -Path 'C:\Packages' -ChildPath $PackageName
     if (Test-Path -LiteralPath $target) {
@@ -133,7 +137,7 @@ $nodes = Invoke-LabCommand -ComputerName $runHost -ActivityName 'Extract the pac
 # Run 1 must be a fresh install: a checkpoint left by an earlier failed run of the same package would make the
 # orchestrator skip its completed steps as resumed, even after the node was restored to a checkpoint.
 $runName = $packageName -replace '-[0-9a-f]{12}$'
-Invoke-LabCommand -ComputerName $runHost -ActivityName 'Remove old checkpoints' -NoDisplay -ArgumentList $runName -ScriptBlock {
+Invoke-Command -Session $runSession -ArgumentList $runName -ScriptBlock {
     param ($RunName)
     $stateFolder = Join-Path -Path $env:ProgramData -ChildPath "SqlInstallWizard\runs\$RunName\state"
     if (Test-Path -LiteralPath $stateFolder) {
@@ -172,7 +176,7 @@ $run = @($output | Where-Object -FilterScript { $_.PSObject.TypeNames -contains 
 $runResults = for ($run = 1; $run -le $Runs; $run++) {
     & $progress "Run $run of $Runs of $packageName on $runHost."
     $started = Get-Date
-    $json = Invoke-LabCommand -ComputerName $runHost -ActivityName "Run $run of $packageName" -PassThru -NoDisplay -ArgumentList $wrapper, $packageName, $run -ScriptBlock {
+    $json = Invoke-Command -Session $runSession -ArgumentList $wrapper, $packageName, $run -ScriptBlock {
         param ($Wrapper, $PackageName, $Run)
         $work = Join-Path -Path 'C:\Packages' -ChildPath "$PackageName-wp8"
         $null = New-Item -Path $work -ItemType Directory -Force
@@ -200,7 +204,7 @@ $runResults = for ($run = 1; $run -le $Runs; $run++) {
 
 & $progress 'Reading the service accounts of the nodes.'
 $services = foreach ($node in $nodes) {
-    Invoke-LabCommand -ComputerName $node -ActivityName 'Read SQL Server service accounts' -PassThru -NoDisplay -ScriptBlock {
+    Invoke-Command -Session (New-LabPSSession -ComputerName $node) -ScriptBlock {
         Get-CimInstance -ClassName Win32_Service -Filter "Name = 'MSSQLSERVER' OR Name LIKE 'MSSQL$%' OR Name = 'SQLSERVERAGENT' OR Name LIKE 'SQLAgent$%'" |
             ForEach-Object -Process { [pscustomobject]@{ ComputerName = $env:COMPUTERNAME; Service = $_.Name; Account = $_.StartName; State = $_.State } }
     }
@@ -209,7 +213,6 @@ $services = foreach ($node in $nodes) {
 $runRoot = @($runResults | Where-Object -FilterScript { $_.RunRoot }) | Select-Object -Last 1 -ExpandProperty RunRoot
 if ($runRoot) {
     & $progress "Copying $runRoot from $runHost."
-    $runSession = New-LabPSSession -ComputerName $runHost
     $logTarget = Join-Path -Path $resultFolder -ChildPath 'run'
     if (Test-Path -LiteralPath $logTarget) {
         Remove-Item -LiteralPath $logTarget -Recurse -Force
