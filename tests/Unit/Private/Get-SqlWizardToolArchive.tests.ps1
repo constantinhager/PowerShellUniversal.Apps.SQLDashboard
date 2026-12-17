@@ -35,6 +35,21 @@ Describe 'Get-SqlWizardToolArchive' -Tag 'Unit' {
         }
     }
 
+    It 'Names the commit the archive comment holds, and none for another comment' -ForEach @(
+        @{ Comment = '94c281ae29c042330ccf71246090bc4267caae7c'; Commit = '94c281ae29c042330ccf71246090bc4267caae7c' }
+        @{ Comment = 'packed again'; Commit = $null }
+    ) {
+        Mock -ModuleName $script:moduleName -CommandName Get-SqlWizardZipComment -MockWith { $Comment }.GetNewClosure()
+
+        $archive = InModuleScope -ModuleName $script:moduleName -Parameters @{ Folder = $script:folder } -ScriptBlock {
+            param ($Folder)
+            Get-SqlWizardToolArchive -Name 'WhoIsActive' -Path $Folder
+        }
+
+        $archive.Commit | Should -Be $Commit
+        $archive.Repository | Should -Be 'amachanic/sp_whoisactive'
+    }
+
     It 'Returns one tool by name, also when the folder does not exist' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Folder = (Join-Path -Path $TestDrive -ChildPath 'none') } -ScriptBlock {
             param ($Folder)

@@ -286,8 +286,12 @@ run host needs no internet (N5) and the content hash pins the tool version.
 An administrator keeps the archives on the **Tool archives** admin page:
 download from GitHub on the PSU host, or upload the GitHub download when the
 PSU host has no internet; the page accepts only an archive dbatools can
-install from. Step 8 names a chosen tool without an archive, and Generate
-stops until it is there.
+install from. It also shows whether GitHub has a newer version: GitHub stores
+the commit id as the comment of a branch archive, and the page compares it
+with the head of the branch, asked from the PSU host at most once an hour. An
+update is the administrator's choice, so packages never change their tool
+version on their own. Step 8 names a chosen tool without an archive, and
+Generate stops until it is there.
 
 ### Step screens
 

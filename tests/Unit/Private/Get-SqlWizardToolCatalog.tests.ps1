@@ -16,6 +16,9 @@ Describe 'Get-SqlWizardToolCatalog' -Tag 'Unit' {
 
             $catalog.Name | Should -Be @('MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit')
             $catalog.SourceUrl | ForEach-Object -Process { $_ | Should -BeLike 'https://github.com/*.zip' }
+            foreach ($entry in $catalog) {
+                $entry.SourceUrl | Should -Be "https://github.com/$($entry.Repository)/archive/refs/heads/$($entry.Branch).zip"
+            }
             $catalog | ForEach-Object -Process { @($_.FolderPattern).Count | Should -BeGreaterThan 0 }
         }
     }

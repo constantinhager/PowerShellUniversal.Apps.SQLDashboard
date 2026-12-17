@@ -298,3 +298,13 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   Tools/<Tool>.zip, Generate stops on a missing archive, step 8 names it.
   Publish-SqlWizardToolArchive.ps1 removed. 1116 tests; deployed to PSU1.
   Next: user fills the page and generates WP8-Virtual v6; two runs on SQL1.
+- 2026-12-17: User checked the Tool archives page (GitHub download, upload,
+  Generate refused without archive, v6 generated). Old zips removed from
+  \\SQLLabPSU1\Media\SqlTools (folder deleted, user OK). New GitHub column:
+  GitHub branch archives carry the commit id as zip comment
+  (Get-SqlWizardZipComment); Get-SqlWizardToolLatestCommit asks
+  api.github.com/repos/<repo>/commits/<branch> (10 s timeout, kept 1 h,
+  failure 10 min; 60 unauthenticated requests/h); Get-SqlWizardAppToolArchive
+  -CheckGitHub -> Current/Newer/Unknown/Missing/NotChecked + compare link.
+  Stored archives on PSU1 = current heads. 1143 tests; deployed.
+  Next: v6 two runs on SQL1.

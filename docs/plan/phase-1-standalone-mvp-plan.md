@@ -661,8 +661,10 @@ carries `Tools/<Tool>.zip` for the tools it chooses; Generate stops when one
 is missing. The OptionalTool step passes the archive as `-LocalFile`; a
 package without it leaves the tool to dbatools, and the Prerequisite step
 stops the run when the run host then has no cached copy and no route to
-github.com. On LAB the user fills the page and generates `WP8-Virtual` v6;
-it runs twice on SQLLabSQL1 like v5.
+github.com. On LAB the user filled the page from GitHub and by upload, saw
+Generate refuse a definition whose tool had no archive, and generated
+`WP8-Virtual` v6; it runs twice on SQLLabSQL1 like v5. At the user's request
+the page also shows whether GitHub has a newer version of each archive.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

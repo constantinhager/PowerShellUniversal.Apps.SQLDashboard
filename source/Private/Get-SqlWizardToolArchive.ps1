@@ -7,7 +7,8 @@ function Get-SqlWizardToolArchive {
         Returns one entry per tool of the catalog, also for a tool without an
         archive (Present is then false). An archive is <Path>\<Name>.zip;
         packages of definitions that choose the tool carry it as
-        Tools/<Name>.zip.
+        Tools/<Name>.zip. Commit is the commit id that GitHub stores as the
+        comment of a branch archive; an archive packed another way has none.
 
     .PARAMETER Name
         Name of one tool, for example WhoIsActive. Without it, every tool is
@@ -46,6 +47,13 @@ function Get-SqlWizardToolArchive {
     foreach ($tool in Get-SqlWizardToolCatalog @catalogParameters) {
         $filePath = Join-Path -Path $Path -ChildPath "$($tool.Name).zip"
         $file = Get-Item -LiteralPath $filePath -ErrorAction SilentlyContinue
+        $commit = $null
+        if ($file) {
+            $comment = Get-SqlWizardZipComment -Path $filePath
+            if ($comment -match '^[0-9a-f]{40}$') {
+                $commit = $comment
+            }
+        }
         [pscustomobject]@{
             PSTypeName = 'SqlWizard.ToolArchive'
             Name       = $tool.Name
@@ -56,6 +64,8 @@ function Get-SqlWizardToolArchive {
             SizeKB     = if ($file) { [math]::Ceiling($file.Length / 1KB) } else { $null }
             Updated    = if ($file) { $file.LastWriteTime } else { $null }
             Sha256     = if ($file) { (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash } else { $null }
+            Commit     = $commit
+            Repository = $tool.Repository
         }
     }
 }

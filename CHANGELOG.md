@@ -246,7 +246,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the page checks that dbatools accepts the archive and shows its date,
   size, and SHA-256 (`Get-SqlWizardAppToolArchive`,
   `Save-SqlWizardAppToolArchive`, setting `SqlInstallWizard.ToolArchive.Path`).
-  Step 8 names a tool without an archive.
+  Step 8 names a tool without an archive. The GitHub column tells whether
+  GitHub has a newer version: it reads the commit id GitHub stores as the
+  archive comment and compares it with the head of the tool's branch, asked
+  from the PSU host at most once an hour, with a link to what changed.
 - Wizard: saving a step drops an answer that no step offers any more, such
   as `toolsPath` from a draft saved before the Tool archives page, so
   Review does not report it.
