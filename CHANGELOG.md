@@ -204,6 +204,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ACL without inherited entries: full control for the PSU service account,
   administrators, and SYSTEM only. When that fails, the app still starts and
   logs a warning.
+- `.universal/schedules.ps1` runs the backup daily at 02:00.
+- Lab check `lab/Test-SqlWizardFeedInstall.ps1` for requirement N8: it
+  installs the packed module from the lab's file share feed, removes it, and
+  installs it again, and compares the files of PSU's `Repository` folder.
+- README sections on installing into PSU, backup and restore, and removal.
 
 ### Fixed
 

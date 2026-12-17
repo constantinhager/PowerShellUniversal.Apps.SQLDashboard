@@ -79,7 +79,10 @@ LAB, 2026-12-16), Edit groups, Clone, and the SQL Server versions
 admin page added; the N3 timing test passed on LAB (2026-12-17,
 highest 95th percentile 53 ms), which closes WP6. The user checked
 slice 5 (menu group, spec pictures) and it is merged into `main`
-(2026-12-17). Next: WP7 (packaging and install). The sa
+(2026-12-17). WP7 slice 1 on `ai/wp7-delivery`: daily backup (script and
+schedule), data folder ACL, file share feed install with the N8 file check,
+README install/backup/remove; next the user checks it on LAB. Slice 2 (Azure
+Artifacts and ACR) waits until the user has a feed and a registry. The sa
 secret on the run host (SecretManagement vault) waits for WP8 (user, not
 now).
 

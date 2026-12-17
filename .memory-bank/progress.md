@@ -10,7 +10,7 @@ source: repository evidence
 ## Current status
 
 Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
-`main`; WP6 slice 5, WP7, and WP8 open.
+`main`; WP7 and WP8 open.
 
 ## Recent milestones
 
@@ -200,6 +200,14 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   they ran again.
 - 2026-12-17: User checked the Administration menu and the spec pictures;
   `ai/wp6-slice5` merged into `main` (fast-forward 54550dc). WP6 closed.
+- 2026-12-17: WP7 slice 1 on `ai/wp7-delivery`. Backup-SqlWizardDatabase
+  (VACUUM INTO, 14-day retention, failed backup deletes none), PSU script and
+  daily 02:00 schedule (module script name `<Module>\<Command>` verified on
+  LAB), data folder ACL at app start (LAB: SYSTEM + Administrators, PSU runs
+  as LocalSystem), lab/Test-SqlWizardFeedInstall.ps1: 368 Repository files
+  unchanged by install and removal, app 302 installed / 404 removed. Decisions:
+  Azure Artifacts and ACR later (slice 2); customer roles and data folder stay
+  on removal (README). 1015 tests.
 
 ## Stable capabilities
 

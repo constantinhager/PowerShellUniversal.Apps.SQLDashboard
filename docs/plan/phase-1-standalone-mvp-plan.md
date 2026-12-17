@@ -531,6 +531,32 @@ LAB result (2026-12-17, module 0.2.0, 20 runs per step after one warm-up run,
 all input valid): the medians were 13 to 22 ms, and the highest 95th
 percentile was 53 ms (step 2). N3 asks for under 2 seconds, so it is met.
 
+WP7 is split in two slices. Slice 1 covers the file share feed, the copy of
+a built module (the Git option), the data folder ACL, and the daily backup.
+Slice 2 adds Azure Artifacts and ACR once a feed and a registry exist for the
+test (user decision 2026-12-17).
+
+The feed check is `lab/Test-SqlWizardFeedInstall.ps1`. It copies the packed
+module into the lab feed `\\SQLLabPSU1\PSRepo` and, on the PSU host, removes
+the module, installs it with `Save-PSResource` into `Repository\Modules`,
+removes it, and installs it again, with a PSU restart after each step. It
+compares a SHA-256 list of every file under `Repository` except the module
+folder. PSU stores every resource configured in the instance in the
+`Repository\.universal` files, so an unchanged list means no other resource
+changed. The `Get-PSU*` export of the N8 criterion needs an app token, which
+the lab does not hold: under the `Strict` security model the lab account gets
+`Permission denied`. LAB result (2026-12-17, package `0.2.0-ai`): 368 files
+equal after install and after removal; the package holds `.universal` and
+`lib\e_sqlite3.dll`; PSU answers the app URL with 302 (sign-in) while the
+module is installed and 404 without it. Customer roles and the data folder
+stay on removal by design (see the README's Remove section).
+
+On LAB the PSU service runs as LocalSystem, so after the app start the data
+folders allow only SYSTEM and Administrators, without inherited entries. PSU
+names a module script `<Module>\<Command>`: the schedule
+`PowerShellUniversal.Apps.SQLDashboard\Backup-SqlWizardDatabase` resolved, and
+PSU logged it with the cron `0 2 * * *`.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).

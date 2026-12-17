@@ -197,3 +197,12 @@ Delivered as a Universal module. Full rationale lives in the spec.
   check matches the group SID itself.
 - `Write-PSFMessage` from a page scriptblock does not reach the app log: the
   logfile provider includes only messages from the module.
+- A script from a module's `.universal/scripts.ps1` (`New-PSUScript -Module
+  -Command`) is named `<Module>\<Command>`; `New-PSUSchedule -Script` takes
+  that name.
+- `Install-PSResource` cannot write into `Repository\Modules`; use
+  `Save-PSResource -Path` there (or Manage > Modules) and restart PSU.
+- Probing a PSU URL from PowerShell 7 over HTTP: `Invoke-WebRequest` refuses
+  default credentials without `-AllowUnencryptedAuthentication` and throws on
+  a redirect even with `-MaximumRedirection 0`; `HttpClient` with
+  `AllowAutoRedirect = $false` returns the status code.

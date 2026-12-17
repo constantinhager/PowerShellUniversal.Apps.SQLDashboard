@@ -14,8 +14,8 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.11 |
-| Date | 2026-12-16 |
+| Status | Draft 0.12 |
+| Date | 2026-12-17 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
 
@@ -1377,7 +1377,9 @@ The app is therefore shipped as a **Universal module**: a PowerShell module
 with a `.universal` folder. PSU loads apps, scripts, and endpoints from that
 folder automatically, adds them as read-only resources, and leaves everything
 else in the instance untouched. Removing the module removes only its
-resources.
+resources. The customer roles the app created and the data folder stay,
+because they hold the administrators' work; the removal guide in the README
+lists them (decision 2026-12-17).
 
 ```mermaid
 flowchart LR
@@ -1399,7 +1401,7 @@ flowchart LR
     r1 --> b1
     r2 --> b1
     b1 -->|"Publish-PSResource"| feed
-    feed -->|"Install-PSResource into<br/>Repository\Modules"| mod
+    feed -->|"Save-PSResource into<br/>Repository\Modules"| mod
     feed -->|"Find-PSResource and<br/>Save-PSResource"| imp
     r1 -->|"Git option"| agent
     agent -->|"copy to Repository\Modules\<br/>name\version"| mod
@@ -1407,7 +1409,9 @@ flowchart LR
 ```
 
 - **App upgrade:** install the new module version through
-  **Manage > Modules** or `Install-PSResource`; data in SQLite is untouched
+  **Manage > Modules** or `Save-PSResource -Path` into `Repository\Modules`
+  (`Install-PSResource` cannot choose that folder), then restart PSU; data in
+  SQLite is untouched
   and migrated on first start.
 - **Step library:** step maintainers publish step modules to the same feed.
   An administrator imports a chosen version on the app's step library page; the
@@ -1617,7 +1621,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.11. All answers are recorded in
+No open questions remain as of Draft 0.12. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).
