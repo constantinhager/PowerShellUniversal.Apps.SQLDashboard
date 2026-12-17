@@ -87,12 +87,14 @@ fast-forward 002ef9c). WP7 slice 2 on `ai/wp7-azure`: ACR and Azure Artifacts pa
 on LAB; the ACR resource group is deleted; the Artifacts feed
 `constantinhager/sqlwizard/sqlwizard` stays, PAT in the local vault
 `SqlWizardLocal` (secret `SqlWizardArtifactsPat`). WP7 done and merged. WP8 slice 1 done on `ai/wp8-lab-install`
-(lab prepared, checkpoints BeforeWP8). Next, slice 2: the user builds
-WP8-Gmsa (SQL2, default instance, gMSA sqlsvc2) and WP8-Virtual (SQL1,
-named instance VA, port 14330) in the app and downloads both packages; then
-run lab/Invoke-SqlWizardAcceptanceRun.ps1 per package. The sa
-secret on the run host (SecretManagement vault) waits for WP8 (user, not
-now).
+(lab prepared, checkpoints BeforeWP8). WP8 slice 2 done (2026-12-17):
+WP8-Virtual-v2 (SQL1, VA, port 14330) and WP8-Gmsa-v1 (SQL2, default,
+sqlsvc2$) both pass (run 1 installs, run 2 changes nothing, 6/6 end-state
+tests, no secret); results in output\wp8. Next, slice 3: fix the three
+findings (Spn step silent on a duplicate SPN; failed run leaves checkpoint
+InProgress, next run skips steps unchecked; no port-in-use check), close
+phase 1, write the phase 2 plan. The sa secret on the run host
+(SecretManagement vault) waits (user, not now).
 
 Wizard page rebuilt on the mockup layout (2026-12-15): form left (label/field/note
  rows, HTML tables), no script preview (user: not needed); info

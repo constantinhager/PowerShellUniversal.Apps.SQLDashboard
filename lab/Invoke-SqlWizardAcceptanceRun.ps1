@@ -9,7 +9,9 @@
         SQLLabRUN1, extracts it to C:\Packages\<name>, and runs
         Install-SqlServer.ps1 there in PowerShell 7 as the lab admin, -Runs
         times (default 2). The first run installs; every later run must
-        succeed with no changed step (criterion 3).
+        succeed with no changed step (criterion 3). Before run 1 it removes
+        the package's checkpoints from an earlier run on the run host, so
+        run 1 tests every step.
 
         Afterwards it reads the SQL Server and SQL Server Agent service
         accounts of every node of the package, copies the run folder (logs,
@@ -125,6 +127,17 @@ $nodes = Invoke-LabCommand -ComputerName $runHost -ActivityName 'Extract the pac
     }
     Expand-Archive -LiteralPath (Join-Path -Path 'C:\Packages' -ChildPath $ZipName) -DestinationPath $target
     Get-ChildItem -LiteralPath (Join-Path -Path $target -ChildPath 'Nodes') -Filter '*.psd1' | ForEach-Object -Process { $_.BaseName }
+}
+
+# Run 1 must be a fresh install: a checkpoint left by an earlier failed run of the same package would make the
+# orchestrator skip its completed steps as resumed, even after the node was restored to a checkpoint.
+$runName = $packageName -replace '-[0-9a-f]{12}$'
+Invoke-LabCommand -ComputerName $runHost -ActivityName 'Remove old checkpoints' -NoDisplay -ArgumentList $runName -ScriptBlock {
+    param ($RunName)
+    $stateFolder = Join-Path -Path $env:ProgramData -ChildPath "SqlInstallWizard\runs\$RunName\state"
+    if (Test-Path -LiteralPath $stateFolder) {
+        Remove-Item -LiteralPath $stateFolder -Recurse -Force
+    }
 }
 
 # Runs on the run host in PowerShell 7. A script file, not -Command with a script block: that form hung in the

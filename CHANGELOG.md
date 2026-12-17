@@ -226,7 +226,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lab scripts for the phase 1 acceptance installs (WP8):
   `Initialize-SqlWizardAcceptance.ps1` prepares the gMSA, the run host, and
   checkpoints of the SQL nodes; `Invoke-SqlWizardAcceptanceRun.ps1` runs a
-  package from the app twice on the run host and reports the checks.
+  package from the app twice on the run host and reports the checks. It
+  removes the package's checkpoints from an earlier run first, so run 1
+  tests every step.
 
 ### Fixed
 

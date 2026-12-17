@@ -611,6 +611,26 @@ find and closes phase 1. SQLLabSQL2 held a virtual-account default instance
 from a test on 2026-12-16 (checkpoint `VirtualAccount`); it was restored to
 the checkpoint `WP5-accepted` before `BeforeWP8` was taken (user decision).
 
+Slice 2 ran on 2026-12-17; results are in `output\wp8\<package>\result.md`.
+`WP8-Virtual-v2` installed the named instance `VA` on SQLLabSQL1 as
+`NT Service\MSSQL$VA` in 2.9 minutes; the second run changed nothing, and
+the end-state tests passed in both runs (6 of 6). `WP8-Gmsa-v1` installed
+the default instance on SQLLabSQL2 as `sqlwizard\sqlsvc2$` in 7.2 minutes,
+with the same second-run and test results, at the third attempt. The first
+attempt failed at the Spn step: the earlier test had left its SPNs on the
+SQLLABSQL2 computer account, because restoring a VM does not roll back AD,
+and AD refused them for the gMSA as duplicates. The second attempt skipped
+every step as resumed, because the failed run had left its checkpoint
+unfinished. The SPNs were removed with `setspn -D`, SQL2 was restored to
+`BeforeWP8`, and the run script now removes the package's checkpoints
+before run 1. Slice 3 fixes three findings in the package:
+
+| Finding | Fix |
+| --- | --- |
+| `Set-DbaSpn` does not throw when AD refuses a duplicate SPN; the step reports only that its test still finds a difference | Read the result of `Set-DbaSpn`; on `IsSet` false, warn with the account that holds the SPN and the `setspn -D` and `setspn -S` commands; never remove an SPN from another account |
+| A failed run leaves the node's checkpoint in progress, so the next run skips the completed steps without testing them, also after the node was fixed or restored | A failed node ends its checkpoint, so the next run tests every step; only a run that stopped without a result resumes |
+| A port that another instance on the node already uses passes until the install or the service start fails | The Prerequisite step checks that no other process listens on the TCP port (the spec keeps no inventory of instances) |
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).
@@ -621,9 +641,9 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 
 | Spec criterion | Proof |
 | --- | --- |
-| 1: Dev standalone default instance with a gMSA installs without manual edits | WP8 run log |
-| 2: virtual accounts need no AD object and are not offered for FCI or AG | WP8 run log; WP2 unit test |
-| 3: second run leaves the nodes unchanged | WP8 second run reports no change |
+| 1: Dev standalone default instance with a gMSA installs without manual edits | WP8 run log; passed on LAB 2026-12-17 (`WP8-Gmsa-v1`, after removing stale SPNs left by an earlier test) |
+| 2: virtual accounts need no AD object and are not offered for FCI or AG | WP8 run log; WP2 unit test; the install passed on LAB 2026-12-17 (`WP8-Virtual-v2`) |
+| 3: second run leaves the nodes unchanged | WP8 second run reports no change; passed on LAB 2026-12-17 for both packages |
 | 5: only supported SQL versions appear in step 2 | WP2 unit test with a fixed date |
 | 7: installing the app leaves other PSU resources unchanged | WP7 hash comparison of `Repository` by `lab/Test-SqlWizardFeedInstall.ps1`; passed on LAB 2026-12-17 (the `Get-PSU*` export needs an app token, see WP7 above) |
 | 8, partly: no generated file contains a secret | WP4 secret scan test; the pipeline validate stage follows in phase 4 |

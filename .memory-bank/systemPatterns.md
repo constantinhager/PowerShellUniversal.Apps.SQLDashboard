@@ -230,3 +230,19 @@ Delivered as a Universal module. Full rationale lives in the spec.
   default credentials without `-AllowUnencryptedAuthentication` and throws on
   a redirect even with `-MaximumRedirection 0`; `HttpClient` with
   `AllowAutoRedirect = $false` returns the status code.
+- Lab checkpoints and AD: restoring a SQL node to a Hyper-V checkpoint does
+  not roll back AD. SPNs a former instance registered on the node's computer
+  account stay (a virtual-account instance registers
+  `MSSQLSvc/<node>.sqlwizard.lab[:port]` there), and a later gMSA install
+  cannot add them (constraint violation). Check `setspn -Q
+  MSSQLSvc/<node>*` on the DC after a restore and remove leftovers with
+  `setspn -D`.
+- Lab checkpoint `WP5-accepted` (and SQL2's `BeforeWP8`, taken from it)
+  predates the node lookup grant: after restoring either, run
+  `lab/Grant-SqlWizardNodeLookup.ps1` again, or the app's Look up buttons
+  fail with Access is denied. Package runs from SQLLabRUN1 do not need it.
+- AutomatedLab `Invoke-LabCommand` inside a `try` block (or with
+  `$ErrorActionPreference = 'Stop'` in a script that wraps it in `try`)
+  fails on a harmless inner `Get-LabMachineDefinition` "AddRange ... Value
+  cannot be null" error; call it outside `try` with `Continue` and check
+  the output.

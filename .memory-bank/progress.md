@@ -241,6 +241,19 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   VirtualAccount, 2026-12-16); restored to WP5-accepted (user), BeforeWP8
   retaken. Lab checkpoints: Baseline, WP5-accepted, VirtualAccount (SQL2),
   BeforeWP8.
+- 2026-12-17: WP8 slice 2. The user built WP8-Gmsa v1 and WP8-Virtual
+  (v1 had port 1433 by mistake; v2 has 14330). WP8-Virtual-v2 passed first
+  time (run 1 2.9 min, 4 changed; run 2 0 changed; 6/6 tests). WP8-Gmsa-v1:
+  attempt 1 failed at Spn (stale MSSQLSvc SPNs on the SQLLABSQL2 computer
+  account from the 2026-12-16 VA test; AD not rolled back with the VM;
+  Set-DbaSpn returns IsSet False without throwing); SPNs removed with
+  setspn -D (user OK), SQL2 restored to BeforeWP8; attempt 2 skipped all
+  steps as "Resumed" (failed run left the checkpoint InProgress); the run
+  script now removes the package's checkpoints before run 1; attempt 3
+  passed (run 1 7.2 min, 6 changed; run 2 0 changed; 6/6 tests; services
+  as sqlwizard\sqlsvc2$). Node lookup grant re-applied after the restore
+  (user hint). Findings for slice 3: Spn duplicate handling, checkpoint
+  after a failed run, port-in-use check.
 
 ## Stable capabilities
 
