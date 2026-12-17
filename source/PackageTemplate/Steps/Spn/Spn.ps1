@@ -166,8 +166,10 @@ function Set-SqlStepSpn {
         possible, otherwise Verify and report). Set-DbaSpn does not throw
         when AD refuses an SPN, for example because another account already
         holds it; it returns IsSet false, so the step reads its result. An
-        SPN that another account holds is never removed from that account:
-        the warning names the account and the setspn -D command.
+        SPN that another account holds is never removed from that account.
+        That case fails the step, with the account and the setspn -D and -S
+        commands: Kerberos would issue tickets for the holder, so Windows
+        logins to the instance fail with "Cannot generate SSPI context".
 
     .PARAMETER Context
         Run context of the node.
@@ -219,9 +221,13 @@ function Set-SqlStepSpn {
         $commands.Add("setspn -S $($spn.RequiredSPN) $($spn.InstanceServiceAccount)")
     }
 
+    if ($conflicts.Count -gt 0) {
+        # Kerberos then issues tickets for the holder, not for the service account: Windows logins fail with
+        # "Cannot generate SSPI context" instead of falling back to NTLM, so the run stops here with the cause.
+        throw "Could not register $missing SPN(s): $($conflicts -join '; '), so AD refuses it for $account, and Windows logins to the instance fail with 'Cannot generate SSPI context' until it moves. Ask the AD team to run: $($commands -join '; ')"
+    }
     if ($missing -gt 0) {
-        $reason = if ($conflicts.Count -gt 0) { "$($conflicts -join '; '), so AD refuses it for $account." } else { 'The run identity may lack the rights in AD.' }
-        return @{ Status = 'Warning'; Message = "Could not register $missing SPN(s). $reason Ask the AD team to run: $($commands -join '; ')" }
+        return @{ Status = 'Warning'; Message = "Could not register $missing SPN(s). The run identity may lack the rights in AD; Windows logins use NTLM until they are registered. Ask the AD team to run: $($commands -join '; ')" }
     }
     @{}
 }

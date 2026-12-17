@@ -379,7 +379,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             }
         }
 
-        It 'Reports the account that holds an SPN when Set-DbaSpn returns IsSet false without throwing' {
+        It 'Fails with the account that holds an SPN when Set-DbaSpn returns IsSet false without throwing' {
             $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
@@ -387,11 +387,10 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 Mock -CommandName Set-DbaSpn -MockWith { [pscustomobject]@{ Name = $SPN; ServiceAccount = $ServiceAccount; IsSet = $false; Notes = 'Failed to add SPN' } }
                 Mock -CommandName Get-SqlStepSpnHolder -MockWith { 'SQLN1$' }
 
-                $result = Set-SqlStepSpn -Context $Context
+                $failure = { Set-SqlStepSpn -Context $Context } | Should -Throw -PassThru
 
-                $result.Status | Should -Be 'Warning'
-                $result.Message | Should -BeLike '*MSSQLSvc/SQLN1.contoso.com:14330 is registered on SQLN1$, so AD refuses it for CONTOSO\sqldev01$*'
-                $result.Message | Should -BeLike '*setspn -D MSSQLSvc/SQLN1.contoso.com:14330 SQLN1$; setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
+                $failure.Exception.Message | Should -BeLike '*MSSQLSvc/SQLN1.contoso.com:14330 is registered on SQLN1$, so AD refuses it for CONTOSO\sqldev01$*Cannot generate SSPI context*'
+                $failure.Exception.Message | Should -BeLike '*setspn -D MSSQLSvc/SQLN1.contoso.com:14330 SQLN1$; setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
             }
         }
 

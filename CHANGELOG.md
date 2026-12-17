@@ -243,8 +243,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Package Spn step: when AD refuses an SPN, for example because another
   account already holds it, `Set-DbaSpn` returns `IsSet` false without an
   error, so the step reported only that its test still found a difference.
-  It now reads the result and warns with the account that holds the SPN and
-  the `setspn -D` and `setspn -S` commands. It never removes an SPN from
+  It now reads the result. When another account holds the SPN, the step
+  fails with that account and the `setspn -D` and `setspn -S` commands,
+  because Kerberos would issue tickets for the holder and Windows logins to
+  the instance would fail with "Cannot generate SSPI context". When only the
+  rights are missing, it warns as before. It never removes an SPN from
   another account.
 - Package checkpoint: a failed run left its checkpoint in progress, so the
   next run skipped every completed step without testing it, also after the

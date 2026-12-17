@@ -495,7 +495,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                             if ($conflicts.Count -gt 0) {
                                                 $commands = @($conflicts | ForEach-Object -Process { $_.Command; "setspn -S $($_.Spn) $(if ($engine['type'] -eq 'Virtual') { "$($_.ComputerName)`$" } else { $engine['name'] })" })
                                                 New-UDAlert -Severity 'warning' -Title 'Another account holds some of these SPNs' -Content {
-                                                    New-UDTypography -Text 'AD refuses a duplicate SPN, so the install cannot register them and reports a warning. Ask the AD team to move them before the install:' -Variant 'body2'
+                                                    New-UDTypography -Text 'AD refuses a duplicate SPN, and Windows logins to the instance would fail with Cannot generate SSPI context, so the install stops at the Spn step. Ask the AD team to move them before the install:' -Variant 'body2'
                                                     New-UDElement -Tag 'pre' -Attributes @{ style = @{ margin = '8px 0 0 0'; whiteSpace = 'pre-wrap' } } -Content { $commands -join "`n" }
                                                 }
                                             }

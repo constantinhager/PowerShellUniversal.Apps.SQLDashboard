@@ -34,8 +34,9 @@
         Number of runs; every run after the first is a rerun check.
 
     .PARAMETER ResultRoot
-        Folder for the result. Defaults to output\wp8 in the repository; the
-        script writes to <ResultRoot>\<package name>.
+        Folder for the result. Defaults to lab\results\wp8 in the repository,
+        which git ignores; not output\, which the build empties. The script
+        writes to <ResultRoot>\<package name>.
 
     .PARAMETER LabName
         Name of the AutomatedLab lab that Deploy-SqlWizardLab.ps1 created.
@@ -43,7 +44,7 @@
     .EXAMPLE
         .\lab\Invoke-SqlWizardAcceptanceRun.ps1 -PackagePath "$HOME\Downloads\WP8-Gmsa-v1-0123456789ab.zip"
 
-        Installs the downloaded package, runs it a second time, and writes output\wp8\WP8-Gmsa-v1-0123456789ab\result.md.
+        Installs the downloaded package, runs it a second time, and writes lab\results\wp8\WP8-Gmsa-v1-0123456789ab\result.md.
 #>
 #Requires -Version 7.4
 [CmdletBinding(DefaultParameterSetName = 'Local')]
@@ -84,7 +85,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $repositoryRoot = Split-Path -Path $PSScriptRoot -Parent
 if (-not $ResultRoot) {
-    $ResultRoot = Join-Path -Path $repositoryRoot -ChildPath 'output\wp8'
+    $ResultRoot = Join-Path -Path $repositoryRoot -ChildPath 'lab\results\wp8'
 }
 $progress = { param ([string]$Message) Write-Information -MessageData "$(Get-Date -Format 'HH:mm:ss') $Message" -InformationAction Continue }
 

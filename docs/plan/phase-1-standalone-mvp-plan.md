@@ -606,12 +606,12 @@ default instance on SQLLabSQL2 (criterion 1) and a virtual-account named
 instance `VA` on port 14330 on SQLLabSQL1, next to the WP5 default instance
 (criterion 2). `lab/Invoke-SqlWizardAcceptanceRun.ps1` runs each package
 twice on SQLLabRUN1 (the second run is criterion 3), reads the service
-accounts, and copies the logs to `output\wp8`. Slice 3 fixes what the runs
+accounts, and copies the logs to `lab\results\wp8`. Slice 3 fixes what the runs
 find and closes phase 1. SQLLabSQL2 held a virtual-account default instance
 from a test on 2026-12-16 (checkpoint `VirtualAccount`); it was restored to
 the checkpoint `WP5-accepted` before `BeforeWP8` was taken (user decision).
 
-Slice 2 ran on 2026-12-17; results are in `output\wp8\<package>\result.md`.
+Slice 2 ran on 2026-12-17; results are in `lab\results\wp8\<package>` (the slice 2 reports were first written to `output\wp8`, which the build empties; their run logs were copied back from the run host).
 `WP8-Virtual-v2` installed the named instance `VA` on SQLLabSQL1 as
 `NT Service\MSSQL$VA` in 2.9 minutes; the second run changed nothing, and
 the end-state tests passed in both runs (6 of 6). `WP8-Gmsa-v1` installed
@@ -627,7 +627,7 @@ before run 1. Slice 3 fixes three findings in the package:
 
 | Finding | Fix |
 | --- | --- |
-| `Set-DbaSpn` does not throw when AD refuses a duplicate SPN; the step reports only that its test still finds a difference | Read the result of `Set-DbaSpn`; on `IsSet` false, warn with the account that holds the SPN and the `setspn -D` and `setspn -S` commands; never remove an SPN from another account |
+| `Set-DbaSpn` does not throw when AD refuses a duplicate SPN; the step reports only that its test still finds a difference | Read the result of `Set-DbaSpn`; when another account holds the SPN, fail with that account and the `setspn -D` and `setspn -S` commands (Kerberos would issue tickets for the holder, so Windows logins fail with "Cannot generate SSPI context", seen on LAB); when only rights are missing, warn; never remove an SPN from another account; wizard step 6 checks the SPNs in AD before the install |
 | A failed run leaves the node's checkpoint in progress, so the next run skips the completed steps without testing them, also after the node was fixed or restored | A failed node ends its checkpoint, so the next run tests every step; only a run that stopped without a result resumes |
 | A port that another instance on the node already uses passes until the install or the service start fails | The Prerequisite step checks that no other process listens on the TCP port (the spec keeps no inventory of instances) |
 

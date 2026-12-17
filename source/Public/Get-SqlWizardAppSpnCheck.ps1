@@ -9,8 +9,9 @@ function Get-SqlWizardAppSpnCheck {
         instance, MSSQLSvc/<node>.<domain>:<port> and MSSQLSvc/<node>.<domain>
         for a default instance or MSSQLSvc/<node>.<domain>:<instance> for a
         named one, and looks up in AD which account holds each. An SPN that
-        another account holds makes the install's Spn step report a warning,
-        because AD refuses a duplicate; the check shows it before the
+        another account holds stops the install at its Spn step: AD refuses
+        a duplicate, and Kerberos would issue tickets for the holder, so
+        Windows logins to the instance fail. The check shows it before the
         install, with the setspn commands for the AD team. Nothing is
         changed in AD. The check runs as the PSU service account over LDAP.
         Only an Administrator or an Author of at least one customer may run
