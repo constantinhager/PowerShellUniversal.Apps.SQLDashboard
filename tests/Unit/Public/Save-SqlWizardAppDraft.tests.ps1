@@ -89,6 +89,26 @@ Describe 'Save-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $state.SqlVersion | Should -Be '2022'
     }
 
+    It 'Drops an answer that no step offers any more, as toolsPath of an earlier version' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        # Plants the retired answer the way an earlier app version saved it.
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.ContosoAuthor; DefinitionId = $script:definition.Id } -ScriptBlock {
+            param ($Context, $DefinitionId)
+            $state = Get-SqlWizardDraftState -Context $Context -DefinitionId $DefinitionId
+            $answers = $state.Answers
+            $answers['toolsPath'] = '\\fs\tools'
+            Set-SqlWizardDefinitionDraft -Context $Context -DefinitionId $DefinitionId -CurrentStep 8 -Answers @{ topology = $state.Topology; sqlVersion = $state.SqlVersion; nodes = @($state.Nodes); answers = $answers } -Confirm:$false
+        }
+        (Get-SqlWizardAppDraft -DefinitionId $script:definition.Id).Answers.ContainsKey('toolsPath') | Should -BeTrue
+
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ sqlVersion = '2022'; edition = 'Developer'; mediaPath = '\\fs\media' } -Confirm:$false
+
+        $state = Get-SqlWizardAppDraft -DefinitionId $script:definition.Id
+        $state.Answers.ContainsKey('toolsPath') | Should -BeFalse
+        $state.Answers.mediaPath | Should -Be '\\fs\media'
+    }
+
     It 'Refuses a Reader of the customer' {
         $User = 'bob'
         $Roles = @('SqlWizard-User', 'Contoso-Reader')

@@ -247,6 +247,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   size, and SHA-256 (`Get-SqlWizardAppToolArchive`,
   `Save-SqlWizardAppToolArchive`, setting `SqlInstallWizard.ToolArchive.Path`).
   Step 8 names a tool without an archive.
+- Wizard: saving a step drops an answer that no step offers any more, such
+  as `toolsPath` from a draft saved before the Tool archives page, so
+  Review does not report it.
 
 ### Fixed
 

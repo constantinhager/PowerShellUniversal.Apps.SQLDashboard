@@ -80,6 +80,14 @@ function Save-SqlWizardAppDraft {
         nodes      = @($state.Nodes)
         answers    = $state.Answers
     }
+    # An answer an earlier app version wrote but no step offers any more (toolsPath, 2026-12-17) cannot be
+    # changed in the wizard and would fail Review, so a save drops it.
+    $knownAnswers = @(Get-SqlWizardAnswerName)
+    foreach ($name in @($document.answers.Keys)) {
+        if ($name -cnotin $knownAnswers) {
+            $document.answers.Remove($name)
+        }
+    }
     $stepValues = ConvertTo-SqlWizardStepValue -Step $Step -Value $Value
     foreach ($name in $stepValues.Keys) {
         if ($name -eq 'nodes') {
