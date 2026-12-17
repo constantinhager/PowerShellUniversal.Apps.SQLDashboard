@@ -77,8 +77,9 @@ Contoso is the second customer on LAB; the node lookup works on LAB. Next:
 slice 5 on `ai/wp6-slice5`: isolation and Reader checks done (tests and
 LAB, 2026-12-16), Edit groups, Clone, and the SQL Server versions
 admin page added; the N3 timing test passed on LAB (2026-12-17,
-highest 95th percentile 53 ms), which closes WP6. Next: the user checks
-slice 5, then merge `ai/wp6-slice5` into `main`, then WP7. The sa
+highest 95th percentile 53 ms), which closes WP6. The user checked
+slice 5 (menu group, spec pictures) and it is merged into `main`
+(2026-12-17). Next: WP7 (packaging and install). The sa
 secret on the run host (SecretManagement vault) waits for WP8 (user, not
 now).
 

@@ -198,6 +198,8 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   SQLLabPSU1: 20 runs per step, medians 13-22 ms, highest p95 53 ms (step 2);
   WP6 done. The lab VMs were off after a host restart; Import-Lab hung until
   they ran again.
+- 2026-12-17: User checked the Administration menu and the spec pictures;
+  `ai/wp6-slice5` merged into `main` (fast-forward 54550dc). WP6 closed.
 
 ## Stable capabilities
 
@@ -205,5 +207,5 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
 
 ## Open work
 
-- Merge WP6 slice 5 (`ai/wp6-slice5`) after the user checks it; then WP7.
+- WP7: Universal module packaging, install paths, data folder ACL, daily backup (N8).
 - Create a remote.
