@@ -208,6 +208,11 @@ Implementation phase. WP0, LAB, S1, WP1 to WP5, and WP6 slices 1 to 4 on
   unchanged by install and removal, app 302 installed / 404 removed. Decisions:
   Azure Artifacts and ACR later (slice 2); customer roles and data folder stay
   on removal (README). 1015 tests.
+- 2026-12-17: User checked WP7 slice 1 on LAB. Manage > Modules: feed
+  registered as SYSTEM (scheduled task), SYSTEM read on the PSRepo share
+  (deploy script), Discover search `SQLDashboard` fails in PSResourceGet
+  1.1.1/1.2.1 ("Could not parse version"); full name or `*SQLDashboard*`
+  works. README, spec, plan updated.
 
 ## Stable capabilities
 

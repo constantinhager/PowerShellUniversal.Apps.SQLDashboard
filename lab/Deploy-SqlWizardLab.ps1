@@ -328,6 +328,11 @@ Invoke-LabCommand -ComputerName $vmNames.PSU1 -ActivityName 'Create media share 
             $null = New-SmbShare -Name $share.Name -Path $share.Path -FullAccess 'Domain Admins' -ReadAccess 'Domain Users', 'Domain Computers'
         }
     }
+    # PSU runs as LocalSystem. On its own host's share it connects as NT AUTHORITY\SYSTEM,
+    # not as the computer account, so the feed needs SYSTEM for Manage > Modules.
+    if (-not (Get-SmbShareAccess -Name 'PSRepo' | Where-Object -FilterScript { $_.AccountName -eq 'NT AUTHORITY\SYSTEM' })) {
+        $null = Grant-SmbShareAccess -Name 'PSRepo' -AccountName 'NT AUTHORITY\SYSTEM' -AccessRight Read -Force
+    }
 }
 
 # AutomatedLab calls Invoke-Command from its own module scope, so $using: cannot see this script's variables.

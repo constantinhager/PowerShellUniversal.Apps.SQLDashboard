@@ -209,6 +209,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installs the packed module from the lab's file share feed, removes it, and
   installs it again, and compares the files of PSU's `Repository` folder.
 - README sections on installing into PSU, backup and restore, and removal.
+  The install section explains how a file share appears under Manage >
+  Modules: register it as the PSU service account, give that account read
+  access, and search with the full name or a wildcard.
+- The lab deploy script grants `NT AUTHORITY\SYSTEM` read on the `PSRepo`
+  share, because PSU on the same host reaches it as SYSTEM.
 
 ### Fixed
 

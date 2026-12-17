@@ -1418,8 +1418,12 @@ flowchart LR
   app copies the step files into its step cache and records name, version, and
   hash in SQLite. No app redeployment is needed.
 - **Feed registration:** the feed is registered on the PSU host with
-  `Register-PSResourceRepository` and appears under **Manage > Modules >
-  Sources**. Any PSResourceGet repository type works:
+  `Register-PSResourceRepository`. Repositories are per account: **Manage >
+  Modules > Sources** lists those of the PSU service account (LocalSystem by
+  default), so a feed for the admin console is registered as that account. A
+  file share on the PSU host itself sees LocalSystem as `NT AUTHORITY\SYSTEM`,
+  not as the computer account, and needs SYSTEM read access (checked on LAB
+  2026-12-17). Any PSResourceGet repository type works:
 
   | Feed | Registration | Notes |
   | --- | --- | --- |
@@ -1428,7 +1432,11 @@ flowchart LR
   | Azure Container Registry | `https://<name>.azurecr.io` | Needs PSResourceGet 1.1.1 or later; `AcrPull` to read, `AcrPush` to publish |
 
   The app does not depend on the feed type: it only calls `Find-PSResource`
-  and `Save-PSResource` against the registered repository name.
+  and `Save-PSResource` against the registered repository name. It searches
+  with the full module name or a wildcard pattern: on a file share,
+  PSResourceGet 1.1.1 and 1.2.1 fail with "Could not parse version" when the
+  name is a bare part of a dotted package name, such as `SQLDashboard` for
+  `PowerShellUniversal.Apps.SQLDashboard`.
 - **Git repository option:** the module can also live in a Git repository
   without any feed. A pipeline job running on the PSU host checks out a tagged
   version and copies the built module to

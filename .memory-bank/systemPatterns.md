@@ -202,6 +202,14 @@ Delivered as a Universal module. Full rationale lives in the spec.
   that name.
 - `Install-PSResource` cannot write into `Repository\Modules`; use
   `Save-PSResource -Path` there (or Manage > Modules) and restart PSU.
+- Manage > Modules > Sources shows the PSResourceGet repositories of the PSU
+  service account (LocalSystem): register a feed as SYSTEM (one-time
+  scheduled task). A share on the PSU host itself sees LocalSystem as
+  `NT AUTHORITY\SYSTEM`, not the computer account; grant SYSTEM read.
+- PSResourceGet 1.1.1 and 1.2.1 on a file share: `Find-PSResource -Name
+  SQLDashboard` (a bare part of a dotted name) throws "Could not parse
+  version"; search the full name or `*SQLDashboard*`, with `-Prerelease` for
+  a prerelease build. The step library must search the same way.
 - Probing a PSU URL from PowerShell 7 over HTTP: `Invoke-WebRequest` refuses
   default credentials without `-AllowUnencryptedAuthentication` and throws on
   a redirect even with `-MaximumRedirection 0`; `HttpClient` with

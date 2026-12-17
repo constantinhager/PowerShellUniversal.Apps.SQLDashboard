@@ -34,23 +34,58 @@ role `SqlWizard-User`, the backup script, and its schedule from the module's
    `./build.ps1 -Tasks pack`, then copy
    `output/PowerShellUniversal.Apps.SQLDashboard.<version>.nupkg` into the
    share.
-1. On the PSU host, register the feed once and save the module into PSU's
-   module folder (or install it through **Manage > Modules**):
+1. On the PSU host, save the module into PSU's module folder from an
+   elevated session:
 
    ```powershell
    Register-PSResourceRepository -Name SqlWizardFeed -Uri '\\server\PSRepo' -Trusted
-   Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardFeed -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+   Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardFeed -Prerelease -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
    ```
 
-   PSFramework must be in the same folder, at least in the version that
-   `Data/AppDependencies.psd1` names; save it the same way from your feed
-   or the PowerShell Gallery.
+   Leave out `-Prerelease` for a release version. PSFramework must be in the
+   same folder, at least in the version that `Data/AppDependencies.psd1`
+   names; save it the same way from your feed or the PowerShell Gallery.
+
+   To install through **Manage > Modules** instead, see
+   [Install through Manage > Modules](#install-through-manage--modules).
 1. Restart the PowerShell Universal service; PSU loads a new module only
    when it starts.
 
 Without a feed, copy the built `output/module/PowerShellUniversal.Apps.SQLDashboard/<version>`
 folder to `Repository\Modules\PowerShellUniversal.Apps.SQLDashboard\<version>`
 and restart PSU; `lab/Copy-SqlWizardModule.ps1` does that on the lab.
+
+### Install through Manage > Modules
+
+**Manage > Modules > Sources** lists the PSResourceGet repositories of the
+account PSU runs as, and its form takes only a name and a URL. To use a file
+share there:
+
+1. Register the share for the PSU service account. PSU runs as LocalSystem by
+   default, so run the registration as SYSTEM, for example as a one-time
+   scheduled task:
+
+   ```powershell
+   $command = "Register-PSResourceRepository -Name SqlWizardFeed -Uri '\\server\PSRepo' -Trusted"
+   $action = New-ScheduledTaskAction -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' -Argument "-NoProfile -Command `"$command`""
+   Register-ScheduledTask -TaskName 'RegisterSqlWizardFeed' -Action $action -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+   Start-ScheduledTask -TaskName 'RegisterSqlWizardFeed'
+   Start-Sleep -Seconds 15
+   Unregister-ScheduledTask -TaskName 'RegisterSqlWizardFeed' -Confirm:$false
+   ```
+
+1. Give the service account read access to the share and its folder. A share
+   on another server sees the PSU host's computer account. A share on the
+   PSU host itself sees `NT AUTHORITY\SYSTEM`, so grant SYSTEM read there.
+1. On **Discover**, select the source and search for the full name
+   `PowerShellUniversal.Apps.SQLDashboard` or for `*SQLDashboard*`, with
+   prerelease versions included for a prerelease build. A bare part of the
+   name such as `SQLDashboard` fails with "Could not parse version" on a file
+   share: PSResourceGet (1.1.1 in PSU, also 1.2.1) reads the rest of the file
+   name as the version.
+1. Restart the PowerShell Universal service after the install.
+
+### Data folder
 
 The app keeps its data in `%ProgramData%\SqlInstallWizard`: the database
 `wizard.db` and the folders `packages`, `backups`, and `logs`. At every start

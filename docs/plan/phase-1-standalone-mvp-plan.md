@@ -557,6 +557,18 @@ names a module script `<Module>\<Command>`: the schedule
 `PowerShellUniversal.Apps.SQLDashboard\Backup-SqlWizardDatabase` resolved, and
 PSU logged it with the cron `0 2 * * *`.
 
+Installing through **Manage > Modules** (user check, 2026-12-17) needed three
+findings. The Sources tab lists the repositories of the PSU service account
+and takes only a name and a URL, so the lab feed was registered as SYSTEM
+through a one-time scheduled task. SYSTEM then got "access denied" on
+`\\SQLLabPSU1\PSRepo`: on its own host's share LocalSystem connects as
+`NT AUTHORITY\SYSTEM`, not as the computer account, so the deploy script now
+grants SYSTEM read. Discover then failed with "Could not parse version
+powershelluniversal.apps" for the search text `SQLDashboard`. The same search
+fails with PSResourceGet 1.1.1 (bundled with PSU) and 1.2.1; the full name and
+`*SQLDashboard*` work, with prerelease included for `0.2.0-ai`. The README
+describes these steps.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).
