@@ -92,10 +92,17 @@ function New-SqlWizardTestDefinitionVersion {
 
         [Parameter(Mandatory)]
         [string]
-        $Name
+        $Name,
+
+        [Parameter()]
+        [hashtable]
+        $AnswerOverride = @{}
     )
 
     $answers = New-SqlWizardTestAnswers
+    foreach ($key in $AnswerOverride.Keys) {
+        $answers[$key] = $AnswerOverride[$key]
+    }
     $node = New-SqlWizardTestNode -ComputerName "$Name-N1"
 
     InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node } -ScriptBlock {

@@ -299,7 +299,6 @@ function Test-SqlWizardDefinition {
         if ($null -ne $Answers['optionalTools']) {
             & $checkChoiceList 8 'optionalTools' $Answers['optionalTools'] @('MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit') 0
         }
-        & $checkValue 8 'toolsPath' 'UncPath' $Answers['toolsPath'] -Optional
     }
 
     if (-not $PSBoundParameters.ContainsKey('Step')) {

@@ -404,7 +404,6 @@ is refused on save.
 | 5 | nodes: `Volumes` | Volume check per node: drive letter and size in GB for each drive the paths use; a node without volumes is not checked |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
 | 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
-| 8 | `toolsPath` | Optional UNC folder with `<Tool>.zip` for each chosen tool; needed when the run host has no internet |
 
 ## Built-in steps for standalone
 
@@ -651,14 +650,19 @@ remote session per machine, because `Invoke-LabCommand` and
 Slice 4 tests the optional tools of step 8, which no acceptance criterion
 covered and which had run only in unit tests (user decision 2026-12-17). The
 review found that the OptionalTool step let dbatools download sp_WhoIsActive
-and the First Responder Kit from GitHub, against N5 (offline media). The
-definition now has `toolsPath`, an optional UNC folder with the GitHub
-downloads as `<Tool>.zip`, which the step passes as `-LocalFile`; without it,
-dbatools behaves as before, and the Prerequisite step stops the run when a
-tool has no archive, no cached copy, and no route to github.com. On LAB the
-user adds all three tools and the media share's tools folder to
-`WP8-Virtual` (v4); the package runs twice on SQLLabSQL1: run 1 installs the
-three tools, run 2 changes nothing.
+and the First Responder Kit from GitHub, against N5 (offline media). A first
+fix named a UNC folder with the archives in step 8; `WP8-Virtual-v5` (all
+three tools, port 14330) passed with it on LAB on 2026-12-17: run 1 installed
+the three tools, run 2 changed nothing, 6/6 end-state tests. As the user
+asked how an administrator gets the archives, the folder was replaced the
+same day (user decision): the new admin page **Tool archives** downloads
+them from GitHub on the PSU host or takes an upload, and every package
+carries `Tools/<Tool>.zip` for the tools it chooses; Generate stops when one
+is missing. The OptionalTool step passes the archive as `-LocalFile`; a
+package without it leaves the tool to dbatools, and the Prerequisite step
+stops the run when the run host then has no cached copy and no route to
+github.com. On LAB the user fills the page and generates `WP8-Virtual` v6;
+it runs twice on SQLLabSQL1 like v5.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

@@ -10,7 +10,9 @@ function New-SqlWizardPackage {
         today's supported SQL Server versions, then stages the package:
         Definition.psd1, one Nodes/<ComputerName>.psd1 per node with
         settings, origins, and facts, RequiredModules.psd1 with the pinned
-        modules, README.md, the files of the package template, and
+        modules, README.md, the files of the package template, Tools/<Tool>.zip
+        for every optional tool a node chooses (generation stops when its
+        archive is missing), and
         manifest.json with the content hash. Every rendered file is parsed
         and scanned for secrets; any finding stops the generation and leaves
         no package. The staged folder is zipped to
@@ -34,6 +36,10 @@ function New-SqlWizardPackage {
     .PARAMETER TemplatePath
         Folder with the static package files, the orchestrator and built-in
         steps. Defaults to PackageTemplate in the module folder.
+
+    .PARAMETER ToolArchivePath
+        Folder with the archives of the optional tools. Defaults to the
+        setting SqlInstallWizard.ToolArchive.Path.
 
     .EXAMPLE
         New-SqlWizardPackage -Context $context -DefinitionVersionId $version.Id
@@ -64,7 +70,12 @@ function New-SqlWizardPackage {
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [string]
-        $TemplatePath = (Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'PackageTemplate')
+        $TemplatePath = (Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'PackageTemplate'),
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $ToolArchivePath = (Get-PSFConfigValue -FullName 'SqlInstallWizard.ToolArchive.Path')
     )
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
@@ -105,6 +116,16 @@ function New-SqlWizardPackage {
         $exception.Data['ValidationErrors'] = $validationErrors.ToArray()
         Write-PSFMessage -Level Verbose -Message $exception.Message -Tag 'Package', 'Validation' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName; ErrorCount = $validationErrors.Count }
         throw $exception
+    }
+
+    # The package carries the archive of every chosen optional tool, so the run host needs no internet (spec N5).
+    $toolArchives = @(
+        $configurations | ForEach-Object -Process { @($_.Settings['optionalTools']) } | Where-Object -FilterScript { $_ } | Sort-Object -Unique -CaseSensitive |
+            ForEach-Object -Process { Get-SqlWizardToolArchive -Name $_ -Path $ToolArchivePath }
+    )
+    $missingArchives = @($toolArchives | Where-Object -FilterScript { -not $_.Present })
+    if ($missingArchives.Count -gt 0) {
+        throw [System.InvalidOperationException]::new("The package was not generated: the definition chooses $(@($missingArchives.Label) -join ', '), and the archive is missing. An administrator adds it on the Tool archives page.")
     }
 
     if (-not $PSCmdlet.ShouldProcess("$($definition.Name) version $($version.Version)", 'Generate install package')) {
@@ -200,6 +221,16 @@ function New-SqlWizardPackage {
                 $null = New-Item -Path (Split-Path -Path $targetPath -Parent) -ItemType Directory -Force
                 Copy-Item -LiteralPath $templateFile.FullName -Destination $targetPath
             }
+        }
+
+        foreach ($toolArchive in $toolArchives) {
+            $relativePath = "Tools/$($toolArchive.Name).zip"
+            if (-not $writtenFiles.Add($relativePath)) {
+                throw [System.InvalidOperationException]::new("The package file '$relativePath' would be written twice.")
+            }
+            $targetPath = Join-Path -Path $stagingPath -ChildPath $relativePath
+            $null = New-Item -Path (Split-Path -Path $targetPath -Parent) -ItemType Directory -Force
+            Copy-Item -LiteralPath $toolArchive.FilePath -Destination $targetPath
         }
 
         $hash = Get-SqlWizardContentHash -Path $stagingPath

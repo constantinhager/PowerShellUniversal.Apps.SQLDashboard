@@ -118,7 +118,6 @@ function Get-SqlWizardAppStepInput {
                         $tool
                     }
                 })
-            $stepInput['toolsPath'] = & $read 'wizard-toolsPath'
         }
     }
 

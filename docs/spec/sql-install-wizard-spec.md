@@ -280,12 +280,14 @@ stateDiagram-v2
 
 Step 8 also offers opt-in tooling: `Install-DbaMaintenanceSolution`,
 `Install-DbaWhoIsActive`, and `Install-DbaFirstResponderKit`. For AG
-topologies the maintenance jobs are created on every replica. Without
-internet on the run host (N5), **Tool archives** names a UNC folder with the
-GitHub downloads as `MaintenanceSolution.zip`, `WhoIsActive.zip`, and
-`FirstResponderKit.zip`; a profile can set it for a whole site. The install
-stops before setup when a chosen tool has neither an archive nor a route to
-GitHub.
+topologies the maintenance jobs are created on every replica. The package
+carries the GitHub archive of every chosen tool as `Tools/<Tool>.zip`, so the
+run host needs no internet (N5) and the content hash pins the tool version.
+An administrator keeps the archives on the **Tool archives** admin page:
+download from GitHub on the PSU host, or upload the GitHub download when the
+PSU host has no internet; the page accepts only an archive dbatools can
+install from. Step 8 names a chosen tool without an archive, and Generate
+stops until it is there.
 
 ### Step screens
 

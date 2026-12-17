@@ -518,17 +518,18 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             }
         }
 
-        It 'Installs from the archive in toolsPath' {
-            $toolsPath = Join-Path -Path $TestDrive -ChildPath 'tools'
-            $null = New-Item -Path $toolsPath -ItemType Directory -Force
-            Set-Content -LiteralPath (Join-Path -Path $toolsPath -ChildPath 'FirstResponderKit.zip') -Value 'zip'
-            $context = New-SqlInstallTestContext -Settings @{ optionalTools = @('FirstResponderKit'); toolsPath = $toolsPath }
-            Invoke-InSqlInstall -Parameters @{ Context = $context; Expected = (Join-Path -Path $toolsPath -ChildPath 'FirstResponderKit.zip') } -ScriptBlock {
+        It 'Installs from the archive the package carries' {
+            $packageRoot = Join-Path -Path $TestDrive -ChildPath 'package'
+            $null = New-Item -Path (Join-Path -Path $packageRoot -ChildPath 'Tools') -ItemType Directory -Force
+            Set-Content -LiteralPath (Join-Path -Path $packageRoot -ChildPath 'Tools\FirstResponderKit.zip') -Value 'zip'
+            $context = New-SqlInstallTestContext -Settings @{ optionalTools = @('FirstResponderKit') }
+            $context.PackageRoot = $packageRoot
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Expected = (Join-Path -Path $packageRoot -ChildPath 'Tools\FirstResponderKit.zip') } -ScriptBlock {
                 param ($Context, $Expected)
                 Mock -CommandName Connect-SqlInstallInstance -MockWith { 'connection' }
                 Mock -CommandName Invoke-DbaQuery -MockWith { [System.DBNull]::Value }
                 Mock -CommandName Install-DbaFirstResponderKit -MockWith { }
-                Mock -CommandName Test-SqlStepOptionalToolGitHub -MockWith { throw 'GitHub must not be asked when toolsPath is set.' }
+                Mock -CommandName Test-SqlStepOptionalToolGitHub -MockWith { throw 'GitHub must not be asked when the package carries the archive.' }
 
                 (Set-SqlStepOptionalTool -Context $Context).Message | Should -Be 'Installed FirstResponderKit.'
                 Should -Invoke -CommandName Install-DbaFirstResponderKit -Times 1 -Exactly -ParameterFilter { $LocalFile -eq $Expected }
@@ -536,8 +537,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
         }
 
         It 'Finds no source for <Case>' -ForEach @(
-            @{ Case = 'a missing archive in toolsPath'; Settings = @{ optionalTools = @('WhoIsActive'); toolsPath = 'TestDrive:\empty' }; GitHub = $true; Message = 'The archive TestDrive:\empty\WhoIsActive.zip for WhoIsActive is missing*' }
-            @{ Case = 'a download without GitHub or a cached copy'; Settings = @{ optionalTools = @('WhoIsActive') }; GitHub = $false; Message = 'WhoIsActive is downloaded from GitHub, but the run host cannot reach github.com*set Tool archives in step 8*' }
+            @{ Case = 'a package without the archive, GitHub, or a cached copy'; Settings = @{ optionalTools = @('WhoIsActive') }; GitHub = $false; Message = 'The package has no archive of WhoIsActive, and the run host cannot reach github.com*generate the package again*' }
         ) {
             $context = New-SqlInstallTestContext -Settings $Settings
             Invoke-InSqlInstall -Parameters @{ Context = $context; GitHub = $GitHub; Message = $Message } -ScriptBlock {

@@ -231,8 +231,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests every step, works through one remote session per machine instead of
   `Invoke-LabCommand` and `Copy-LabFileItem`, which hung now and then, and
   writes to `lab\results\wp8`, which git ignores and the build leaves alone.
-  `Publish-SqlWizardToolArchive.ps1` puts the GitHub archives of the
-  optional tools on the lab media share (`\\SQLLabPSU1\Media\SqlTools`);
   `Copy-SqlWizardModule.ps1` also works through one remote session.
 - Wizard step 6: **Check in AD** looks up, as the PSU service account, which
   AD account holds each SPN the install will register
@@ -242,20 +240,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Package Prerequisite step: stops before the install when another
   program, for example another SQL Server instance, already listens on the
   definition's TCP port.
-- Wizard step 8: **Tool archives** (`toolsPath`), an optional UNC folder
-  with `MaintenanceSolution.zip`, `WhoIsActive.zip`, and
-  `FirstResponderKit.zip`, the GitHub downloads of the optional tools. A
-  profile can set it for a whole site.
+- Admin page **Tool archives**: keeps the archives of the three optional
+  tools of step 8. An administrator downloads each from GitHub on the PSU
+  host, or uploads the GitHub download when the PSU host has no internet;
+  the page checks that dbatools accepts the archive and shows its date,
+  size, and SHA-256 (`Get-SqlWizardAppToolArchive`,
+  `Save-SqlWizardAppToolArchive`, setting `SqlInstallWizard.ToolArchive.Path`).
+  Step 8 names a tool without an archive.
 
 ### Fixed
 
 - Package OptionalTool step: dbatools downloads sp_WhoIsActive and the
   First Responder Kit from GitHub, so a run host without internet failed at
-  the last step. The step now installs from the archives in `toolsPath`
-  when it is set; without it, dbatools works as before (the maintenance
-  solution ships with dbatools). The Prerequisite step stops the run before
-  setup when an archive is missing, or when a tool would be downloaded but
-  the run host cannot reach github.com and has no cached copy.
+  the last step. A package now carries `Tools/<Tool>.zip` for every tool its
+  definition chooses, from the Tool archives page, and Generate stops when
+  an archive is missing; the step installs from it. A package without the
+  archive leaves it to dbatools as before, and the Prerequisite step then
+  stops the run before setup when the run host cannot reach github.com and
+  has no cached copy.
 
 - Package Spn step: when AD refuses an SPN, for example because another
   account already holds it, `Set-DbaSpn` returns `IsSet` false without an

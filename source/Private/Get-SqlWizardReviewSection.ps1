@@ -106,7 +106,6 @@ function Get-SqlWizardReviewSection {
         tempDbFileSizeMB    = @(8, 'TempDB file size')
         errorLogCount       = @(8, 'Error log files')
         optionalTools       = @(8, 'Optional tools')
-        toolsPath           = @(8, 'Tool archives')
     }
 
     $computerNames = @($Configuration | ForEach-Object -Process { [string]$_.ComputerName })

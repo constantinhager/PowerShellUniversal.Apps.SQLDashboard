@@ -202,4 +202,40 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
                 Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
         }
     }
+
+    Context 'Optional tool archives' {
+        BeforeAll {
+            $script:toolVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Tools' -AnswerOverride @{ optionalTools = @('WhoIsActive') }
+            $script:archiveFolder = Join-Path -Path $TestDrive -ChildPath 'tool-archives'
+            $null = New-Item -Path $script:archiveFolder -ItemType Directory -Force
+        }
+
+        It 'Refuses a chosen tool without an archive and leaves no package' {
+            $failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            {
+                InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.ContosoAuthor; VersionId = $script:toolVersion.Id; OutputPath = $failOutput; TemplatePath = $script:template; ToolArchivePath = $script:archiveFolder } -ScriptBlock {
+                    param ($Context, $VersionId, $OutputPath, $TemplatePath, $ToolArchivePath)
+                    New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath -ToolArchivePath $ToolArchivePath
+                }
+            } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*chooses sp_WhoIsActive, and the archive is missing*Tool archives page*'
+            Test-Path -LiteralPath $failOutput | Should -BeFalse
+        }
+
+        It 'Carries the archive of a chosen tool, which changes the content hash' {
+            $archive = Join-Path -Path $script:archiveFolder -ChildPath 'WhoIsActive.zip'
+            [System.IO.File]::WriteAllBytes($archive, [byte[]](80, 75, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            $output = Join-Path -Path $TestDrive -ChildPath 'tool-packages'
+
+            $package = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.ContosoAuthor; VersionId = $script:toolVersion.Id; OutputPath = $output; TemplatePath = $script:template; ToolArchivePath = $script:archiveFolder } -ScriptBlock {
+                param ($Context, $VersionId, $OutputPath, $TemplatePath, $ToolArchivePath)
+                New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath -ToolArchivePath $ToolArchivePath
+            }
+
+            $extracted = Join-Path -Path $TestDrive -ChildPath 'tool-extracted'
+            Expand-Archive -LiteralPath $package.FilePath -DestinationPath $extracted
+            (Get-FileHash -LiteralPath (Join-Path -Path $extracted -ChildPath 'Tools/WhoIsActive.zip')).Hash | Should -Be (Get-FileHash -LiteralPath $archive).Hash
+            $manifest = Get-Content -LiteralPath (Join-Path -Path $extracted -ChildPath 'manifest.json') -Raw | ConvertFrom-Json
+            $manifest.files | Should -Contain "Tools/WhoIsActive.zip $((Get-FileHash -LiteralPath $archive).Hash)"
+        }
+    }
 }

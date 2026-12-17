@@ -1298,6 +1298,7 @@ function Initialize-SqlInstallContext {
         SqlInstance   = $names.SqlInstance
         SqlConnection = $names.SqlConnection
         NodeMediaRoot = [string](Get-PSFConfigValue -FullName 'SqlInstall.Node.MediaRoot')
+        PackageRoot   = $script:PackageRoot
         Session       = $Session
         Credential    = $Credential
         Secrets       = $Secrets

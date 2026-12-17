@@ -147,6 +147,7 @@ function New-SqlInstallTestContext {
         SqlInstance   = if ($effective.instanceName -eq 'MSSQLSERVER') { 'SQLN1' } else { "SQLN1\$($effective.instanceName)" }
         SqlConnection = "SQLN1,$($effective.tcpPort)"
         NodeMediaRoot = 'C:\SqlInstallWizard\Media'
+        PackageRoot   = 'TestDrive:\no-package'
         Session       = 'session'
         Credential    = $null
         Secrets       = $Secrets

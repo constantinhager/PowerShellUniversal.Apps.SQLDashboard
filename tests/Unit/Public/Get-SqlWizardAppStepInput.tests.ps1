@@ -79,7 +79,6 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $script:fields['wizard-tcpPort'] = @{ value = '1433' }
         $script:fields['wizard-openFirewall'] = @{ checked = $true }
         $script:fields['wizard-tool-WhoIsActive'] = @{ checked = $true }
-        $script:fields['wizard-toolsPath'] = @{ value = '\\fileserver\media\SqlTools' }
 
         $network = Get-SqlWizardAppStepInput -Step 6
         $configuration = Get-SqlWizardAppStepInput -Step 8
@@ -87,6 +86,5 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $network.openFirewall | Should -BeTrue
         $network.registerSpn | Should -BeFalse
         $configuration.optionalTools | Should -Be @('WhoIsActive')
-        $configuration.toolsPath | Should -Be '\\fileserver\media\SqlTools'
     }
 }

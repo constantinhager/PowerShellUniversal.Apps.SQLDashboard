@@ -288,3 +288,13 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   route only. Copy-SqlWizardModule.ps1 moved to one session (hung at the
   first Invoke-LabCommand; PSU was not stopped). 1064 tests. Next: user
   makes WP8-Virtual v4 (three tools, toolsPath), two runs on SQL1.
+- 2026-12-17: WP8 slice 4 lab: WP8-Virtual-v5 (three tools, toolsPath on
+  \\SQLLabPSU1\Media\SqlTools, port 14330; v4 still had 1433 and stopped at
+  Prerequisite) passed: run 1 installed the three tools, run 2 no change,
+  6/6. User then asked how an admin gets the archives -> toolsPath replaced
+  (user OK): admin page "Tool archives" (13-ToolArchives.ps1; download from
+  GitHub on the PSU host or upload; archive must hold one folder dbatools
+  accepts), setting SqlInstallWizard.ToolArchive.Path, packages carry
+  Tools/<Tool>.zip, Generate stops on a missing archive, step 8 names it.
+  Publish-SqlWizardToolArchive.ps1 removed. 1116 tests; deployed to PSU1.
+  Next: user fills the page and generates WP8-Virtual v6; two runs on SQL1.
