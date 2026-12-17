@@ -315,3 +315,16 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   Hosts block removed afterwards (github HTTP 200 from RUN1 in pwsh 7).
   Lesson: a reachability probe in a lab remote session runs in Windows
   PowerShell 5.1 (no HttpClient.Send); call pwsh inside the session.
+- 2026-12-17: ai/wp8-optional-tools merged into main (ff, 8ac13fb). User
+  asked for SSMS on the SQL servers with a current-version check and a
+  report of older installed versions, minding MSP (no line of sight). Decided
+  (spec Draft 0.14 Q36/Q37, Node inventory; plan WP9): SSMS 22 from an
+  offline layout on the customer media share (vs_SSMS.exe --layout,
+  --noWeb), required version on the Software admin page checked against
+  https://aka.ms/ssms/22/release/channel (info.productDisplayVersion,
+  22.13.2 on 2026-12-17), pinned in the package; Prerequisite checks the
+  layout version; step Ssms installs/updates and always reports. Later:
+  signed inventory upload (phase 2), per-customer required version
+  (phase 2 policies), pipeline artifact (phase 4), runner/relay outbound
+  HTTPS or broker (phase 5). WP9 slice 1 = LAB facts (layout size, VC++
+  redist/certs, vswhere/state.json version, update from UNC).

@@ -301,6 +301,7 @@ flowchart LR
     wp6["WP6 PSU app<br/>wizard, list, admin"]
     wp7["WP7 Delivery<br/>feeds, coexistence, backup"]
     wp8["WP8 Acceptance<br/>lab install"]
+    wp9["WP9 SSMS<br/>layout, required version,<br/>install and report"]
 
     wp0 --> s1
     lab --> s1
@@ -315,6 +316,7 @@ flowchart LR
     wp4 --> wp6
     wp6 --> wp7 --> wp8
     wp4 --> wp8
+    wp8 --> wp9
 ```
 
 WP5 and LAB do not depend on the database, so a second engineer can build
@@ -333,6 +335,7 @@ them in parallel with WP1 to WP3.
 | WP6 | Start page, wizard steps 1 to 6, 8, 10 (with the diff to the previous version), and 11; node facts input with optional lookup; version admin page; customer admin page that creates roles; download | L | A timing test runs each step's validation 20 times on the LAB PSU host with the 95th percentile under 2 seconds (N3); a Reader cannot save; a member of one customer sees nothing of another |
 | WP7 | Universal module packaging; install from file share, Azure Artifacts, ACR, and a Git checkout copied to `Repository\Modules`; database, packages, and backups under `%ProgramData%\SqlInstallWizard` with one ACL; daily backup schedule | M | Before and after install and removal, the PSU resource export (`Get-PSUApp`, `Get-PSUScript`, `Get-PSUEndpoint`, `Get-PSUSchedule`, `Get-PSURole`) and a file hash list of `Repository` without the module folder are identical (N8) |
 | WP8 | On LAB, install a gMSA definition and a virtual-account definition from downloaded packages | M | Phase 1 acceptance criteria pass |
+| WP9 | SSMS (spec Q36, user request 2026-12-17): step 8 option and SSMS layout path; required SSMS version on the Software admin page with the release channel check; package records it; Prerequisite checks the layout version; step `Ssms` installs or updates SSMS 22 from the layout and reports every node's SSMS version | M | The spec's phase 1 addition criterion passes on LAB: install from the layout with github and Microsoft blocked on the nodes, a second run changes nothing, an older layout stops before setup, and a node with an older SSMS is reported and updated |
 
 Sizes are relative: S is up to a few days, M about a week, L about two
 weeks for one engineer.
@@ -404,6 +407,7 @@ is refused on save.
 | 5 | nodes: `Volumes` | Volume check per node: drive letter and size in GB for each drive the paths use; a node without volumes is not checked |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
 | 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
+| 8 | `installSsms`, `ssmsPath` | Yes or no (default no); UNC path of the SSMS offline layout, required when `installSsms` is yes (WP9) |
 
 ## Built-in steps for standalone
 
@@ -423,6 +427,7 @@ is refused on save.
 | `PostInstall` | Error logs | `Set-DbaErrorLogConfig` |
 | `PostInstall` | Restart the SQL service when a step set a restart flag | `Restart-DbaService` |
 | `PostInstall` | Optional tools | `Install-DbaMaintenanceSolution`, `Install-DbaWhoIsActive`, `Install-DbaFirstResponderKit` |
+| `PostInstall` | SSMS (WP9): install or update SSMS 22 from the layout when `installSsms`; on every node report the SSMS version and whether it is older than the required version | `vs_SSMS.exe --noWeb --quiet --wait --norestart`, `vs_SSMS.exe update --noWeb`, `vswhere.exe` |
 | `Validate` | End-state Pester tests and secret scan of the logs | `SqlServer.Tests.ps1` |
 
 Every step has a Test and a Set function. Set runs only when Test returns
@@ -672,6 +677,40 @@ the package's archive, run 2 changed nothing, 6/6 end-state tests in both
 runs; the block was removed afterwards. At the user's request the page also
 shows whether GitHub has a newer version of each archive.
 
+WP9 adds SSMS, which the user asked for on 2026-12-17 (spec Q36 and Q37).
+Phase 1 builds what works without line of sight from PSU to the nodes;
+everything that needs results to travel back to PSU waits for the channels
+of later phases:
+
+| Part | When | Why then |
+| --- | --- | --- |
+| Step 8 option `installSsms` and the layout path `ssmsPath` | WP9 | Same route as SQL Server media: the layout sits on the customer's share, which the run host reaches; the package stays small |
+| Required SSMS version on the **Software** admin page (the Tool archives page renamed), checked against the release channel manifest at most once an hour, taken by the administrator or typed when PSU has no internet; Generate records it in the package | WP9 | PSU reaches Microsoft (Q8); a package pins the version like the tool archives |
+| Prerequisite: layout version against the required version | WP9 | Stops before setup, with the refresh command, instead of installing an old SSMS |
+| Step `Ssms`: install or update SSMS 22 from the layout, otherwise report; every node's SSMS version and whether it is older go into the run log and the run summary | WP9 | The engineer sees the result at the run host, which is all phase 1 has |
+| Signed result file with the node inventory, uploaded on the owner team page; PSU shows each node's SSMS version and flags older ones | Phase 2 | Needs the manual verification channel and its signatures (V1 to V5) |
+| Required SSMS version per customer or environment | Phase 2 | Needs the policy layers |
+| Inventory as a pipeline artifact | Phase 4 | Needs the pipeline channel |
+| Runner (relay) in the customer network: outbound HTTPS only, registration token, HMAC-signed inventory on a schedule between runs; optionally refreshes the layout from Microsoft where its host has internet; PSU publishes only the relay API behind a reverse proxy, or a broker such as Azure Service Bus where the MSP publishes nothing | Phase 5 | Needs the relay and its registration (O1 to O3); see the spec's Node inventory |
+
+WP9 runs in four slices:
+
+1. **LAB facts:** create an en-US layout of the current release and one of
+   an older release (fixed-version bootstrapper from the release history) on
+   the lab media share; install by hand from the share with `--noWeb` on a
+   node that cannot reach Microsoft. Record the layout size, whether the
+   Visual C++ redistributable and the certificates the offline install needs
+   are present, how `vswhere.exe` and the instance `state.json` report the
+   installed version, and whether `vs_SSMS.exe update --noWeb` works from a
+   UNC path or needs a local copy. The answers decide the step's commands.
+1. **App:** Software page with the SSMS card, the stored required version,
+   step 8 fields and their validation, the step 8 note when Microsoft has a
+   newer version, and the generator's record of the version.
+1. **Package:** layout check in Prerequisite, step `Ssms` with Test and Set,
+   the SSMS lines of the run summary, and unit tests.
+1. **LAB acceptance:** the WP9 exit criterion; Microsoft and github.com
+   blocked on the nodes and the run host during the runs.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).
@@ -690,6 +729,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | 8, partly: no generated file contains a secret | WP4 secret scan test; the pipeline validate stage follows in phase 4 |
 | 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed; file share passed on LAB 2026-12-17 (script and Manage > Modules), ACR and Azure Artifacts passed on LAB 2026-12-17 (script, admin install); results in the WP7 notes above |
 | 17: one customer's members see nothing of another customer | WP1 unit tests; WP6 check with two customers |
+| Phase 1 addition: SSMS installs from the offline layout and every run reports the SSMS version | WP9 run logs on LAB; open |
 
 ## Risks
 
@@ -701,6 +741,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | `New-UDStepper` cannot jump back or save per step as specified | The draft and jump-back rules of the spec's Wizard experience are only partly met | Spike S1 test 2: jump back, skip, and validation work; a label click with `-NonLinear` skips step validation, so WP6 validates the whole definition on **Finish** and before every save; fall back to one page per step with a shared draft |
 | SQL Server setup changes its configuration options | Generated packages break | Setup options are built by one function with unit tests; the LAB run catches drift per SQL Server version |
 | Typed node facts differ from the real hardware | Wrong computed defaults | The orchestrator recomputes at run time and logs the difference |
+| SSMS offline install misses a prerequisite (Visual C++ redistributable, certificates) or cannot update from a UNC layout; Microsoft documents both only for local layouts | WP9 step fails silently or needs a copy of several GB per node | WP9 slice 1 checks both on LAB before the step is written; fall back to copying the layout to the node with the hash check of the media copy |
 | Lab media and license availability | LAB delayed | Evaluation media is enough for the Windows machines; the lab PSU instance uses the free Devolutions developer license, which needs internet access from the PSU host and allows non-production use only |
 
 ## See also

@@ -14,7 +14,7 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.13 |
+| Status | Draft 0.14 |
 | Date | 2026-12-17 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
@@ -115,6 +115,8 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | Q33 | Who creates the PSU roles | The app creates the per-customer roles inside PSU, with the signed-in administrator's own rights under PSU's default `Strict` API security model; no app token is stored (see [Users and roles](#users-and-roles)) |
 | Q34 | Meaning of deterministic output | Same content hash over all package files, not byte-identical zips (see G2 and N1) |
 | Q35 | PowerShell runtime of the app | PowerShell 7 only, in the app's own PSU PowerShell 7 environment `SqlInstallWizard`; neither the PSU integrated environment nor Windows PowerShell 5.1 (see A7) |
+| Q36 | SQL Server Management Studio (SSMS) | Opt-in per definition in step 8. SSMS 22 installs from an offline layout on the customer's media share, never from the internet and never inside the package. An administrator keeps the required SSMS version in PSU and sees whether Microsoft's release channel has a newer one. Every run reports the SSMS version on each node and whether it is older than the required version, also when the definition does not choose SSMS (see [Wizard steps](#wizard-steps)) |
+| Q37 | Node inventory without line of sight | Results such as the SSMS version reach PSU through the verification channels only: outbound from the customer network, signed, never an inbound connection into it (see [Node inventory](#node-inventory)) |
 
 ## Glossary
 
@@ -273,7 +275,7 @@ stateDiagram-v2
 | 5 | Storage layout | Data, log, TempDB, backup paths; volume checks; shared disks for FCI | `-DataPath -LogPath -TempPath -BackupPath`, `Test-DbaDiskAllocation` |
 | 6 | Network | TCP port, firewall rules, TLS certificate, SPN; Check in AD shows which account holds each SPN | `Set-DbaTcpPort`, `Set-DbaNetworkCertificate`, `Set-DbaSpn` |
 | 7 | High availability | Cluster, quorum, FCI network name, AG replicas, listener | See [High availability topologies](#high-availability-topologies) |
-| 8 | Instance configuration | Max memory, MAXDOP, cost threshold, TempDB files, power plan, error logs | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure`, `Set-DbaTempDbConfig`, `Set-DbaPowerPlan`, `Set-DbaErrorLogConfig` |
+| 8 | Instance configuration | Max memory, MAXDOP, cost threshold, TempDB files, power plan, error logs, community tools, SSMS | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure`, `Set-DbaTempDbConfig`, `Set-DbaPowerPlan`, `Set-DbaErrorLogConfig` |
 | 9 | Custom steps | Pick, order, and parameterize steps from the step library | See [Custom install steps](#custom-install-steps) |
 | 10 | Review and validate | Policy and topology checks, diff to last version, effective settings grouped by wizard step | Generator dry run |
 | 11 | Generate | Save the version, package summary, download or publish | Generator |
@@ -292,6 +294,34 @@ with the head of the branch, asked from the PSU host at most once an hour. An
 update is the administrator's choice, so packages never change their tool
 version on their own. Step 8 names a chosen tool without an archive, and
 Generate stops until it is there.
+
+Step 8 also offers **SQL Server Management Studio** (SSMS 22) on every node,
+off by default. SSMS is too large for the package (an offline layout needs
+several GB), so it installs from an offline layout on the customer's media
+share, the same way SQL Server setup does: **SSMS layout** names the folder
+that `vs_SSMS.exe --layout <folder> --lang en-US` created, and a site profile
+can set it for all definitions. The install uses `--noWeb`, so the nodes
+need no internet (N5).
+
+- **Required version:** an administrator keeps the required SSMS version on
+  the **Software** admin page (formerly Tool archives). The page reads the
+  current version from Microsoft's release channel manifest
+  (`https://aka.ms/ssms/22/release/channel`, field `productDisplayVersion`),
+  asked from the PSU host at most once an hour, and shows when it is newer
+  than the required version. Taking the newer version is the
+  administrator's choice; a PSU host without internet takes a typed version.
+  Generate records the required version in the package, so a package keeps
+  its version like it keeps its tool archives.
+- **Layout check:** before setup the package reads the version of the
+  layout from its channel manifest and stops when the layout is older than
+  the required version, with the command that refreshes it.
+- **Install and update:** a node without SSMS 22 gets it; an older SSMS 22
+  is updated from the layout; an equal or newer one is left alone. Older
+  major versions (SSMS 20 and earlier) stay side by side and are reported.
+- **Report:** every run reports the SSMS version of each node and whether it
+  is older than the required version, also when the definition does not
+  choose SSMS; it then changes nothing. Microsoft supports only the newest
+  release of SSMS.
 
 ### Step screens
 
@@ -944,6 +974,27 @@ Result payload and signature rules:
 - **V4:** Results contain object names and states only, never a secret.
 - **V5:** The channels never change the target environment; every check is
   read-only.
+
+### Node inventory
+
+A package run collects an inventory of each node: the SSMS version and
+whether it is older than the required version, the optional tool versions,
+and the SQL Server build. PSU often cannot reach the nodes, so the inventory
+travels like a check result: as a signed result file (V1 to V5) that the
+run writes, uploaded by hand on the owner team page (phase 2), published by
+the pipeline as an artifact (phase 4), or posted by the relay (phase 5).
+The relay then also posts the inventory on a schedule between runs, so PSU
+notices an SSMS that fell behind without a new install. Every route is
+outbound from the customer network:
+
+- The relay and the pipeline agent open HTTPS connections out; nothing
+  connects into the customer network, and PSU never sends code.
+- Only the relay API of PSU is published to the internet, behind a reverse
+  proxy with TLS; the app pages stay internal. A result is accepted only
+  with the environment's HMAC signature from the registration (O1 to O3).
+- Where the MSP publishes no PSU endpoint at all, a message broker that
+  both sides reach outbound, such as an Azure Service Bus queue, carries
+  the results instead. Phase 5 decides between the two per MSP.
 
 ### Channel operators
 
@@ -1653,10 +1704,15 @@ standalone installs reach pipelines through the downloaded package first.
 1. Phase 5: the migration script moves a populated SQLite database to SQL
    Server with matching row counts and checksums, and the app works against
    SQL Server afterwards.
+1. Phase 1 addition: a definition that chooses SSMS installs SSMS 22 from
+   the offline layout on nodes without internet, a second run changes
+   nothing, and every run reports each node's SSMS version and whether it is
+   older than the required version; a layout older than the required
+   version stops the run before setup.
 
 ## Open questions
 
-No open questions remain as of Draft 0.13. All answers are recorded in
+No open questions remain as of Draft 0.14. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).
