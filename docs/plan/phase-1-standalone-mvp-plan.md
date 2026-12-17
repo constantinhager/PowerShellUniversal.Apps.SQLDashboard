@@ -9,9 +9,9 @@ is proven.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.5 |
-| Date | 2026-12-12 |
-| Specification | Draft 0.9 |
+| Status | Draft 0.6 |
+| Date | 2026-12-17 |
+| Specification | Draft 0.12 |
 | Phase | 1, standalone MVP |
 
 ## Contents
@@ -583,9 +583,9 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | 2: virtual accounts need no AD object and are not offered for FCI or AG | WP8 run log; WP2 unit test |
 | 3: second run leaves the nodes unchanged | WP8 second run reports no change |
 | 5: only supported SQL versions appear in step 2 | WP2 unit test with a fixed date |
-| 7: installing the app leaves other PSU resources unchanged | WP7 export and hash comparison |
+| 7: installing the app leaves other PSU resources unchanged | WP7 hash comparison of `Repository` by `lab/Test-SqlWizardFeedInstall.ps1`; passed on LAB 2026-12-17 (the `Get-PSU*` export needs an app token, see WP7 above) |
 | 8, partly: no generated file contains a secret | WP4 secret scan test; the pipeline validate stage follows in phase 4 |
-| 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed |
+| 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed; file share passed on LAB 2026-12-17 (script and Manage > Modules), Azure Artifacts and ACR follow in WP7 slice 2 |
 | 17: one customer's members see nothing of another customer | WP1 unit tests; WP6 check with two customers |
 
 ## Risks
