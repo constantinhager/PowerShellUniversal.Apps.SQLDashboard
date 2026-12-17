@@ -216,6 +216,10 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-17: Discover finds the module with `*SQLDashboard*` (user);
   `ai/wp7-delivery` merged into `main` (fast-forward 002ef9c). WP7 slice 1
   closed.
+- 2026-12-17: Plan Draft 0.6 (acceptance rows 7 and 11). QA test
+  `tests/QA/package.tests.ps1` on `ai/wp7-package-qa` closes the plan's
+  promised `.nupkg` check: 7 tests pass after `pack,test` (1022 total), skip
+  without a package.
 
 ## Stable capabilities
 

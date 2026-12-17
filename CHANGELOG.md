@@ -214,6 +214,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   access, and search with the full name or a wildcard.
 - The lab deploy script grants `NT AUTHORITY\SYSTEM` read on the `PSRepo`
   share, because PSU on the same host reaches it as SYSTEM.
+- QA test `tests/QA/package.tests.ps1`: the NuGet package holds the
+  `.universal` files, `lib/e_sqlite3.dll`, and every file of the built
+  module. It skips when no package of the built version exists, as after the
+  build task alone.
 
 ### Fixed
 
