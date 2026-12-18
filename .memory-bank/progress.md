@@ -403,3 +403,10 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   edits own profiles/policies/software), P31 (Customer.SoftwareManagedBy
   MSP|Customer; Customer > Software only when the customer manages it).
   Baseline stays in Administration. LAB2 approved by the user.
+- 2026-12-18: WP10 slice 2 on ai/phase-2-plan (commits 9d3f6e3, 23ee4b8):
+  Admin permission (migration 0006), Customer > Profiles, Administration >
+  Baseline profile, optional Admin group on the customers page. 1487 tests
+  green. Deployed 0.3.0 to SQLLabPSU1 with lab/Copy-SqlWizardModule.ps1:
+  migrations 0005 and 0006 applied to the lab DB, app log clean; the
+  owner's UI check is open. LAB2 approved by the owner; planned at the
+  start of WP12, which brings the sample step module it needs.
