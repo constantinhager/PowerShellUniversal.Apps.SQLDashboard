@@ -9,6 +9,15 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-18 (WP10 slice 1): profiles data layer on `ai/phase-2-plan`:
+Test-SqlWizardProfileSetting (runs Test-SqlWizardDefinition on the
+subset, keeps errors of set fields), Get-/New-/Set-SqlWizardProfile,
+Get-/Set-SqlWizardBaselineProfile, Test-SqlWizardValue kind ProfileName,
+migration 0005 (UpdatedAt/UpdatedBy). Build green, 1337 tests. Plan WP10
+row moved execution modes to WP14 and channel to WP16. Next: slice 2 =
+app functions + Administration > Profiles page; slice 3 = step 1 site
+choice; then LAB check. LAB2 still needs the user's OK.
+
 2026-12-18 (release): 0.2.0 released (tag v0.2.0 on 1c539df) to the
 PowerShell Gallery and GitHub Releases, with the preview 0.2.0-preview0001
 before it; changelog PR #2 merged (b72effe); branches ai/ci-release and

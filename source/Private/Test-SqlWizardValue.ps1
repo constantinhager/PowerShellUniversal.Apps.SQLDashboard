@@ -8,7 +8,7 @@ function Test-SqlWizardValue {
         kind, or nothing when it is valid. Every kind rejects an empty value
         and control characters, so no value can break out of a generated data
         file. The patterns follow the plan's package content rules: NetBIOS
-        computer names, definition names, SQL Server instance names, UNC and
+        computer names, definition and profile names, SQL Server instance names, UNC and
         local paths without parent segments, TCP ports, account and group
         names, secret reference names, collations, and certificate
         thumbprints.
@@ -39,7 +39,7 @@ function Test-SqlWizardValue {
     param (
         [Parameter(Mandatory)]
         [ValidateSet(
-            'CustomerName', 'DefinitionName', 'ComputerName', 'InstanceName', 'DomainName',
+            'CustomerName', 'DefinitionName', 'ProfileName', 'ComputerName', 'InstanceName', 'DomainName',
             'UncPath', 'LocalPath', 'TcpPort', 'GmsaAccount', 'DomainUserAccount',
             'WindowsGroup', 'SecretName', 'Collation', 'Thumbprint'
         )]
@@ -78,6 +78,11 @@ function Test-SqlWizardValue {
         'DefinitionName' {
             if ($text -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,62}$') {
                 'Use 1 to 63 letters, digits, or hyphens, starting with a letter or digit.'
+            }
+        }
+        'ProfileName' {
+            if ($text -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,31}$') {
+                'Use 1 to 32 letters, digits, or hyphens, starting with a letter or digit.'
             }
         }
         'ComputerName' {

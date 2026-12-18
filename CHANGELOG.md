@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the direct and manual verification channels, node inventory, and email,
   with the decisions P16 to P27 and the owner's answers to its open
   questions.
+- Profiles, data layer (phase 2 WP10, slice 1): functions to read, add,
+  rename, and change environment and site profiles and the global baseline,
+  for Administrators only; profile settings pass the same checks as the
+  wizard answers of the same name. Migration `0005` records who changed a
+  profile and when.
 
 ## [0.2.0] - 2026-12-18
 
