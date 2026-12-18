@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-17
+last-verified: 2026-12-18
 owner: active-agent
 source: repository evidence
 ---
@@ -8,6 +8,20 @@ source: repository evidence
 # Active context
 
 ## Current focus
+
+2026-12-18: WP9 slices 2 (app) and 3 (package) built on `ai/wp9-ssms`,
+build green (1223 tests). Page Tool archives renamed Software (`/software`)
+with SSMS card (`Get-/Set-SqlWizardAppSsmsVersion`, table
+SoftwareRequirement, migration 0003). Step 8 `installSsms`/`ssmsPath`.
+Generate writes `ssmsRequiredVersion` per node, stops without one when SSMS
+is chosen. Package step `ManagementStudio` (not `Ssms`: PSScriptAnalyzer
+plural-noun rule) + Prerequisite layout/root checks + PEM PCA 2024 cert in
+`Certificates/`. New step report hook `Get-SqlStep<Name>Report` → result
+`Report`/`Attention` (not counted as change). Next: deploy to PSU1, slice 4
+LAB acceptance (user sets the version on Software, definition with layout
+`\\SQLLabPSU1\Media\SSMS\22.13.2`, SQL2 offline via route removal, two
+runs; older layout 22.12.1 must stop), then close phase 1 and write the
+phase 2 plan.
 
 2026-12-17: WP8 slice 4 (optional tools) done and merged into `main`:
 admin page Tool archives (GitHub download, upload, GitHub

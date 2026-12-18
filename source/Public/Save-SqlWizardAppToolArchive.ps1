@@ -1,10 +1,10 @@
 function Save-SqlWizardAppToolArchive {
     <#
     .SYNOPSIS
-        Stores the archive of an optional tool, downloaded from GitHub or uploaded, for the Tool archives page.
+        Stores the archive of an optional tool, downloaded from GitHub or uploaded, for the Software page.
 
     .DESCRIPTION
-        Called from the Tool archives admin page by a signed-in PSU
+        Called from the Software admin page by a signed-in PSU
         Administrator; the user comes from the app's $User and $Roles, never
         from a parameter. With -FromGitHub the PSU host downloads the tool's
         GitHub archive, which needs internet on the PSU host only. With

@@ -12,6 +12,7 @@ Set-PSFConfig -Module 'SqlInstall' -Name 'ThrottleLimit' -Value 8 -Initialize -V
 Set-PSFConfig -Module 'SqlInstall' -Name 'Restart.TimeoutSeconds' -Value 1800 -Initialize -Validation 'integerpositive' -Description 'Seconds to wait for a node to answer over WinRM after a restart.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'Node.MediaRoot' -Value 'C:\SqlInstallWizard\Media' -Initialize -Validation 'string' -Description 'Folder on each node that receives the copied setup and update media.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'Setup.TimeoutMinutes' -Value 90 -Initialize -Validation 'integerpositive' -Description 'Minutes to wait for SQL Server setup on a node before the install step fails.'
+Set-PSFConfig -Module 'SqlInstall' -Name 'Ssms.TimeoutMinutes' -Value 60 -Initialize -Validation 'integerpositive' -Description 'Minutes to wait for the SSMS installer on a node before the Ssms step fails.'
 
 # Every step is Steps/<Name>/<Name>.ps1; its functions become private functions of this module.
 foreach ($stepScript in Get-ChildItem -Path (Join-Path -Path $script:PackageRoot -ChildPath 'Steps') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue) {
@@ -990,6 +991,115 @@ Set-Content -LiteralPath '$resultPath' -Value `$result
     }
 }
 
+function Invoke-SqlInstallSystemCommand {
+    <#
+    .SYNOPSIS
+        Runs a program on the node as SYSTEM and returns its exit code.
+
+    .DESCRIPTION
+        A program started in a WinRM session cannot read a share with the
+        user's credentials (double hop). This function runs it as SYSTEM in a
+        scheduled task instead, which reads shares as the computer account,
+        as Invoke-SqlInstallSetup does for SQL Server setup. It waits until
+        the program ends or the timeout passes, removes the task, and
+        returns the exit code. The command line must hold no secret: the
+        task definition is readable by administrators of the node.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Name
+        Short name for the task and its result file, for example Ssms.
+
+    .PARAMETER FilePath
+        Program to run, for example a UNC path on the media share.
+
+    .PARAMETER ArgumentList
+        Command line arguments of the program, as one string.
+
+    .PARAMETER TimeoutMinutes
+        Minutes to wait before the task is stopped and the function throws.
+
+    .EXAMPLE
+        Invoke-SqlInstallSystemCommand -Context $Context -Name 'Ssms' -FilePath '\\fs\media\SSMS\vs_SSMS.exe' -ArgumentList '--noWeb --quiet --wait' -TimeoutMinutes 60
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [ValidatePattern('^[A-Za-z0-9]+$')]
+        [string]
+        $Name,
+
+        [Parameter(Mandatory)]
+        [string]
+        $FilePath,
+
+        [Parameter()]
+        [string]
+        $ArgumentList = '',
+
+        [Parameter(Mandatory)]
+        [ValidateRange(1, 1440)]
+        [int]
+        $TimeoutMinutes
+    )
+
+    $result = Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList $Name, $FilePath, $ArgumentList, $TimeoutMinutes -ScriptBlock {
+        param ($Name, $FilePath, $ArgumentList, $TimeoutMinutes)
+        $taskName = "SqlInstallWizard-$Name"
+        $workPath = Join-Path -Path $env:ProgramData -ChildPath 'SqlInstallWizard\Tasks'
+        $resultPath = Join-Path -Path $workPath -ChildPath "$Name-result.txt"
+        $null = New-Item -Path $workPath -ItemType Directory -Force
+        Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
+        $quote = { param ([string]$Text) "'" + $Text.Replace("'", "''") + "'" }
+        $argumentPart = if ($ArgumentList) { " -ArgumentList $(& $quote $ArgumentList)" } else { '' }
+        $wrapper = @"
+try {
+    `$process = Start-Process -FilePath $(& $quote $FilePath)$argumentPart -Wait -PassThru -WindowStyle Hidden
+    `$result = [string]`$process.ExitCode
+}
+catch {
+    `$result = 'Error: ' + `$_.Exception.Message
+}
+Set-Content -LiteralPath $(& $quote $resultPath) -Value `$result
+"@
+        $encoded = [System.Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($wrapper))
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
+        $taskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes ($TimeoutMinutes + 5))
+        $null = Register-ScheduledTask -TaskName $taskName -Action $action -Settings $taskSettings -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Force
+        try {
+            Start-ScheduledTask -TaskName $taskName
+            $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+            while (-not (Test-Path -LiteralPath $resultPath) -and (Get-Date) -lt $deadline) {
+                Start-Sleep -Seconds 10
+            }
+            if (-not (Test-Path -LiteralPath $resultPath)) {
+                Stop-ScheduledTask -TaskName $taskName
+                return "Timeout"
+            }
+            (Get-Content -LiteralPath $resultPath -Raw).Trim()
+        }
+        finally {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    $text = [string]$result
+    if ($text -ceq 'Timeout') {
+        throw "$FilePath did not finish within $TimeoutMinutes minutes on $($Context.ComputerName)."
+    }
+    if ($text -notmatch '^-?\d+$') {
+        throw "$FilePath could not be started on $($Context.ComputerName): $text"
+    }
+    [int]$text
+}
+
 function Connect-SqlInstallInstance {
     <#
     .SYNOPSIS
@@ -1533,6 +1643,12 @@ function Invoke-SqlInstallStep {
         it, and tests again to prove the desired state. Never throws; a
         failure is returned as the status Failed.
 
+        A step may define Get-SqlStep<Name>Report, which returns a line about
+        the node, such as the installed SSMS version, as a string or as a
+        hashtable with Text and Attention. The result carries it as Report
+        and Attention whatever the status, also NotApplicable, so a fact is
+        reported without counting as a change.
+
     .PARAMETER Step
         Step from Get-SqlInstallStep.
 
@@ -1555,14 +1671,29 @@ function Invoke-SqlInstallStep {
     )
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $reportCommand = "Get-SqlStep$($Step.Name)Report"
     $newResult = {
         param ([string]$Status, [string]$Message)
+        $report = $null
+        if ($Status -cne 'Unknown' -and (Get-Command -Name $reportCommand -ErrorAction SilentlyContinue)) {
+            try {
+                $report = & $reportCommand -Context $Context
+            }
+            catch {
+                $report = @{ Text = "The step could not report: $($_.Exception.Message)"; Attention = $true }
+            }
+            if ($report -is [string]) {
+                $report = @{ Text = $report; Attention = $false }
+            }
+        }
         [pscustomobject]@{
             PSTypeName = 'SqlInstall.StepResult'
             Step       = $Step.Name
             Phase      = $Step.Phase
             Status     = $Status
             Message    = $Message
+            Report     = if ($report) { [string]$report['Text'] } else { $null }
+            Attention  = [bool]($report -and $report['Attention'])
             DurationMs = [long]$watch.ElapsedMilliseconds
         }
     }
@@ -1690,6 +1821,8 @@ function Invoke-SqlInstallNode {
                     Phase      = $step.Phase
                     Status     = 'Resumed'
                     Message    = 'Completed in an earlier, interrupted run of this package.'
+                    Report     = $null
+                    Attention  = $false
                     DurationMs = [long]0
                 }
             }
@@ -1698,9 +1831,9 @@ function Invoke-SqlInstallNode {
             }
 
             $results.Add($result)
-            $stepLevel = if ($result.Status -cin 'Failed', 'Warning') { 'Warning' } else { 'Host' }
-            $stepMessage = '[{0}] {1}/{2}: {3}{4}' -f $computerName, $result.Phase, $result.Step, $result.Status, $(if ($result.Message) { " - $($result.Message)" })
-            Write-PSFMessage -Level $stepLevel -Message $stepMessage -Tag $computerName, 'Step' -Data @{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Status = $result.Status; Message = $result.Message; DurationMs = $result.DurationMs }
+            $stepLevel = if ($result.Status -cin 'Failed', 'Warning' -or $result.Attention) { 'Warning' } else { 'Host' }
+            $stepMessage = '[{0}] {1}/{2}: {3}{4}{5}' -f $computerName, $result.Phase, $result.Step, $result.Status, $(if ($result.Message) { " - $($result.Message)" }), $(if ($result.Report) { " ($($result.Report))" })
+            Write-PSFMessage -Level $stepLevel -Message $stepMessage -Tag $computerName, 'Step' -Data @{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Status = $result.Status; Message = $result.Message; Report = $result.Report; Attention = $result.Attention; DurationMs = $result.DurationMs }
 
             if ($result.Status -ceq 'Failed') {
                 $status = 'Failed'

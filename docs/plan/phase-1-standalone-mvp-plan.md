@@ -687,7 +687,7 @@ of later phases:
 | Step 8 option `installSsms` and the layout path `ssmsPath` | WP9 | Same route as SQL Server media: the layout sits on the customer's share, which the run host reaches; the package stays small |
 | Required SSMS version on the **Software** admin page (the Tool archives page renamed), checked against the release channel manifest at most once an hour, taken by the administrator or typed when PSU has no internet; Generate records it in the package | WP9 | PSU reaches Microsoft (Q8); a package pins the version like the tool archives |
 | Prerequisite: layout version against the required version | WP9 | Stops before setup, with the refresh command, instead of installing an old SSMS |
-| Step `Ssms`: install or update SSMS 22 from the layout, otherwise report; every node's SSMS version and whether it is older go into the run log and the run summary | WP9 | The engineer sees the result at the run host, which is all phase 1 has |
+| Step `ManagementStudio`: install or update SSMS 22 from the layout, otherwise report; every node's SSMS version and whether it is older go into the run log and the run summary | WP9 | The engineer sees the result at the run host, which is all phase 1 has |
 | Signed result file with the node inventory, uploaded on the owner team page; PSU shows each node's SSMS version and flags older ones | Phase 2 | Needs the manual verification channel and its signatures (V1 to V5) |
 | Required SSMS version per customer or environment | Phase 2 | Needs the policy layers |
 | Inventory as a pipeline artifact | Phase 4 | Needs the pipeline channel |
@@ -706,8 +706,8 @@ WP9 runs in four slices:
 1. **App:** Software page with the SSMS card, the stored required version,
    step 8 fields and their validation, the step 8 note when Microsoft has a
    newer version, and the generator's record of the version.
-1. **Package:** layout check in Prerequisite, step `Ssms` with Test and Set,
-   the SSMS lines of the run summary, and unit tests.
+1. **Package:** layout check in Prerequisite, step `ManagementStudio` with
+   Test and Set, the SSMS lines of the run summary, and unit tests.
 1. **LAB acceptance:** the WP9 exit criterion; Microsoft and github.com
    blocked on the nodes and the run host during the runs.
 
@@ -729,9 +729,10 @@ Decisions from slice 1 for slices 2 and 3:
 
 - The step reads the installed version from the uninstall keys, which also
   find SSMS 20 and earlier, and needs no `vswhere.exe`.
-- The app ships the public PCA 2024 certificate in the package template, and
-  a package that chooses SSMS carries it as
-  `Certificates/MicrosoftWindowsCodeSigningPCA2024.crt`. The step adds it to
+- The app ships the public PCA 2024 certificate in the package template, so
+  every package carries it as
+  `Certificates/MicrosoftWindowsCodeSigningPCA2024.crt` (PEM, because the
+  template keeps only ASCII files). The step adds it to
   `LocalMachine\CA` when it is missing and checks the thumbprint first. An
   intermediate certificate adds no trust anchor; the Microsoft roots must
   already be trusted, which the Prerequisite step checks, because adding a
@@ -742,6 +743,35 @@ Decisions from slice 1 for slices 2 and 3:
 - The step installs and updates with `--noUpdateInstaller`, and it compares
   versions itself before it starts the installer, so a current node never
   runs it.
+
+Slices 2 and 3 were built on 2026-12-18 (branch `ai/wp9-ssms`):
+
+- **App:** the admin page **Tool archives** is now **Software** (`/software`)
+  with an SSMS card above the community tools. It shows the required
+  version, who set it and when, and the current version of the release
+  channel (`Get-SqlWizardAppSsmsVersion -CheckMicrosoft`, setting
+  `SqlInstallWizard.Ssms.ChannelUri`); **Require <version>** takes it, or an
+  administrator types one (`Set-SqlWizardAppSsmsVersion`, major version 22
+  only). The version lives in the new table `SoftwareRequirement`
+  (migration `0003-software-requirement.sql`). Step 8 has the check box and
+  **SSMS layout** with a note on the required version; validation asks for
+  the layout path when SSMS is chosen. Generate writes
+  `ssmsRequiredVersion` (origin `Administrator`) into every node whenever a
+  version is set, and stops when a node installs SSMS and none is set.
+- **Package:** step `ManagementStudio` (PostInstall, order 110, after
+  OptionalTool). The step names avoid `Ssms` because the analyzer reads it
+  as a plural noun. Test compares the newest SSMS 22 of the uninstall keys
+  with `ssmsRequiredVersion`; Set adds the PCA 2024 certificate and runs
+  the layout's `vs_SSMS.exe` as SYSTEM through the new
+  `Invoke-SqlInstallSystemCommand` (setting `SqlInstall.Ssms.TimeoutMinutes`,
+  60). Prerequisite stops before setup when the required version is
+  missing, the layout is unreadable or older, or a Microsoft root is not
+  trusted.
+- **Report:** a step may define `Get-SqlStep<Name>Report`; each step result
+  carries `Report` and `Attention` on every status, also NotApplicable, and
+  the log line shows the report. Attention logs a warning but does not count
+  as a change, so criterion 3 holds. The lab acceptance script prints the
+  report after each step.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

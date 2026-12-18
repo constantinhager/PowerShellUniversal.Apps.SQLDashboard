@@ -253,6 +253,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wizard: saving a step drops an answer that no step offers any more, such
   as `toolsPath` from a draft saved before the Tool archives page, so
   Review does not report it.
+- SSMS (WP9): step 8 offers **Install SQL Server Management Studio 22** with
+  the UNC path of an offline layout (`installSsms`, `ssmsPath`). The admin
+  page **Tool archives** is now **Software** (`/software`) and also keeps the
+  required SSMS version (`Get-SqlWizardAppSsmsVersion`, `Set-SqlWizardAppSsmsVersion`,
+  migration `0003-software-requirement.sql`), compared with the current
+  version of Microsoft's release channel, asked from the PSU host at most
+  once an hour (setting `SqlInstallWizard.Ssms.ChannelUri`). Generate records
+  the required version in every node as `ssmsRequiredVersion` and stops when
+  a definition installs SSMS and no version is set.
+- Package ManagementStudio step (PostInstall): installs SSMS 22 from the layout, or
+  updates an older SSMS 22, as SYSTEM with `--noWeb --noUpdateInstaller`,
+  after adding the intermediate certificate Microsoft Windows Code Signing
+  PCA 2024 that the package carries in `Certificates/`; exit code 3010 asks
+  for a restart (setting `SqlInstall.Ssms.TimeoutMinutes`). The Prerequisite
+  step stops before setup when the layout is unreadable or older than the
+  required version, or when the node does not trust the Microsoft roots.
+- Package runs report facts per step: a step may define
+  `Get-SqlStep<Name>Report`, and each step result carries `Report` and
+  `Attention` on every status without counting as a change. The ManagementStudio step
+  reports each node's SSMS versions and marks an older SSMS 22 or an SSMS
+  out of support.
 
 ### Fixed
 

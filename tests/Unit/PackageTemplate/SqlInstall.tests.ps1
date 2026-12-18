@@ -28,7 +28,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $package.Nodes.Count | Should -Be 1
             $package.Nodes[0].Settings.tcpPort | Should -Be 1433
             $package.RequiredModules.dbatools | Should -Not -BeNullOrEmpty
-            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaRetrieval', 'InstallMedia', 'AllocationUnit', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'Spn', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool')
+            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaRetrieval', 'InstallMedia', 'AllocationUnit', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'Spn', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool', 'ManagementStudio')
         }
 
         It 'Refuses a package whose <Name>' -ForEach @(
@@ -398,6 +398,35 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Test-SqlStepErrorLog -Times 0 -Exactly
             }
+        }
+
+        It 'Carries a step''s report on every status without counting it as a change' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepErrorLogApplicable -MockWith { $false }
+                function script:Get-SqlStepPowerPlanReport { param ($Context) @{ Text = 'SSMS 21.6.17, out of support.'; Attention = $true } }
+                function script:Get-SqlStepErrorLogReport { param ($Context) throw 'The registry is not readable.' }
+            }
+            try {
+                $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:nodeParameters -ScriptBlock {
+                    param ($Package, $Node, $Secrets, $RunRoot)
+                    Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+                }
+            }
+            finally {
+                InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                    Remove-Item -Path 'function:Get-SqlStepPowerPlanReport', 'function:Get-SqlStepErrorLogReport' -ErrorAction SilentlyContinue
+                }
+            }
+
+            $result.Status | Should -Be 'Succeeded'
+            $result.Changed | Should -Be 0
+            $result.Steps[0].Status | Should -Be 'NoChange'
+            $result.Steps[0].Report | Should -Be 'SSMS 21.6.17, out of support.'
+            $result.Steps[0].Attention | Should -BeTrue
+            $result.Steps[1].Status | Should -Be 'NotApplicable'
+            $result.Steps[1].Report | Should -BeLike 'The step could not report: The registry is not readable.'
+            $result.Steps[2].Report | Should -BeNullOrEmpty
+            $result.Steps[2].Attention | Should -BeFalse
         }
 
         It 'Reports a node it cannot reach as failed without throwing' {

@@ -25,7 +25,7 @@ function Get-SqlWizardAnswerName {
         'domain', 'edition', 'mediaPath', 'updatePath', 'productKeySecret', 'features', 'instanceName', 'collation',
         'engineAccount', 'agentAccount', 'authenticationMode', 'saSecretName', 'sysadminGroups',
         'dataPath', 'logPath', 'tempDbPath', 'backupPath', 'checkAllocationUnit', 'tcpPort', 'openFirewall', 'tlsThumbprint', 'registerSpn',
-        'maxMemoryMB', 'maxDop', 'costThreshold', 'tempDbFileCount', 'tempDbFileSizeMB', 'errorLogCount', 'optionalTools'
+        'maxMemoryMB', 'maxDop', 'costThreshold', 'tempDbFileCount', 'tempDbFileSizeMB', 'errorLogCount', 'optionalTools', 'installSsms', 'ssmsPath'
     )
     foreach ($answerName in $answerNames) {
         $answerName

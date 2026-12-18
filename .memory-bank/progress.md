@@ -339,3 +339,13 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   "SQL Server Management Studio 22" DisplayVersion. Decided: package carries
   the PCA cert from the template; roots must already be trusted. Checkpoint
   SQL2 "WP9-before-SSMS" exists; SQL2 now has SSMS 22.13.2. Next: slices 2-3.
+- 2026-12-18: WP9 slices 2-3 built (branch ai/wp9-ssms). App: Software page
+  (ex Tool archives) with SSMS required version vs release channel
+  (1 h cache), step 8 SSMS fields + validation, generator records
+  ssmsRequiredVersion (origin Administrator) and stops without it. Package:
+  step ManagementStudio (install/update as SYSTEM via
+  Invoke-SqlInstallSystemCommand, exit 3010 -> restart, 5003 -> installer
+  log lines), Prerequisite SSMS problems, step report hook
+  (Report/Attention on every status, not a change). Lessons: "Ssms" trips
+  PSUseSingularNouns; template QA wants ASCII so the cert is PEM; Invoke-
+  Command mocks need -RemoveParameterType Session. 1223 tests pass.

@@ -299,6 +299,11 @@ function Test-SqlWizardDefinition {
         if ($null -ne $Answers['optionalTools']) {
             & $checkChoiceList 8 'optionalTools' $Answers['optionalTools'] @('MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit') 0
         }
+        & $checkBoolean 8 'installSsms' $Answers['installSsms']
+        & $checkValue 8 'ssmsPath' 'UncPath' $Answers['ssmsPath'] -Optional
+        if ($Answers['installSsms'] -eq $true -and [string]::IsNullOrWhiteSpace([string]$Answers['ssmsPath'])) {
+            & $addError 8 'ssmsPath' 'Enter the UNC path of the SSMS layout, the folder vs_SSMS.exe --layout created.'
+        }
     }
 
     if (-not $PSBoundParameters.ContainsKey('Step')) {

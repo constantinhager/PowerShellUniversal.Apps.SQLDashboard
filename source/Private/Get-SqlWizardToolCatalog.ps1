@@ -6,7 +6,7 @@ function Get-SqlWizardToolCatalog {
     .DESCRIPTION
         Returns one entry per tool that step 8 offers: its name in the
         definition, its label, its GitHub repository and branch, the archive
-        of that branch the Tool archives page downloads, and the names the
+        of that branch the Software page downloads, and the names the
         single top folder of an archive may have. dbatools
         (Save-DbaCommunitySoftware) accepts an archive with -LocalFile only
         when its top folder has one of these names.

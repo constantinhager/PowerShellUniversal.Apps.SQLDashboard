@@ -13,7 +13,7 @@ $navigation = {
         New-UDListItem -Label 'Administration' -Icon (New-UDIcon -Icon 'UserShield' -FixedWidth) -Open -Children {
             New-UDListItem -Label 'Customers' -Href '/customers' -Icon (New-UDIcon -Icon 'Building' -FixedWidth) -Nested
             New-UDListItem -Label 'SQL Server versions' -Href '/sql-versions' -Icon (New-UDIcon -Icon 'CalendarDays' -FixedWidth) -Nested
-            New-UDListItem -Label 'Tool archives' -Href '/tool-archives' -Icon (New-UDIcon -Icon 'Toolbox' -FixedWidth) -Nested
+            New-UDListItem -Label 'Software' -Href '/software' -Icon (New-UDIcon -Icon 'Toolbox' -FixedWidth) -Nested
         }
     }
 }

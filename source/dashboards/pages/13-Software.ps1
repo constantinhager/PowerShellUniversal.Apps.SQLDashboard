@@ -1,6 +1,59 @@
-New-UDPage -Name 'Tool archives' -Url '/tool-archives' -Role 'Administrator' -Content {
+New-UDPage -Name 'Software' -Url '/software' -Role 'Administrator' -Content {
     New-UDCard -Content {
-        New-UDTypography -Text 'Tool archives' -Variant 'h5'
+        New-UDTypography -Text 'SQL Server Management Studio' -Variant 'h5'
+        New-UDTypography -Text 'Step 8 of the wizard can install SSMS 22 on the nodes. The nodes have no internet, so they install from an offline layout on the customer''s media share, and every package records the version required here: the ManagementStudio step installs or updates to it, and every run reports the SSMS version of each node and whether it is older. Packages generated earlier keep their version. The current version of Microsoft''s release channel is asked from the PSU host at most once an hour.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+
+        New-UDDynamic -Id 'ssmsRequirement' -Content {
+            $ssms = Get-SqlWizardAppSsmsVersion -CheckMicrosoft
+            New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Content {
+                New-UDTypography -Text "Required: $(if ($ssms.RequiredVersion) { "SSMS $($ssms.RequiredVersion), set by $($ssms.ChangedBy) on $($ssms.ChangedAt.ToLocalTime().ToString('yyyy-MM-dd'))" } else { 'not set' })" -Variant 'body1'
+                switch ($ssms.Status) {
+                    'Current' { New-UDChip -Label "Current: Microsoft has $($ssms.LatestVersion)" -Size 'small' -Color 'success' }
+                    'Newer' { New-UDChip -Label "Newer: Microsoft has $($ssms.LatestVersion)" -Size 'small' -Color 'info' }
+                    'NotSet' { New-UDChip -Label "Microsoft has $($ssms.LatestVersion)" -Size 'small' -Color 'warning' }
+                    default {
+                        New-UDTooltip -Text ([string]$ssms.LatestError) -Content {
+                            New-UDChip -Label 'Not checked' -Size 'small' -Variant 'outlined'
+                        }
+                    }
+                }
+            }
+            New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '16px' } } -Content {
+                New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Content {
+                    if ($ssms.LatestVersion -and $ssms.Status -ne 'Current') {
+                        $latestVersion = $ssms.LatestVersion
+                        New-UDButton -Text "Require $latestVersion" -Variant 'contained' -Size 'small' -ShowLoading -OnClick {
+                            try {
+                                $saved = Set-SqlWizardAppSsmsVersion -Version $latestVersion -Confirm:$false
+                                Show-UDToast -Message "Packages generated from now on require SSMS $($saved.Version); refresh the layouts on the media shares."
+                                Sync-UDElement -Id 'ssmsRequirement'
+                            }
+                            catch {
+                                Show-UDToast -Message "The required SSMS version was not changed: $($_.Exception.Message)" -Duration 12000
+                            }
+                        }
+                    }
+                    New-UDTextbox -Id 'ssmsRequiredVersion' -Label 'Version' -Placeholder '22.13.2' -Value $ssms.RequiredVersion
+                    New-UDButton -Text 'Set' -Variant 'outlined' -Size 'small' -ShowLoading -OnClick {
+                        try {
+                            $saved = Set-SqlWizardAppSsmsVersion -Version ([string](Get-UDElement -Id 'ssmsRequiredVersion').value) -Confirm:$false
+                            Show-UDToast -Message "Packages generated from now on require SSMS $($saved.Version)."
+                            Sync-UDElement -Id 'ssmsRequirement'
+                        }
+                        catch {
+                            Show-UDToast -Message "The required SSMS version was not changed: $($_.Exception.Message)" -Duration 12000
+                        }
+                    }
+                }
+            }
+        }
+
+        New-UDTypography -Text 'Offline layout' -Variant 'subtitle2' -Sx @{ mt = 3 }
+        New-UDTypography -Text 'On a machine with internet, download the bootstrapper of the required version (https://aka.ms/ssms/22/release/vs_SSMS.exe is always the current one), then create or refresh the layout in the folder the definition names as SSMS layout: vs_SSMS.exe --layout \\fileserver\media\SSMS --lang en-US. A refreshed layout keeps its path. The nodes read it as their computer account, so Domain Computers need read access. A layout older than the required version stops the run before setup.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+    }
+
+    New-UDCard -Sx @{ mt = 2 } -Content {
+        New-UDTypography -Text 'Community tools' -Variant 'h5'
         New-UDTypography -Text 'Step 8 of the wizard offers three community tools. Every package carries the archive of each tool its definition chooses, so the run host installs them without internet; a chosen tool without an archive stops Generate. Download an archive from GitHub on the PSU host, or upload the GitHub download (Code > Download ZIP, or a release zip) when the PSU host has no internet. Packages generated earlier keep the archive they carry. The GitHub column compares each archive with the newest version of the tool on GitHub, asked from the PSU host at most once an hour; Download from GitHub takes the newest version.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
 
         New-UDDynamic -Id 'toolArchiveTable' -Content {

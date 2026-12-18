@@ -12,8 +12,9 @@ function New-SqlWizardPackage {
         settings, origins, and facts, RequiredModules.psd1 with the pinned
         modules, README.md, the files of the package template, Tools/<Tool>.zip
         for every optional tool a node chooses (generation stops when its
-        archive is missing), and
-        manifest.json with the content hash. Every rendered file is parsed
+        archive is missing), the required SSMS version as ssmsRequiredVersion
+        in every node (generation stops when a node installs SSMS and no
+        version is set), and manifest.json with the content hash. Every rendered file is parsed
         and scanned for secrets; any finding stops the generation and leaves
         no package. The staged folder is zipped to
         <DefinitionName>-v<Version>-<first 12 hash characters>.zip. When a
@@ -125,7 +126,19 @@ function New-SqlWizardPackage {
     )
     $missingArchives = @($toolArchives | Where-Object -FilterScript { -not $_.Present })
     if ($missingArchives.Count -gt 0) {
-        throw [System.InvalidOperationException]::new("The package was not generated: the definition chooses $(@($missingArchives.Label) -join ', '), and the archive is missing. An administrator adds it on the Tool archives page.")
+        throw [System.InvalidOperationException]::new("The package was not generated: the definition chooses $(@($missingArchives.Label) -join ', '), and the archive is missing. An administrator adds it on the Software page.")
+    }
+
+    # Every node records the required SSMS version: the ManagementStudio step installs to it and every run reports against it.
+    $ssmsRequirement = Get-SqlWizardSoftwareRequirement -Context $Context -Name 'SSMS'
+    if (-not $ssmsRequirement -and @($configurations | Where-Object -FilterScript { $_.Settings['installSsms'] -eq $true }).Count -gt 0) {
+        throw [System.InvalidOperationException]::new('The package was not generated: the definition installs SSMS, and no required SSMS version is set. An administrator sets it on the Software page.')
+    }
+    if ($ssmsRequirement) {
+        foreach ($configuration in $configurations) {
+            $configuration.Settings['ssmsRequiredVersion'] = $ssmsRequirement.Version
+            $configuration.Origin['ssmsRequiredVersion'] = 'Administrator'
+        }
     }
 
     if (-not $PSCmdlet.ShouldProcess("$($definition.Name) version $($version.Version)", 'Generate install package')) {

@@ -31,7 +31,7 @@ function ConvertTo-SqlWizardStepValue {
         sysadminGroups (a list, or text separated by commas or lines); step 5
         the four paths and optionally checkAllocationUnit and nodeVolumes; step 6 tcpPort,
         openFirewall, tlsThumbprint, and registerSpn; step 8 the six numeric
-        overrides and optionalTools.
+        overrides, optionalTools, installSsms, and ssmsPath.
 
     .EXAMPLE
         ConvertTo-SqlWizardStepValue -Step 1 -Value @{ domain = ' contoso.com '; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '4096 MB' }) }
@@ -193,6 +193,10 @@ function ConvertTo-SqlWizardStepValue {
             }
             $tools = & $toList $Value['optionalTools']
             $result['optionalTools'] = if ($tools.Count -gt 0) { $tools } else { $null }
+            if ($Value.Contains('installSsms')) {
+                $result['installSsms'] = & $toFlag $Value['installSsms']
+            }
+            $result['ssmsPath'] = & $toText $Value['ssmsPath']
         }
     }
 

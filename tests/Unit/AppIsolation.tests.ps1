@@ -90,9 +90,10 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppCustomer'     = { param ($Ids) Set-SqlWizardAppCustomer -Id $Ids.CustomerId -ReaderGroup 'BUILTIN\Users' -Confirm:$false }
             'Set-SqlWizardAppSqlVersion'   = { param ($Ids) Set-SqlWizardAppSqlVersion -Version '2030' -ExtendedEnd '2040-01-01' -DbatoolsSupported $true -Confirm:$false }
             'Save-SqlWizardAppToolArchive' = { param ($Ids) Save-SqlWizardAppToolArchive -Name 'WhoIsActive' -Path 'TestDrive:\none.zip' -Confirm:$false }
+            'Set-SqlWizardAppSsmsVersion'         = { param ($Ids) Set-SqlWizardAppSsmsVersion -Version '22.13.2' -Confirm:$false }
         }
-        # Commands without customer data: they read reference data, the page, a node, AD, or the tool archives, never a customer's records.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive'
+        # Commands without customer data: they read reference data, the page, a node, AD, the tool archives, or the required SSMS version, never a customer's records.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion'
     }
 
     BeforeEach {

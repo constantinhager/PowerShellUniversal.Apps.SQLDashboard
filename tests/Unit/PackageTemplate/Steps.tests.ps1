@@ -56,6 +56,19 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             }
         }
 
+        It 'Stops before setup when the SSMS layout is older than the required version' {
+            $context = New-SqlInstallTestContext -Settings @{ installSsms = $true; ssmsPath = '\\fs\media\SSMS'; ssmsRequiredVersion = '22.13.2' }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo) } -ScriptBlock {
+                param ($Context, $Info)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.12.1'; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { }
+                Test-SqlStepPrerequisite -Context $Context | Should -BeFalse
+                { Set-SqlStepPrerequisite -Context $Context } | Should -Throw '*holds version 22.12.1, older than the required 22.13.2*vs_SSMS.exe --layout \\fs\media\SSMS*'
+            }
+        }
+
         It 'Asks for a restart when only a restart is pending' {
             $context = New-SqlInstallTestContext
             Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo -PendingReboot $true) } -ScriptBlock {
@@ -494,6 +507,184 @@ Describe 'Built-in install steps' -Tag 'Unit' {
 
                 Test-SqlStepServiceRestart -Context $Context | Should -BeTrue
                 Should -Invoke -CommandName Restart-DbaService -Times 1 -Exactly -ParameterFilter { ($Type -join ',') -eq 'Engine' }
+            }
+        }
+    }
+
+    Context 'ManagementStudio' {
+        BeforeAll {
+            $script:ssmsSettings = @{ installSsms = $true; ssmsPath = '\\fs\media\SSMS'; ssmsRequiredVersion = '22.13.2' }
+            $script:ssms = {
+                param ([string]$Version, [string]$Name = 'SQL Server Management Studio 22')
+                [pscustomobject]@{ Name = $Name; Version = [version]$Version; Major = ([version]$Version).Major; InstallLocation = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release' }
+            }
+        }
+
+        It 'Applies only when the definition installs SSMS' {
+            Invoke-InSqlInstall -Parameters @{ With = (New-SqlInstallTestContext -Settings $script:ssmsSettings); Without = (New-SqlInstallTestContext) } -ScriptBlock {
+                param ($With, $Without)
+                Test-SqlStepManagementStudioApplicable -Context $With | Should -BeTrue
+                Test-SqlStepManagementStudioApplicable -Context $Without | Should -BeFalse
+            }
+        }
+
+        It 'Tests <Installed> against the required 22.13.2 as <Expected>' -ForEach @(
+            @{ Installed = @(); Expected = $false }
+            @{ Installed = @('22.12.1'); Expected = $false }
+            @{ Installed = @('22.13.2'); Expected = $true }
+            @{ Installed = @('22.14.0', '20.2.1'); Expected = $true }
+        ) {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            $entries = @(foreach ($version in $Installed) { & $script:ssms $version })
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Entries = $entries; Expected = $Expected } -ScriptBlock {
+                param ($Context, $Entries, $Expected)
+                Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { $Entries }
+                Test-SqlStepManagementStudio -Context $Context | Should -Be $Expected
+            }
+        }
+
+        It 'Installs from the layout as SYSTEM without web access and asks for the restart of exit code 3010' {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-SqlStepManagementStudioProblem -MockWith { }
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.13.2'; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { }
+                Mock -CommandName Add-SqlStepManagementStudioCertificate -MockWith { $true }
+                Mock -CommandName Invoke-SqlInstallSystemCommand -MockWith { 3010 }
+
+                $result = Set-SqlStepManagementStudio -Context $Context
+                $result.Message | Should -Be 'Installed SSMS 22.13.2. Added the certificate Microsoft Windows Code Signing PCA 2024.'
+                $result.RebootRequired | Should -BeTrue
+                Should -Invoke -CommandName Invoke-SqlInstallSystemCommand -Times 1 -Exactly -ParameterFilter {
+                    $FilePath -eq '\\fs\media\SSMS\vs_SSMS.exe' -and $ArgumentList -eq '--noWeb --noUpdateInstaller --quiet --wait --norestart' -and $TimeoutMinutes -eq 60
+                }
+            }
+        }
+
+        It 'Updates an older SSMS 22 in its folder' {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Entry = (& $script:ssms '22.12.1') } -ScriptBlock {
+                param ($Context, $Entry)
+                Mock -CommandName Get-SqlStepManagementStudioProblem -MockWith { }
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.13.2'; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { $Entry }
+                Mock -CommandName Add-SqlStepManagementStudioCertificate -MockWith { $false }
+                Mock -CommandName Invoke-SqlInstallSystemCommand -MockWith { 0 }
+
+                $result = Set-SqlStepManagementStudio -Context $Context
+                $result.Message | Should -Be 'Updated SSMS from 22.12.1 to 22.13.2.'
+                $result.RebootRequired | Should -BeFalse
+                Should -Invoke -CommandName Invoke-SqlInstallSystemCommand -Times 1 -Exactly -ParameterFilter {
+                    $ArgumentList -eq 'update --noWeb --noUpdateInstaller --quiet --wait --norestart --installPath "C:\Program Files\Microsoft SQL Server Management Studio 22\Release"'
+                }
+            }
+        }
+
+        It 'Fails with the installer''s error lines' {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-SqlStepManagementStudioProblem -MockWith { }
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.13.2'; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { }
+                Mock -CommandName Add-SqlStepManagementStudioCertificate -MockWith { $false }
+                Mock -CommandName Invoke-SqlInstallSystemCommand -MockWith { 5003 }
+                Mock -CommandName Get-SqlStepManagementStudioInstallerError -MockWith { 'Signature verification failed.' }
+
+                { Set-SqlStepManagementStudio -Context $Context } | Should -Throw 'The SSMS installer ended with exit code 5003 (signature or download error). Signature verification failed.'
+            }
+        }
+
+        It 'Changes nothing when a problem stops the install' {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-SqlStepManagementStudioProblem -MockWith { 'The node does not trust the root certificate Microsoft Root Certificate Authority 2010.' }
+                Mock -CommandName Invoke-SqlInstallSystemCommand -MockWith { 0 }
+
+                { Set-SqlStepManagementStudio -Context $Context } | Should -Throw '*Microsoft Root Certificate Authority 2010*'
+                Should -Invoke -CommandName Invoke-SqlInstallSystemCommand -Times 0 -Exactly
+            }
+        }
+
+        It 'Finds <Case>' -ForEach @(
+            @{ Case = 'no required version in the package'; Settings = @{ ssmsRequiredVersion = $null }; Layout = '22.13.2'; Root = @(); Message = '*names no required SSMS version*Software page*' }
+            @{ Case = 'a layout older than required'; Settings = @{}; Layout = '22.12.1'; Root = @(); Message = '*holds version 22.12.1, older than the required 22.13.2*' }
+            @{ Case = 'an untrusted root'; Settings = @{}; Layout = '22.13.2'; Root = @('Microsoft Root Certificate Authority 2011'); Message = '*does not trust the root certificate Microsoft Root Certificate Authority 2011*' }
+        ) {
+            # Variable names ignore case: $Settings is the test case, so the merge needs another name.
+            $merged = $script:ssmsSettings.Clone()
+            foreach ($key in $Settings.Keys) { $merged[$key] = $Settings[$key] }
+            $context = New-SqlInstallTestContext -Settings $merged
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Layout = $Layout; Root = $Root; Message = $Message } -ScriptBlock {
+                param ($Context, $Layout, $Root, $Message)
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]$Layout; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { $Root }
+                @(Get-SqlStepManagementStudioProblem -Context $Context) | Should -HaveCount 1
+                (Get-SqlStepManagementStudioProblem -Context $Context) | Should -BeLike $Message
+            }
+        }
+
+        It 'Reads the layout version from its channel manifest, or says what is missing' {
+            $layout = Join-Path -Path $TestDrive -ChildPath 'ssms-layout'
+            $null = New-Item -Path $layout -ItemType Directory -Force
+            Set-Content -LiteralPath (Join-Path -Path $layout -ChildPath 'vs_SSMS.exe') -Value 'exe'
+            Set-Content -LiteralPath (Join-Path -Path $layout -ChildPath 'ChannelManifest.json') -Value '{"info":{"productDisplayVersion":"22.13.2"}}'
+            $good = New-SqlInstallTestContext -Settings @{ installSsms = $true; ssmsPath = $layout }
+            $empty = New-SqlInstallTestContext -Settings @{ installSsms = $true; ssmsPath = (Join-Path -Path $TestDrive -ChildPath 'no-layout') }
+            Invoke-InSqlInstall -Parameters @{ Good = $good; Empty = $empty } -ScriptBlock {
+                param ($Good, $Empty)
+                (Get-SqlStepManagementStudioLayout -Context $Good).Version | Should -Be ([version]'22.13.2')
+                $Good.Cache['SsmsLayout'] | Should -Not -BeNullOrEmpty
+                (Get-SqlStepManagementStudioLayout -Context $Empty).Problem | Should -BeLike '*has no vs_SSMS.exe*vs_SSMS.exe --layout*'
+            }
+        }
+
+        It 'Adds the intermediate certificate the package carries after checking its thumbprint' {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            $context.PackageRoot = $script:templatePath
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Invoke-Command -RemoveParameterType Session -MockWith { $true }
+                Add-SqlStepManagementStudioCertificate -Context $Context -Confirm:$false | Should -BeTrue
+                Should -Invoke -CommandName Invoke-Command -Times 1 -Exactly -ParameterFilter { $ArgumentList[1] -eq 'D30F05F637E605239C0070D1EA9860D434AC2A94' }
+            }
+        }
+
+        It 'Reports <Case>' -ForEach @(
+            @{ Case = 'a node without SSMS'; Installed = @(); Required = '22.13.2'; Text = 'No SSMS on the node.'; Attention = $false }
+            @{ Case = 'the required version'; Installed = @('22.13.2'); Required = '22.13.2'; Text = 'SSMS 22.13.2, required 22.13.2.'; Attention = $false }
+            @{ Case = 'an older SSMS 22'; Installed = @('22.12.1'); Required = '22.13.2'; Text = 'SSMS 22.12.1, older than the required 22.13.2.'; Attention = $true }
+            @{ Case = 'an SSMS out of support'; Installed = @('22.13.2', '20.2.1'); Required = '22.13.2'; Text = 'SSMS 22.13.2, required 22.13.2; SSMS 20.2.1, out of support.'; Attention = $true }
+            @{ Case = 'a package without a required version'; Installed = @('22.12.1'); Required = $null; Text = 'SSMS 22.12.1, no required version in the package.'; Attention = $false }
+        ) {
+            $context = New-SqlInstallTestContext -Settings @{ ssmsRequiredVersion = $Required }
+            $entries = @(foreach ($version in $Installed) { & $script:ssms $version })
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Entries = $entries; Text = $Text; Attention = $Attention } -ScriptBlock {
+                param ($Context, $Entries, $Text, $Attention)
+                Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { $Entries }
+                $report = Get-SqlStepManagementStudioReport -Context $Context
+                $report.Text | Should -Be $Text
+                $report.Attention | Should -Be $Attention
+            }
+        }
+
+        It 'Runs a program as SYSTEM and returns <Answer> as <Expected>' -ForEach @(
+            @{ Answer = '3010'; Expected = 'exit code 3010' }
+            @{ Answer = 'Timeout'; Expected = 'a timeout' }
+            @{ Answer = 'Error: The network path was not found.'; Expected = 'a start failure' }
+        ) {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Answer = $Answer } -ScriptBlock {
+                param ($Context, $Answer)
+                Mock -CommandName Invoke-Command -RemoveParameterType Session -MockWith { $Answer }
+                $run = { Invoke-SqlInstallSystemCommand -Context $Context -Name 'Ssms' -FilePath '\\fs\media\SSMS\vs_SSMS.exe' -ArgumentList '--quiet' -TimeoutMinutes 5 }
+                switch ($Answer) {
+                    '3010' { & $run | Should -Be 3010 }
+                    'Timeout' { $run | Should -Throw '*did not finish within 5 minutes on SQLN1*' }
+                    default { $run | Should -Throw '*could not be started on SQLN1: Error: The network path was not found.*' }
+                }
             }
         }
     }

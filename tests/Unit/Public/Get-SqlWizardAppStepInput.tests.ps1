@@ -79,6 +79,8 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $script:fields['wizard-tcpPort'] = @{ value = '1433' }
         $script:fields['wizard-openFirewall'] = @{ checked = $true }
         $script:fields['wizard-tool-WhoIsActive'] = @{ checked = $true }
+        $script:fields['wizard-installSsms'] = @{ checked = $true }
+        $script:fields['wizard-ssmsPath'] = @{ value = '\\fs\media\SSMS' }
 
         $network = Get-SqlWizardAppStepInput -Step 6
         $configuration = Get-SqlWizardAppStepInput -Step 8
@@ -86,5 +88,7 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $network.openFirewall | Should -BeTrue
         $network.registerSpn | Should -BeFalse
         $configuration.optionalTools | Should -Be @('WhoIsActive')
+        $configuration.installSsms | Should -BeTrue
+        $configuration.ssmsPath | Should -Be '\\fs\media\SSMS'
     }
 }

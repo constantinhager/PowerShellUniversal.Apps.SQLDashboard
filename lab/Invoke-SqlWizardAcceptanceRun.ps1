@@ -166,7 +166,7 @@ $run = @($output | Where-Object -FilterScript { $_.PSObject.TypeNames -contains 
                 Status       = $node.Status
                 Changed      = $node.Changed
                 Error        = [string]$node.Error
-                Steps        = @(foreach ($step in @($node.Steps)) { '{0}/{1}: {2}{3}' -f $step.Phase, $step.Step, $step.Status, $(if ($step.Message) { " - $($step.Message)" }) })
+                Steps        = @(foreach ($step in @($node.Steps)) { '{0}/{1}: {2}{3}{4}' -f $step.Phase, $step.Step, $step.Status, $(if ($step.Message) { " - $($step.Message)" }), $(if ($step.Report) { " ($($step.Report))" }) })
             }
         })
     Validation  = @(foreach ($validation in @($run.Validation)) { [pscustomobject]@{ ComputerName = $validation.ComputerName; Passed = $validation.Passed; Failed = $validation.Failed } })

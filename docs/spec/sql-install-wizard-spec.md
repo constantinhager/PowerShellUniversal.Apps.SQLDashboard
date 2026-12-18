@@ -285,7 +285,7 @@ Step 8 also offers opt-in tooling: `Install-DbaMaintenanceSolution`,
 topologies the maintenance jobs are created on every replica. The package
 carries the GitHub archive of every chosen tool as `Tools/<Tool>.zip`, so the
 run host needs no internet (N5) and the content hash pins the tool version.
-An administrator keeps the archives on the **Tool archives** admin page:
+An administrator keeps the archives on the **Software** admin page:
 download from GitHub on the PSU host, or upload the GitHub download when the
 PSU host has no internet; the page accepts only an archive dbatools can
 install from. It also shows whether GitHub has a newer version: GitHub stores
@@ -306,7 +306,7 @@ when the node has the intermediate certificate Microsoft Windows Code
 Signing PCA 2024, which the layout lacks; the package carries this public
 certificate and adds it to the node's intermediate store, while the
 Microsoft roots must already be trusted (see the WP9 notes of the phase 1
-plan).
+plan). The package step that does this is `ManagementStudio`.
 
 - **Required version:** an administrator keeps the required SSMS version on
   the **Software** admin page (formerly Tool archives). The page reads the
@@ -326,7 +326,10 @@ plan).
 - **Report:** every run reports the SSMS version of each node and whether it
   is older than the required version, also when the definition does not
   choose SSMS; it then changes nothing. Microsoft supports only the newest
-  release of SSMS.
+  release of SSMS. A step reports facts like this through an optional
+  report function: the step result carries the line on every status, and an
+  older version is marked for attention without counting as a change, so a
+  second run still reports no change.
 
 ### Step screens
 

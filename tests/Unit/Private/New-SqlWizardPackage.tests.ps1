@@ -217,7 +217,7 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
                     param ($Context, $VersionId, $OutputPath, $TemplatePath, $ToolArchivePath)
                     New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath -ToolArchivePath $ToolArchivePath
                 }
-            } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*chooses sp_WhoIsActive, and the archive is missing*Tool archives page*'
+            } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*chooses sp_WhoIsActive, and the archive is missing*Software page*'
             Test-Path -LiteralPath $failOutput | Should -BeFalse
         }
 
@@ -236,6 +236,39 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             (Get-FileHash -LiteralPath (Join-Path -Path $extracted -ChildPath 'Tools/WhoIsActive.zip')).Hash | Should -Be (Get-FileHash -LiteralPath $archive).Hash
             $manifest = Get-Content -LiteralPath (Join-Path -Path $extracted -ChildPath 'manifest.json') -Raw | ConvertFrom-Json
             $manifest.files | Should -Contain "Tools/WhoIsActive.zip $((Get-FileHash -LiteralPath $archive).Hash)"
+        }
+    }
+
+    # Last, because the required SSMS version it sets goes into every package generated afterwards.
+    Context 'Required SSMS version' {
+        BeforeAll {
+            $script:ssmsVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Ssms' -AnswerOverride @{ installSsms = $true; ssmsPath = '\\fileserver\media\SSMS' }
+        }
+
+        It 'Refuses a definition that installs SSMS while no version is required, and leaves no package' {
+            $failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+
+            { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:ssmsVersion.Id -OutputPath $failOutput -TemplatePath $script:template } |
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*installs SSMS, and no required SSMS version is set*Software page*'
+            Test-Path -LiteralPath $failOutput | Should -BeFalse
+        }
+
+        It 'Records the required version in every node, set by the administrator' {
+            InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+                param ($Data)
+                $null = Set-SqlWizardSoftwareRequirement -Context $Data.Admin -Name 'SSMS' -Version '22.13.2' -Confirm:$false
+            }
+            $output = Join-Path -Path $TestDrive -ChildPath 'ssms-packages'
+
+            $package = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:ssmsVersion.Id -OutputPath $output -TemplatePath $script:template
+
+            $extracted = Join-Path -Path $TestDrive -ChildPath 'ssms-extracted'
+            Expand-Archive -LiteralPath $package.FilePath -DestinationPath $extracted
+            $node = Import-PowerShellDataFile -LiteralPath (Get-ChildItem -Path (Join-Path -Path $extracted -ChildPath 'Nodes') -Filter '*.psd1' | Select-Object -First 1).FullName
+            $node.Settings['installSsms'] | Should -BeTrue
+            $node.Settings['ssmsPath'] | Should -Be '\\fileserver\media\SSMS'
+            $node.Settings['ssmsRequiredVersion'] | Should -Be '22.13.2'
+            $node.Origin['ssmsRequiredVersion'] | Should -Be 'Administrator'
         }
     }
 }

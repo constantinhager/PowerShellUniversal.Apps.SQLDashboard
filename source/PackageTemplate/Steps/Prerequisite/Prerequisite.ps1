@@ -49,7 +49,10 @@ function Get-SqlStepPrerequisiteFinding {
         rerun); another instance or program on it would make the install or
         the service start fail later. Every chosen optional tool needs a
         source the run host can read (see Get-SqlStepOptionalToolSource), or
-        the run would fail at its last step.
+        the run would fail at its last step. A definition that installs SSMS
+        needs a readable layout that is not older than the required version,
+        and a node that trusts the Microsoft roots (see
+        Get-SqlStepManagementStudioProblem).
 
     .PARAMETER Context
         Run context of the node.
@@ -102,6 +105,12 @@ function Get-SqlStepPrerequisiteFinding {
     if (Test-SqlStepOptionalToolApplicable -Context $Context) {
         foreach ($source in @(Get-SqlStepOptionalToolSource -Context $Context | Where-Object -FilterScript { $_.Problem })) {
             [pscustomobject]@{ Fixable = $false; Message = $source.Problem }
+        }
+    }
+
+    if (Test-SqlStepManagementStudioApplicable -Context $Context) {
+        foreach ($problem in @(Get-SqlStepManagementStudioProblem -Context $Context)) {
+            [pscustomobject]@{ Fixable = $false; Message = $problem }
         }
     }
 

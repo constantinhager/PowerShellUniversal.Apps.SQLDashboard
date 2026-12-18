@@ -1,7 +1,7 @@
 function Get-SqlWizardAppToolArchive {
     <#
     .SYNOPSIS
-        Lists the archives of the optional tools, for the Tool archives page and wizard step 8.
+        Lists the archives of the optional tools, for the Software page and wizard step 8.
 
     .DESCRIPTION
         Called from the app by a signed-in user; the user comes from the
