@@ -14,8 +14,8 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.14 |
-| Date | 2026-12-17 |
+| Status | Draft 0.15 |
+| Date | 2026-12-18 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
 
@@ -984,7 +984,10 @@ Result payload and signature rules:
   name, outcome, observed values, collector identity, timestamp, and a nonce.
 - **V2:** Results are signed with an HMAC key per environment and channel.
   The key lives in the customer secret store (pipeline variable group or
-  relay host) and in the PSU vault, and is rotated every 90 days.
+  relay host) and in the PSU vault, and is rotated every 90 days. The admin
+  page shows when each key was created and when it expires, and warns from
+  14 days before the expiry; a key past its expiry signs nothing that PSU
+  accepts (decision 2026-12-18).
 - **V3:** PSU rejects results with a bad signature, an unknown package hash,
   a request ID from another environment, a reused nonce, or a timestamp older
   than 24 hours.
@@ -1730,7 +1733,7 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.14. All answers are recorded in
+No open questions remain as of Draft 0.15. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
 [phase 1 plan](../plan/phase-1-standalone-mvp-plan.md); phase 2, extend, is

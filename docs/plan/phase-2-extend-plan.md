@@ -11,9 +11,9 @@ still hold.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.2: open questions answered 2026-12-18; P16 to P25 and P27 proposed |
+| Status | Draft 0.3: open questions answered 2026-12-18; P24 and P26 confirmed, P16 to P23, P25, and P27 proposed |
 | Date | 2026-12-18 |
-| Specification | Draft 0.14 |
+| Specification | Draft 0.15 |
 | Phase | 2, extend |
 | Starts from | Release 0.2.0 (phase 1, accepted on LAB 2026-12-18) |
 
@@ -121,7 +121,7 @@ starts.
 | P21 | Without a pipeline, the package itself is the gate: `Install-SqlServer.ps1` runs the prerequisites stage first and stops with exit code 2 and the list of open requests when one is not fulfilled; `-CheckOnly` runs only that stage and writes a signed result file | Matches the spec's pipeline flow (S1) on the run host of P8, so phase 4 only moves the same stage into a pipeline job | Proposed |
 | P22 | Owner teams are defined per customer (for example `AD`, `Network`); adding one creates the PSU role `<Customer>-OwnerTeam-<Team>`, mapped to an identity group, the same way as the customer roles (P9) | Owner team members must see only their own customer's and team's requests | Proposed |
 | P23 | The direct channel runs only checks that ship with the app (gMSA exists and its retrieval principals, SPN holder), with the `ActiveDirectory` module on the PSU host as the PSU service account; checks of custom steps are verified by the package's check-only run and the manual upload | Follows P18: no step module code in the PSU process; the PSU service account reads AD without extra rights | Proposed |
-| P24 | Manual results are signed with ECDSA P-256 by a key pair of the run host, not with a shared HMAC key (a change to spec rule V2, pending confirmation). The private key is created on the run host and never leaves it: it stays non-exportable in the Windows key store of the run account. PSU stores only public keys, which are not secret. The first result of a run host carries its public key; an administrator approves it by comparing the fingerprint that `-CheckOnly` prints on the run host. Rotation is automatic: every 90 days the run host creates a new key pair and puts the new public key, signed with the current key, into its next result; PSU accepts the old key for 7 more days. PSU keeps nonces for 24 hours plus a margin, so a replay is refused (V3) | No secret ever travels or sits in a PSU vault, and rotation needs no inbound connection into the customer network and no person (answer to Q2-2); .NET in PowerShell 7 provides ECDSA without extra modules | Proposed |
+| P24 | Results are signed with HMAC-SHA256 per environment and channel, as spec rule V2 says. For the manual channel, the profile page creates the key and shows it once to an administrator, who stores it in the run host's SecretManagement vault under a fixed name; the key never travels by email or ticket (O1). PSU keeps it in its secret vault. A key is valid for 90 days. The profile page shows for every key when it was created and when it expires, with the days left; from 14 days before the expiry it shows a warning, also on the start page for administrators, and sends one email when mail is set up (P27). Rotating creates a new key, shown once; PSU accepts the old key for 7 more days, but never after its expiry. PSU refuses results signed with an expired key and keeps nonces for 24 hours plus a margin, so a replay is refused (V3) | The owner prefers the shared key, shown once, to a key pair (decision 2026-12-18); a visible expiry makes the manual rotation hard to miss | Confirmed |
 | P25 | Node inventory travels as a signed result of the type `Inventory`, written by every package run next to its logs and uploaded on the owner team page or the new inventory view | One format, one validation path, and the same route the relay takes in phase 5 (Q37) | Proposed |
 | P26 | The required SSMS version can be set per customer; without one, the global version on the Software page applies. No version per environment | Customers update SSMS at different speeds; the package already records one required version per node (answer to Q2-5) | Confirmed |
 | P27 | Email goes through an SMTP server set by an administrator (`SqlInstallWizard.Mail.*` settings: server, port, STARTTLS, sender, optional credential by secret name) with .NET `SmtpClient`; without settings, the app shows the notice on the start page only. LAB2 adds a test SMTP server; a mail server for customers is still to be chosen | PSU has no mail service for apps, and no mail server exists yet (answer to Q2-4) | Proposed |
@@ -133,7 +133,7 @@ The owner answered all five questions on 2026-12-18.
 | # | Question | Answer |
 | --- | --- | --- |
 | Q2-1 | Is the step library shared by all customers, or does each customer import its own step versions? | Shared. An administrator imports versions; a customer's step maintainers enable, deprecate, and retire them for their customer only |
-| Q2-2 | How does the signing key reach the run host for the manual channel, given that keys never travel by email or ticket (O1)? | Shown once was accepted, with the wish for automatic rotation. P24 meets both with a key pair: nothing secret is shown or sent, and the run host rotates on its own |
+| Q2-2 | How does the signing key reach the run host for the manual channel, given that keys never travel by email or ticket (O1)? | Shown once to an administrator, who stores it on the run host. The dashboard shows when each key expires (P24). An automatic rotation with a key pair per run host was considered and declined: the owner rates the shared key as more secure |
 | Q2-3 | Which handoff steps does phase 2 need beyond gMSA creation and SPN registration? | None; gMSA creation and SPN registration are enough |
 | Q2-4 | Is an SMTP relay available to the PSU host on LAB and at the first customer? | Not yet; one is needed. LAB2 installs a test SMTP server, and P27 keeps the server a setting |
 | Q2-5 | Is a required SSMS version per environment also needed, or is per customer enough? | Per customer (P26) |
@@ -193,7 +193,7 @@ the step library while the profiles page is built.
 | WP13 | Wizard step 9: pick enabled steps, order them within their phase, set the mode and the parameters from the typed manifest; step 10 shows them; the generator copies each pinned step version into `Steps/`; the orchestrator resolves `DependsOn`, `Order`, `Scope = 'FirstNode'`, and `RequiresReboot` | L | A definition with the lab step generates the same content hash twice; the package runs the step on LAB, and a second run changes nothing; a dependency cycle is refused in step 9 |
 | WP14 | Execution modes per owner team and environment (S4, S5); built-in steps `GmsaAccount` (create the gMSA and its retrieval principals) and the SPN step with `ExecutionModes` `Execute`, `Verify`, `Handoff` and a `RequestTemplate`; `prerequisites/requests.md` and one script per owner team in the package; the prerequisites stage and `-CheckOnly` (P21); an *access denied* in `Execute` names `Handoff` as the remedy | L | With the Prod profile set to `Handoff` for `AD`, the package for a new gMSA contains the AD team's request and script; the run stops before any change while the gMSA is missing and passes after the AD team ran the script (spec criterion 9) |
 | WP15 | Prerequisite requests: created from a saved definition version, states `Created`, `Sent`, `Checking`, `Verified`, `CheckFailed`, `Attested`, `Cancelled` with a `RequestEvent` timeline; a new definition version cancels requests no longer needed; owner teams and their roles (P22); status on the start page and in step 10; owner team page with download, **Mark done**, and the timeline | L | An AD team member sees only the AD requests of their customer; **Mark done** on a manual channel sets `Attested`; a changed definition version cancels the old request and creates the new one |
-| WP16 | Verification channels: the direct channel as a PSU schedule every 15 minutes plus **Re-run verification** (P23), and the manual upload with signed results (P24, V1 to V5); the run host side creates its key pair, writes the signed file with `-CheckOnly`, and rotates its key; the profile page approves a run host's first key by fingerprint | M | Spec criterion 10 without the ticket part: a request turns `Verified` within 15 minutes after the AD team creates the gMSA; criterion 16: an upload with a wrong signature, unknown package hash, reused nonce, or a result older than 24 hours is refused, a valid one sets `Verified`; a result that announces a rotated key is accepted, and a result signed with a key older than the grace period is refused |
+| WP16 | Verification channels: the direct channel as a PSU schedule every 15 minutes plus **Re-run verification** (P23), and the manual upload with signed results (P24, V1 to V5); the run host side reads the key from its vault and writes the signed file with `-CheckOnly`; the profile page creates, shows once, rotates, and revokes keys and shows each key's creation date, expiry date, and days left, with a warning from 14 days before the expiry | M | Spec criterion 10 without the ticket part: a request turns `Verified` within 15 minutes after the AD team creates the gMSA; criterion 16: an upload with a wrong signature, unknown package hash, reused nonce, or a result older than 24 hours is refused, a valid one sets `Verified`; after a rotation the old key is accepted for 7 days and then refused, a result signed with an expired key is refused, and the profile page and the start page show the warning 14 days before the expiry |
 | WP17 | Node inventory (P25): every run writes a signed inventory result; upload and an inventory view per customer with the SSMS version, older-than-required flag, tool versions, and SQL Server build; required SSMS version per customer on the Software page (P26) | M | An inventory uploaded from a LAB run shows SQL2's SSMS 22.13.2 as current; after raising the customer's required version, the same inventory shows it as older |
 | WP18 | Email when every request of a definition is `Verified` or `Attested`, listing the `Attested` ones (P27) | S | The LAB test SMTP server receives exactly one mail per definition version; without SMTP settings the start page shows the notice |
 | WP19 | Phase 2 acceptance on LAB | M | [Phase 2 acceptance](#phase-2-acceptance) passes |
@@ -218,6 +218,7 @@ phase 1 migrations; existing rows keep working without a manual step.
 | `OwnerTeam` | New: `Id`, `CustomerId`, `Name`, `IdentityGroup` |
 | `PrerequisiteRequest` | New: `Id`, `DefinitionVersionId`, `StepName`, `OwnerTeamId`, `Status`, `Objects` (JSON), `CreatedAt`, `LastCheckedAt` |
 | `RequestEvent` | New: `RequestId`, `At`, `Source`, `Message` |
+| `SigningKey` | New: `Id`, `SiteProfileId`, `Channel`, `SecretName` (the key itself stays in the PSU vault), `CreatedAt`, `CreatedBy`, `ExpiresAt`, `ReplacedAt`, `RevokedAt` |
 | `CheckResult` | New: `Id`, `RequestId`, `Channel`, `Outcome`, `PackageHash`, `Nonce` (unique), `Collector`, `CollectedAt`, `Observed` (JSON) |
 | `NodeInventory` | New: `CustomerId`, `ComputerName`, `PackageHash`, `CollectedAt`, `Data` (JSON) |
 | `SoftwareRequirement` | Add an optional `CustomerId`; a row without one is the global version |
@@ -245,10 +246,9 @@ results/                       # written by the run host, never generated
   credential (S2, V4); the secret scan covers them.
 - The manifest records each custom step's module, version, and hash, so
   the content hash changes when a step version changes (G2).
-- No key is in the package (P24). The run host creates its key pair on the
-  first `-CheckOnly` run and prints the fingerprint for the administrator;
-  a run before the key is approved still works, but PSU holds its results
-  until the approval.
+- The signing key is never in the package (P24); the run host reads it from
+  its SecretManagement vault, and a run without the key still works but
+  writes unsigned results that PSU refuses.
 
 ## Test strategy
 
@@ -288,7 +288,7 @@ Phase 2 is accepted when the specification's criteria below pass on LAB:
 | A step module carries harmful or broken code | A customer's nodes are damaged, or the app is compromised | P18 keeps step code out of the app; import validation refuses what it can detect; the step runs only after review in the package, and the content hash pins it |
 | PSResourceGet on the PSU host cannot reach the step feed, or fails on dotted names (see the delivery section of the spec) | Import fails | Folder sources as the fallback; search with the full module name or a wildcard |
 | The PSU service account cannot read AD attributes such as `PrincipalsAllowedToRetrieveManagedPassword` | The direct channel never verifies the gMSA request | LAB2 checks it first; fall back to the manual channel for that check |
-| A run host's private key is stolen | Forged results set `Verified` | Non-exportable key in the run account's key store (P24), automatic 90-day rotation, an administrator can revoke a run host's key on the profile page, the pipeline prerequisites job in phase 4 stays the final gate, and `Verified` never starts a Prod install by itself (Q25) |
+| A signing key leaks, or a rotation is missed | Forged results set `Verified`, or valid results are refused after the expiry | Keys only in vaults and shown once (P24), 90-day expiry shown on the profile page with a warning from 14 days before, revocation on the profile page, the pipeline prerequisites job in phase 4 stays the final gate, and `Verified` never starts a Prod install by itself (Q25) |
 | `New-UDStepper` gets slow with step 9's dynamic forms | Step validation above 2 seconds (N3) | The WP6 timing test runs for step 9 too; parameters forms render once per selected step |
 | The orchestrator grows complex with modes, dependencies, and scopes | Reruns change state or resume at the wrong step | Every mode and scope gets a unit test of the run plan; LAB reruns prove no change |
 

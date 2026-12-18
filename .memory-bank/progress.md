@@ -384,3 +384,7 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   days; spec V2 change pending confirmation), Q2-3 (gMSA + SPN handoffs
   enough), Q2-4 (no mail server yet; LAB2 adds a test SMTP server), Q2-5
   (SSMS version per customer, P26 confirmed).
+- 2026-12-18: user took back the key pair: P24 is again the shared HMAC key
+  shown once (confirmed), plus the dashboard must show each key's creation
+  and expiry date with a warning from 14 days before (spec V2, Draft 0.15;
+  plan draft 0.3, table SigningKey).
