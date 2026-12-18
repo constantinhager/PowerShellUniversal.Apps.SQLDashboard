@@ -711,6 +711,38 @@ WP9 runs in four slices:
 1. **LAB acceptance:** the WP9 exit criterion; Microsoft and github.com
    blocked on the nodes and the run host during the runs.
 
+Slice 1 ran on LAB on 2026-12-18 with SQLLabSQL2 (Windows Server 2025, SQL
+Server 2022) cut off from the internet by removing its default route; the
+lab firewall is off, so a firewall rule does not block anything there. The
+facts that decide slices 2 and 3:
+
+| Question | Answer on LAB |
+| --- | --- |
+| Layout | `vs_SSMS.exe --layout <folder> --lang en-US --quiet --wait` built 22.13.2 and 22.12.1 (fixed-version bootstrapper from the release history) in about 3 minutes each, 3.2 GB and about 460 files each. `<layout>\ChannelManifest.json` names the version in `info.productDisplayVersion` |
+| Install from the share | `<layout>\vs_SSMS.exe --noWeb --noUpdateInstaller --quiet --wait --norestart`, started from the UNC path as SYSTEM in a scheduled task (the computer account reads the share, as for SQL Server setup): exit 3010 (restart required) after 7.6 minutes |
+| Certificates | Without internet the first attempts stopped after seconds with exit 5003, "Signature verification failed ... InvalidCertificate" in `C:\Windows\SystemTemp\dd_bootstrapper_*.log`. Both Microsoft roots of the layout's `certificates` folder were already trusted; the missing piece was the intermediate **Microsoft Windows Code Signing PCA 2024** (issued by Microsoft Root Certificate Authority 2010, valid to 2035, thumbprint `D30F05F637E605239C0070D1EA9860D434AC2A94`), which the layout does not contain and a machine with internet fetches by itself. With it in `LocalMachine\CA` the install passed |
+| Update from the share | After the restart, `<newer layout>\vs_SSMS.exe update --noWeb --noUpdateInstaller --quiet --wait --norestart --installPath "<path>"` updated 22.12.1 to 22.13.2: exit 0 after 6.4 minutes. The same command again: exit 0 after 0.2 minutes, nothing changed. The instance records the new layout path |
+| Installed version | The uninstall key `SQL Server Management Studio 22` has `DisplayVersion` 22.13.2 and `InstallLocation`; `vswhere.exe -products *` gives the same with `productId` `Microsoft.VisualStudio.Product.Ssms` and `catalog.productDisplayVersion`, but `vswhere.exe` exists only after the first SSMS 22 install. `SSMS.exe` carries the build number (22.13.12514.329) |
+| Visual C++ | The 14.29 runtime that SQL Server setup installs was enough |
+
+Decisions from slice 1 for slices 2 and 3:
+
+- The step reads the installed version from the uninstall keys, which also
+  find SSMS 20 and earlier, and needs no `vswhere.exe`.
+- The app ships the public PCA 2024 certificate in the package template, and
+  a package that chooses SSMS carries it as
+  `Certificates/MicrosoftWindowsCodeSigningPCA2024.crt`. The step adds it to
+  `LocalMachine\CA` when it is missing and checks the thumbprint first. An
+  intermediate certificate adds no trust anchor; the Microsoft roots must
+  already be trusted, which the Prerequisite step checks, because adding a
+  root to a customer's server is not the package's decision.
+- Exit 3010 makes the step ask for a restart (`RebootRequired`); the
+  orchestrator restarts and goes on. Exit 5003 reports the signature error
+  and the bootstrapper log line.
+- The step installs and updates with `--noUpdateInstaller`, and it compares
+  versions itself before it starts the installer, so a current node never
+  runs it.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).
@@ -741,7 +773,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | `New-UDStepper` cannot jump back or save per step as specified | The draft and jump-back rules of the spec's Wizard experience are only partly met | Spike S1 test 2: jump back, skip, and validation work; a label click with `-NonLinear` skips step validation, so WP6 validates the whole definition on **Finish** and before every save; fall back to one page per step with a shared draft |
 | SQL Server setup changes its configuration options | Generated packages break | Setup options are built by one function with unit tests; the LAB run catches drift per SQL Server version |
 | Typed node facts differ from the real hardware | Wrong computed defaults | The orchestrator recomputes at run time and logs the difference |
-| SSMS offline install misses a prerequisite (Visual C++ redistributable, certificates) or cannot update from a UNC layout; Microsoft documents both only for local layouts | WP9 step fails silently or needs a copy of several GB per node | WP9 slice 1 checks both on LAB before the step is written; fall back to copying the layout to the node with the hash check of the media copy |
+| SSMS offline install misses a prerequisite (Visual C++ redistributable, certificates) or cannot update from a UNC layout; Microsoft documents both only for local layouts | WP9 step fails silently or needs a copy of several GB per node | Checked by WP9 slice 1 on LAB (2026-12-18): install and update work from the UNC layout as SYSTEM; the missing intermediate certificate PCA 2024 is carried by the package. Remaining risk: Microsoft signs a later release with another intermediate; the step then reports exit 5003 with the bootstrapper's signature error, and an app update adds the certificate |
 | Lab media and license availability | LAB delayed | Evaluation media is enough for the Windows machines; the lab PSU instance uses the free Devolutions developer license, which needs internet access from the PSU host and allows non-production use only |
 
 ## See also

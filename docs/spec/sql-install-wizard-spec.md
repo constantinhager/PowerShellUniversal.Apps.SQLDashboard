@@ -301,7 +301,12 @@ several GB), so it installs from an offline layout on the customer's media
 share, the same way SQL Server setup does: **SSMS layout** names the folder
 that `vs_SSMS.exe --layout <folder> --lang en-US` created, and a site profile
 can set it for all definitions. The install uses `--noWeb`, so the nodes
-need no internet (N5).
+need no internet (N5). Offline, the installer verifies its signature only
+when the node has the intermediate certificate Microsoft Windows Code
+Signing PCA 2024, which the layout lacks; the package carries this public
+certificate and adds it to the node's intermediate store, while the
+Microsoft roots must already be trusted (see the WP9 notes of the phase 1
+plan).
 
 - **Required version:** an administrator keeps the required SSMS version on
   the **Software** admin page (formerly Tool archives). The page reads the

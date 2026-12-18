@@ -328,3 +328,14 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   (phase 2 policies), pipeline artifact (phase 4), runner/relay outbound
   HTTPS or broker (phase 5). WP9 slice 1 = LAB facts (layout size, VC++
   redist/certs, vswhere/state.json version, update from UNC).
+- 2026-12-18: WP9 slice 1 (LAB facts) done. Layouts 22.13.2 and 22.12.1 on
+  \\SQLLabPSU1\Media\SSMS\<version> (3.2 GB each, + PCA 2024 .crt in
+  certificates\). SQL2 offline (default route removed; lab firewall is off):
+  install from UNC as SYSTEM task exit 3010 (7.6 min), update exit 0
+  (6.4 min), repeat update no-op (0.2 min). Offline needs intermediate
+  "Microsoft Windows Code Signing PCA 2024" (thumbprint D30F05F6...2A94) in
+  LocalMachine\CA, else exit 5003 InvalidCertificate
+  (C:\Windows\SystemTemp\dd_bootstrapper_*.log). Version from uninstall key
+  "SQL Server Management Studio 22" DisplayVersion. Decided: package carries
+  the PCA cert from the template; roots must already be trusted. Checkpoint
+  SQL2 "WP9-before-SSMS" exists; SQL2 now has SSMS 22.13.2. Next: slices 2-3.
