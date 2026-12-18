@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.1): work packages
+- Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.2): work packages
   WP10 to WP19 for profiles, policies, step modules, handoff mode, requests,
   the direct and manual verification channels, node inventory, and email,
-  with proposed decisions P16 to P27 and open questions for the owner.
+  with the decisions P16 to P27 and the owner's answers to its open
+  questions.
 
 ## [0.2.0] - 2026-12-18
 

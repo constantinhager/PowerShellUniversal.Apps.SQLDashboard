@@ -378,3 +378,9 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   GitHub runners; ModuleFast lags the newest release by one version, so the
   dbatools QA test may skip).
 - 2026-12-18: phase 2 plan draft 0.1 (docs/plan/phase-2-extend-plan.md).
+- 2026-12-18: phase 2 plan draft 0.2: user answered Q2-1 (shared step
+  library), Q2-2 (yes, plus automatic rotation -> P24 now ECDSA key pair per
+  run host, public key approved by fingerprint, in-band rotation every 90
+  days; spec V2 change pending confirmation), Q2-3 (gMSA + SPN handoffs
+  enough), Q2-4 (no mail server yet; LAB2 adds a test SMTP server), Q2-5
+  (SSMS version per customer, P26 confirmed).
