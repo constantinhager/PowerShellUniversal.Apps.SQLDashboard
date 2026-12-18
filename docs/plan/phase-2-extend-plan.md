@@ -1,0 +1,298 @@
+# Phase 2 plan: extend
+
+This plan breaks phase 2 of the
+[SQL Install Wizard specification](../spec/sql-install-wizard-spec.md) into
+ordered work packages with exit criteria. It is written for the engineers who
+build phase 2 and the reviewer who accepts it. The specification stays the
+source of truth; this plan only decides order, scope cuts, and how each part
+is proven. It continues the
+[phase 1 plan](phase-1-standalone-mvp-plan.md), whose decisions P1 to P15
+still hold.
+
+| Field | Value |
+| --- | --- |
+| Status | Draft 0.1, decisions P16 to P27 proposed |
+| Date | 2026-12-18 |
+| Specification | Draft 0.14 |
+| Phase | 2, extend |
+| Starts from | Release 0.2.0 (phase 1, accepted on LAB 2026-12-18) |
+
+## Contents
+
+1. [Starting point](#starting-point)
+1. [Scope](#scope)
+1. [Plan decisions](#plan-decisions)
+1. [Open questions](#open-questions)
+1. [Roles](#roles)
+1. [Work packages](#work-packages)
+1. [Data schema for phase 2](#data-schema-for-phase-2)
+1. [Package changes](#package-changes)
+1. [Test strategy](#test-strategy)
+1. [Phase 2 acceptance](#phase-2-acceptance)
+1. [Risks](#risks)
+
+## Starting point
+
+Phase 1 is released as 0.2.0 on the PowerShell Gallery and GitHub. It
+delivers the standalone wizard (steps 1 to 6, 8, 10, 11), the generator, the
+orchestrator with 15 built-in steps, customer roles, the SQL version and
+Software admin pages, SSMS from a customer layout share, and the release
+pipeline. Phase 1 left these hooks for phase 2:
+
+- The tables `Step`, `StepVersion`, and `StepSelection` exist, filled only
+  with built-in steps; `Step.OwnerTeam` is `SQL` everywhere.
+- Every built-in `step.psd1` already declares `OwnerTeam` and
+  `ExecutionModes`, which today is always `Execute`.
+- The merge engine records the layer of every value, which a policy
+  violation needs to name its layer (P2).
+- Environment and site profiles exist in the schema (`EnvironmentProfile`,
+  `SiteProfile`), and the merge engine reads them, but nothing creates
+  them: `InstallDefinition.SiteProfileId` stays empty, so phase 1
+  definitions merge only the baseline, definition, and node layers.
+- The step contract (`Test-`, `Set-`, optional `Applicable` and `Report`
+  functions; `Scope = 'EveryNode'`; `Idempotent = $true`) is the contract
+  custom steps must meet.
+- Every package run already collects each node's SSMS version and whether it
+  is older than the required version (WP9), but only in its own logs.
+
+## Scope
+
+Phase 2 delivers the specification's second delivery phase: step modules,
+policies, handoff mode, the owner team page, and the direct and manual
+verification channels. It stays on the standalone topology.
+
+### In scope
+
+- An admin page for environment and site profiles per customer: settings,
+  media mode, verification channel, and the execution mode per owner team.
+- Policies of the types Lock, Range, Required, and Forbidden on the baseline
+  and environment profiles; a violation blocks **Generate**, and step 10
+  names the policy and the layer (spec criterion 4).
+- The step library: import a step module version from a registered
+  PSResourceGet repository or a folder source, validate it, record name,
+  version, and hash, enable it per customer, deprecate and retire it
+  (criterion 6). The library starts with one disabled sample step (Q7).
+- Wizard step 9: pick, order, and parameterize custom steps; the form comes
+  from the step's typed `Parameters`.
+- The package runs custom steps like built-in steps, including `DependsOn`,
+  `RequiresReboot`, and `Scope = 'FirstNode'`.
+- Execution modes `Execute`, `Verify`, and `Handoff` per owner team and
+  environment. Handoff steps put `prerequisites/requests.md` and the
+  owner team's scripts into the package (S1, S2).
+- A prerequisites stage in the package: Test only, no change while a request
+  is open, and a check-only switch that writes a signed result file
+  (criterion 9, with the run host in place of the pipeline).
+- Built-in handoff steps for the AD team: create the gMSA with its
+  `PrincipalsAllowedToRetrieveManagedPassword`, and register the SPNs.
+- Prerequisite requests with their lifecycle, owner teams with their PSU
+  roles, and the owner team page (spec Owner team page).
+- The direct channel (scheduled every 15 minutes and on demand) and the
+  manual upload channel with signed results (V1 to V5, criteria 10 and 16).
+- Node inventory as a signed result: SSMS version, tool versions, and SQL
+  Server build per node, uploaded by hand and shown per customer.
+- A required SSMS version per customer, overriding the global one.
+- Email when every request of a definition is `Verified` or `Attested`
+  (Q24).
+
+### Out of scope
+
+| Item | Phase |
+| --- | --- |
+| Step 7, WSFC, FCI, AG; `Scope = 'Cluster'`; handoffs for CNO, VCO, IP addresses, DNS | 3 |
+| Publish, pipelines, pipeline verification channel, `Publisher` role | 4 |
+| Ticket connectors and callbacks, the `TicketOpen` state | 5 |
+| Verification relay, registration tokens O1 to O3, scheduled inventory between runs | 5 |
+| Microsoft Teams webhook | Later (Q24) |
+| SQL Server backend for the app's data | 5 |
+
+## Plan decisions
+
+These decisions are not in the specification. They are proposed and need
+the owner's confirmation before the work package that depends on them
+starts.
+
+| # | Decision | Why | Status |
+| --- | --- | --- | --- |
+| P16 | Environment and site profiles get an admin page under **Administration > Profiles**; profile settings use the same answer names and validation as the wizard | Policies and execution modes live on profiles, and phase 1 has no way to edit them | Proposed |
+| P17 | A policy is data, never code: a setting name, a type, and a value, list, or range, plus a message. The engine evaluates it on the effective configuration of every node after the merge | No script runs inside the app's process; policies stay reviewable and testable as table rows | Proposed |
+| P18 | The app never imports or runs code from a step module. It reads `step.psd1` with `Import-PowerShellDataFile`, checks each script with the PowerShell parser and PSScriptAnalyzer, and copies the files into its step cache. Only the package runs step code, on the run host | A step module is third-party code; keeping it out of the PSU process keeps the app and other customers' data safe | Proposed |
+| P19 | The step cache is `%ProgramData%\SqlInstallWizard\steps\<Module>\<Version>`, under the data folder's ACL; a cached version is never changed, only retired | Rule G2: an old definition version regenerates the same package from the same files | Proposed |
+| P20 | Phase 2 runs custom steps with `Scope` `EveryNode` or `FirstNode`; `Cluster` waits for phase 3 | Standalone definitions have no cluster | Proposed |
+| P21 | Without a pipeline, the package itself is the gate: `Install-SqlServer.ps1` runs the prerequisites stage first and stops with exit code 2 and the list of open requests when one is not fulfilled; `-CheckOnly` runs only that stage and writes a signed result file | Matches the spec's pipeline flow (S1) on the run host of P8, so phase 4 only moves the same stage into a pipeline job | Proposed |
+| P22 | Owner teams are defined per customer (for example `AD`, `Network`); adding one creates the PSU role `<Customer>-OwnerTeam-<Team>`, mapped to an identity group, the same way as the customer roles (P9) | Owner team members must see only their own customer's and team's requests | Proposed |
+| P23 | The direct channel runs only checks that ship with the app (gMSA exists and its retrieval principals, SPN holder), with the `ActiveDirectory` module on the PSU host as the PSU service account; checks of custom steps are verified by the package's check-only run and the manual upload | Follows P18: no step module code in the PSU process; the PSU service account reads AD without extra rights | Proposed |
+| P24 | Results are signed with HMAC-SHA256 per environment and channel (V2); the key is stored in the PSU secret vault, and nonces are kept for 24 hours plus a margin, so a replay is rejected (V3) | The spec's rules V1 to V5, with the simplest algorithm that PowerShell 7 provides without extra modules | Proposed |
+| P25 | Node inventory travels as a signed result of the type `Inventory`, written by every package run next to its logs and uploaded on the owner team page or the new inventory view | One format, one validation path, and the same route the relay takes in phase 5 (Q37) | Proposed |
+| P26 | The required SSMS version can be set per customer; without one, the global version on the Software page applies | Customers update SSMS at different speeds; the package already records one required version per node | Proposed |
+| P27 | Email goes through an SMTP relay set by an administrator (`SqlInstallWizard.Mail.*` settings); without one, the app shows the notice on the start page only | PSU has no mail service for apps; an MSP usually has a relay | Proposed |
+
+## Open questions
+
+These need an answer from the owner; each names the work package it blocks.
+
+| # | Question | Proposal | Blocks |
+| --- | --- | --- | --- |
+| Q2-1 | Is the step library shared by all customers, or does each customer import its own step versions? | Shared library imported by an administrator; a customer's step maintainers enable, deprecate, and retire versions for their customer only | WP12 |
+| Q2-2 | How does the signing key reach the run host for the manual channel, given that keys never travel by email or ticket (O1)? | The profile page shows a new key once to an administrator, who stores it in the run host's SecretManagement vault under a fixed name; rotation every 90 days with the old key accepted for 7 more days | WP16 |
+| Q2-3 | Which handoff steps does phase 2 need beyond gMSA creation and SPN registration? | Only these two; network and cloud handoffs come with clusters in phase 3, and custom steps can declare their own | WP14 |
+| Q2-4 | Is an SMTP relay available to the PSU host on LAB and at the first customer? | LAB uses a local test SMTP sink; the customer setting stays optional (P27) | WP18 |
+| Q2-5 | Is a required SSMS version per environment also needed, or is per customer enough? | Per customer only (P26) | WP17 |
+
+## Roles
+
+Phase 2 adds two of the specification's customer roles. Both are created by
+the app inside PSU, like `<Customer>-Reader` and `<Customer>-Author`.
+
+| Role | Can do | Created when |
+| --- | --- | --- |
+| `<Customer>-StepMaintainer` | Enable, deprecate, and retire step versions for the customer | The customer is added, or on first start after the upgrade for existing customers |
+| `<Customer>-OwnerTeam-<Team>` | See and fulfil the own team's requests, upload results, mark requests done | The owner team is added on the profiles page |
+
+Only `Administrator` imports step versions, edits profiles and policies, and
+manages owner teams. Deactivating a customer (P15) removes these roles too.
+
+## Work packages
+
+```mermaid
+flowchart LR
+    wp10["WP10 Profiles<br/>admin page, modes"]
+    wp11["WP11 Policies<br/>engine, review, block"]
+    wp12["WP12 Step library<br/>import, validate, cache"]
+    wp13["WP13 Custom steps<br/>step 9, package, run"]
+    wp14["WP14 Handoff<br/>modes, requests.md,<br/>prerequisites stage"]
+    wp15["WP15 Requests<br/>lifecycle, owner teams,<br/>owner team page"]
+    wp16["WP16 Channels<br/>direct, manual upload,<br/>signed results"]
+    wp17["WP17 Inventory<br/>SSMS per customer"]
+    wp18["WP18 Email"]
+    lab2["LAB2<br/>AD team, step feed"]
+    wp19["WP19 Acceptance<br/>on LAB"]
+
+    wp10 --> wp11
+    wp10 --> wp14
+    wp12 --> wp13
+    wp13 --> wp14
+    wp14 --> wp15 --> wp16
+    wp16 --> wp17
+    wp15 --> wp18
+    lab2 --> wp12
+    lab2 --> wp19
+    wp11 --> wp19
+    wp17 --> wp19
+    wp18 --> wp19
+```
+
+WP10 and WP12 do not depend on each other, so a second engineer can start
+the step library while the profiles page is built.
+
+| WP | Content | Size | Exit criterion |
+| --- | --- | --- | --- |
+| LAB2 | Extend the lab: an AD team group and user with the rights to create gMSAs and register SPNs, a SQL deploy identity without those rights, a step module `SqlInstallSteps.Lab` with one real step (for example a Defender exclusion for the data folders) published to the lab feed, and an SMTP sink on the PSU host | S | The step module installs from the feed with `Save-PSResource`; the SQL deploy identity gets *access denied* on `New-ADServiceAccount` and `Set-ADServiceAccount -ServicePrincipalNames` |
+| WP10 | Profiles admin page (P16): environment and site profiles per customer, their settings with the wizard's validation, media mode, the verification channel per site, and the execution mode per owner team per environment; migration for the new columns | M | An administrator creates, edits, and renames profiles; a member of another customer sees none of them; step 1 offers the customer's sites and stores the choice; the merge preview and step 10 show values from the environment and site layers; definitions without a site keep working |
+| WP11 | Policy engine (P17) and policy editor on the profiles page; evaluation per node after the merge; step 10 lists every violation with policy, setting, value, and the layer that set it; **Generate** and the package API refuse a definition with a violation | M | Table-driven tests cover every policy type on every layer; spec criterion 4 passes with a Prod environment that forbids mixed-mode authentication |
+| WP12 | Step library page (P18, P19): register sources (repository name or folder), find and import a module version, validate every step (manifest fields, `Idempotent = $true`, `Test-`/`Set-` functions found by the parser, PSScriptAnalyzer, secret scan), cache, hash, status `Imported`, `Deprecated`, `Retired`; the disabled sample step; `StepMaintainer` role | L | Importing `SqlInstallSteps.Lab` 1.0.0 from the LAB feed makes its step available without an app restart (spec criterion 6); a module with a step missing `Set-` or with `Idempotent = $false` is refused with the reason; a retired version stays in old packages |
+| WP13 | Wizard step 9: pick enabled steps, order them within their phase, set the mode and the parameters from the typed manifest; step 10 shows them; the generator copies each pinned step version into `Steps/`; the orchestrator resolves `DependsOn`, `Order`, `Scope = 'FirstNode'`, and `RequiresReboot` | L | A definition with the lab step generates the same content hash twice; the package runs the step on LAB, and a second run changes nothing; a dependency cycle is refused in step 9 |
+| WP14 | Execution modes per owner team and environment (S4, S5); built-in steps `GmsaAccount` (create the gMSA and its retrieval principals) and the SPN step with `ExecutionModes` `Execute`, `Verify`, `Handoff` and a `RequestTemplate`; `prerequisites/requests.md` and one script per owner team in the package; the prerequisites stage and `-CheckOnly` (P21); an *access denied* in `Execute` names `Handoff` as the remedy | L | With the Prod profile set to `Handoff` for `AD`, the package for a new gMSA contains the AD team's request and script; the run stops before any change while the gMSA is missing and passes after the AD team ran the script (spec criterion 9) |
+| WP15 | Prerequisite requests: created from a saved definition version, states `Created`, `Sent`, `Checking`, `Verified`, `CheckFailed`, `Attested`, `Cancelled` with a `RequestEvent` timeline; a new definition version cancels requests no longer needed; owner teams and their roles (P22); status on the start page and in step 10; owner team page with download, **Mark done**, and the timeline | L | An AD team member sees only the AD requests of their customer; **Mark done** on a manual channel sets `Attested`; a changed definition version cancels the old request and creates the new one |
+| WP16 | Verification channels: the direct channel as a PSU schedule every 15 minutes plus **Re-run verification** (P23), and the manual upload with signed results (P24, V1 to V5); the run host side writes the signed file with `-CheckOnly` | M | Spec criterion 10 without the ticket part: a request turns `Verified` within 15 minutes after the AD team creates the gMSA; criterion 16: an upload with a wrong signature, unknown package hash, reused nonce, or a result older than 24 hours is refused, a valid one sets `Verified` |
+| WP17 | Node inventory (P25): every run writes a signed inventory result; upload and an inventory view per customer with the SSMS version, older-than-required flag, tool versions, and SQL Server build; required SSMS version per customer on the Software page (P26) | M | An inventory uploaded from a LAB run shows SQL2's SSMS 22.13.2 as current; after raising the customer's required version, the same inventory shows it as older |
+| WP18 | Email when every request of a definition is `Verified` or `Attested`, listing the `Attested` ones (P27) | S | The LAB SMTP sink receives exactly one mail per definition version; without SMTP settings the start page shows the notice |
+| WP19 | Phase 2 acceptance on LAB | M | [Phase 2 acceptance](#phase-2-acceptance) passes |
+
+Sizes are relative: S is up to a few days, M about a week, L about two
+weeks for one engineer.
+
+## Data schema for phase 2
+
+All changes are new migrations after `0004`, each forward-only like the
+phase 1 migrations; existing rows keep working without a manual step.
+
+| Table | Change |
+| --- | --- |
+| `EnvironmentProfile` | Add `ExecutionModes` (JSON: owner team to mode) |
+| `SiteProfile` | Add `VerificationChannel` (`Direct` or `Manual`) |
+| `Policy` | New: `Id`, `ProfileType` (`Baseline` or `Environment`), `ProfileId`, `Setting`, `Type`, `Value` (JSON), `Message`, `ChangedAt`, `ChangedBy` |
+| `Step` | Add `Source` (built-in, repository, folder) and `ModuleName` |
+| `StepVersion` | Add `Status`, `Manifest` (JSON), `CachePath`, `ImportedAt`, `ImportedBy` |
+| `CustomerStepVersion` | New: which step versions a customer has enabled |
+| `StepSelection` | Add `Mode`, `Order`, `Parameters` (JSON) |
+| `OwnerTeam` | New: `Id`, `CustomerId`, `Name`, `IdentityGroup` |
+| `PrerequisiteRequest` | New: `Id`, `DefinitionVersionId`, `StepName`, `OwnerTeamId`, `Status`, `Objects` (JSON), `CreatedAt`, `LastCheckedAt` |
+| `RequestEvent` | New: `RequestId`, `At`, `Source`, `Message` |
+| `CheckResult` | New: `Id`, `RequestId`, `Channel`, `Outcome`, `PackageHash`, `Nonce` (unique), `Collector`, `CollectedAt`, `Observed` (JSON) |
+| `NodeInventory` | New: `CustomerId`, `ComputerName`, `PackageHash`, `CollectedAt`, `Data` (JSON) |
+| `SoftwareRequirement` | Add an optional `CustomerId`; a row without one is the global version |
+
+Every new table that holds customer data carries `CustomerId` directly or
+through its definition version, and every query filters by it (spec
+criterion 17).
+
+## Package changes
+
+```text
+Install-SqlServer.ps1          # new: -CheckOnly, exit code 2 for open requests
+prerequisites/
+  requests.md                  # one section per request, per owner team
+  AD/
+    New-SqlWizardGmsa.ps1      # reviewed and run by the AD team itself
+    Register-SqlWizardSpn.ps1
+Steps/
+  <BuiltIn>/                   # as in phase 1
+  <Module>/<Step>/             # pinned custom step versions, by hash
+results/                       # written by the run host, never generated
+```
+
+- Scripts for owner teams contain object names and values only, never a
+  credential (S2, V4); the secret scan covers them.
+- The manifest records each custom step's module, version, and hash, so
+  the content hash changes when a step version changes (G2).
+- The signing key is never in the package (P24); the run host reads it from
+  its SecretManagement vault, and a run without the key still works but
+  writes unsigned results that PSU refuses.
+
+## Test strategy
+
+The phase 1 [test strategy](phase-1-standalone-mvp-plan.md#test-strategy)
+holds. Phase 2 adds:
+
+- Table-driven unit tests for the policy engine: every type, every layer,
+  and the layer named in the violation.
+- Step library tests with fixture modules: valid, missing `Set-`,
+  `Idempotent = $false`, a parse error, a planted secret, and a dependency
+  cycle. A QA test proves that no app code path dot-sources or imports a
+  file from the step cache (P18).
+- Signature tests: a valid result, each V3 rejection, and a replayed nonce.
+- Customer isolation tests extended to owner teams, requests, results,
+  inventory, and step enablement.
+- LAB runs for WP13, WP14, WP16, and WP17, logged under `lab/results/`.
+
+## Phase 2 acceptance
+
+Phase 2 is accepted when the specification's criteria below pass on LAB:
+
+| Spec criterion | Proof |
+| --- | --- |
+| 4: a Prod definition that violates a policy cannot be generated, and step 10 names the policy and the layer | WP11 unit tests and a LAB check in the app |
+| 6: an imported step module version appears in step 9 without an app redeployment | WP12 import of `SqlInstallSteps.Lab` on LAB |
+| 9: Prod AD steps in `Handoff` produce `prerequisites/requests.md`; the prerequisites stage fails without change while a request is open and passes once it is fulfilled | WP14 run logs on LAB; the run host takes the pipeline's place until phase 4 |
+| 10, without tickets: with the direct channel a request turns `Verified` within 15 minutes after the AD object exists, without anyone touching the app | WP16 on LAB; the ticket part follows in phase 5 |
+| 16: a wrong signature, unknown package hash, or reused nonce is refused; a valid upload sets `Verified` | WP16 unit tests and an upload on LAB |
+| 17, extended: a member of one customer's roles sees no requests, results, owner teams, inventory, or step enablement of another customer | WP15 and WP16 tests with two customers |
+| Phase 2 addition: an uploaded inventory shows each node's SSMS version against the customer's required version | WP17 on LAB |
+| Phase 1 criteria 1, 2, 3, 7, 11: unchanged | A rerun of the phase 1 LAB packages with the phase 2 build changes nothing |
+
+## Risks
+
+| Risk | Effect | Mitigation |
+| --- | --- | --- |
+| A step module carries harmful or broken code | A customer's nodes are damaged, or the app is compromised | P18 keeps step code out of the app; import validation refuses what it can detect; the step runs only after review in the package, and the content hash pins it |
+| PSResourceGet on the PSU host cannot reach the step feed, or fails on dotted names (see the delivery section of the spec) | Import fails | Folder sources as the fallback; search with the full module name or a wildcard |
+| The PSU service account cannot read AD attributes such as `PrincipalsAllowedToRetrieveManagedPassword` | The direct channel never verifies the gMSA request | LAB2 checks it first; fall back to the manual channel for that check |
+| Signing keys leak or are rotated badly | Forged results set `Verified` | Keys only in vaults (P24), 90-day rotation, the pipeline prerequisites job in phase 4 stays the final gate, and `Verified` never starts a Prod install by itself (Q25) |
+| `New-UDStepper` gets slow with step 9's dynamic forms | Step validation above 2 seconds (N3) | The WP6 timing test runs for step 9 too; parameters forms render once per selected step |
+| The orchestrator grows complex with modes, dependencies, and scopes | Reruns change state or resume at the wrong step | Every mode and scope gets a unit test of the run plan; LAB reruns prove no change |
+
+## See also
+
+- [SQL Install Wizard specification](../spec/sql-install-wizard-spec.md)
+- [Phase 1 plan](phase-1-standalone-mvp-plan.md)
+- [Administration and development guide](../administration-guide.md)

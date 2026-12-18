@@ -9,6 +9,18 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-18 (release): 0.2.0 released (tag v0.2.0 on 1c539df) to the
+PowerShell Gallery and GitHub Releases, with the preview 0.2.0-preview0001
+before it; changelog PR #2 merged (b72effe); branches ai/ci-release and
+updateChangelogAfterv0.2.0 deleted. Logo (assets/, IconUri) and the new
+user README (old one in docs/administration-guide.md) are in 0.2.0.
+Phase 2 plan draft 0.1 written on `ai/phase-2-plan`
+(docs/plan/phase-2-extend-plan.md): WP10-WP19, decisions P16-P27
+proposed, open questions Q2-1 to Q2-5 for the user. Next: user answers
+the open questions and confirms the decisions, then WP10 (profiles page)
+and LAB2 / WP12 (step library) in parallel. Note: every push to main that
+changes more than CHANGELOG.md publishes a Gallery preview.
+
 2026-12-18 11:40: WP9 slice 4 main case PASSED on LAB with
 WP8-Gmsa-v3-F481CCCB95A1 (offline install, restart wait, rerun no change,
 6/6 tests). 12:20: older-SSMS case passed too (A CA12916B3F73 installs 22.12.1, B

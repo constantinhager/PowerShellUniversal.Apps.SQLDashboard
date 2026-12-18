@@ -372,3 +372,9 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   manifest IconUri (raw GitHub URL on main). Edge screenshot needs a wait
   loop after the launcher returns (skill renderer lacks it).
 - 2026-12-18: README rewritten for users (why, features, requirements, Gallery install, getting started, roadmap); the old README moved to docs/administration-guide.md.
+- 2026-12-18: release 0.2.0 published (Gallery and GitHub, tag v0.2.0;
+  preview 0.2.0-preview0001 first). CI resolves dependencies with ModuleFast
+  (PSResourceGet 1.3.1 got "Not Found" from the Gallery v2 download URL on
+  GitHub runners; ModuleFast lags the newest release by one version, so the
+  dbatools QA test may skip).
+- 2026-12-18: phase 2 plan draft 0.1 (docs/plan/phase-2-extend-plan.md).

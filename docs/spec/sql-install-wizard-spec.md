@@ -1733,7 +1733,8 @@ standalone installs reach pipelines through the downloaded package first.
 No open questions remain as of Draft 0.14. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
-[phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).
+[phase 1 plan](../plan/phase-1-standalone-mvp-plan.md); phase 2, extend, is
+planned in the [phase 2 plan](../plan/phase-2-extend-plan.md).
 
 ## See also
 
