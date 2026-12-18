@@ -76,9 +76,10 @@ BuildWorkflow:
   #merge:
     #- Merge_CodeCoverage_Files
 
+  # Run by the deploy job of .github/workflows/ci.yml. Each task skips
+  # without its token (GitHubToken, GalleryApiToken).
   publish:
-
-
+    - Publish_Release_To_GitHub
     - publish_module_to_gallery
 
 ####################################################
@@ -169,6 +170,20 @@ GitConfig:
   # UserName: dscbot
   # UserEmail: dsccommunity@outlook.com
   MainGitBranch: main
+
+####################################################
+#             GitHub Configuration                 #
+####################################################
+# Used by Publish_Release_To_GitHub and Create_ChangeLog_GitHub_PR
+# (Sampler.GitHubTasks). The changelog pull request after a full release
+# commits as the GitHub Actions bot, so no personal address goes into the
+# history.
+GitHubConfig:
+  GitHubFilesToAdd:
+    - 'CHANGELOG.md'
+  GitHubConfigUserName: github-actions[bot]
+  GitHubConfigUserEmail: 41898282+github-actions[bot]@users.noreply.github.com
+  UpdateChangelogOnPrerelease: false
 
 ####################################################
 #          Changelog Configuration                 #

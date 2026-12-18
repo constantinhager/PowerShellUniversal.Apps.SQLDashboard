@@ -1,14 +1,54 @@
 # PowerShellUniversal.Apps.SQLDashboard
 
+[![CI](https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/actions/workflows/ci.yml)
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/PowerShellUniversal.Apps.SQLDashboard?include_prereleases&label=PowerShell%20Gallery)](https://www.powershellgallery.com/packages/PowerShellUniversal.Apps.SQLDashboard)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 SQL Server install wizard for PowerShell Universal. The app collects SQL
 Server install definitions and generates install packages that run on a run
 host in the target network.
 
 ## Status
 
-Phase 1 (standalone MVP) is in progress. See the
+Phase 1 (standalone MVP) passed its acceptance on the lab. See the
 [specification](docs/spec/sql-install-wizard-spec.md) and the
 [phase 1 plan](docs/plan/phase-1-standalone-mvp-plan.md).
+
+## Install from the PowerShell Gallery
+
+In PowerShell Universal, open **Platform > Modules**, search the PowerShell
+Gallery for `PowerShellUniversal.Apps.SQLDashboard`, and install it; or save
+it from an elevated session on the PSU host:
+
+```powershell
+Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository PSGallery -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+```
+
+Add `-Prerelease` for the newest preview. Restart the PowerShell Universal
+service afterwards. The other install paths (file share, Azure Artifacts,
+ACR) are described under
+[Install into PowerShell Universal](#install-into-powershell-universal).
+
+## Releases
+
+GitHub Actions (`.github/workflows/ci.yml`) builds and tests every pull
+request and push to `main` on Windows. The version comes from GitVersion:
+
+- A push to `main` publishes a preview, for example `0.2.0-preview0001`, to
+  the PowerShell Gallery and as a GitHub prerelease.
+- A tag such as `v0.2.0` on `main` publishes the full release to both and
+  opens a pull request that moves the `Unreleased` entries of the CHANGELOG
+  under the new version.
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The deploy job needs two repository secrets: `GitHubToken`, a personal
+access token with Contents and Pull requests write access to this
+repository, and `GalleryApiToken`, a PowerShell Gallery API key allowed to
+push this module. Without a secret, its publish task is skipped.
 
 ## Build and test
 

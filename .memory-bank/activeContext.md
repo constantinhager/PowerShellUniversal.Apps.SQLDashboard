@@ -111,7 +111,7 @@ WP6 slice 2 checked by the user on LAB; slice 3 (steps 4, 5, 6, 8) built; after 
   SQLLabPSU1 (localhost callback).
 - On `ai/*` branches GitVersion uses default config: version `0.2.0`,
   prerelease tag truncated to `ai`.
-- Deploy stage in `azure-pipelines.yml` still fences on `MyOrgName`.
+- CI is GitHub Actions (`.github/workflows/ci.yml`, repo github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard, public, MIT): main push = Gallery preview + GitHub prerelease, `v*` tag = full release + changelog PR. Secrets `GitHubToken`/`GalleryApiToken` set by the user (never through chat).
 
 ## Decisions confirmed 2026-12-13
 

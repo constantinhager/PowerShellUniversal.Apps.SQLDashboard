@@ -90,7 +90,7 @@ P12 on 2026-12-12.
 | P4 | When the package runs by hand, secret references resolve through `Microsoft.PowerShell.SecretManagement` on the run host | Phase 1 has no pipeline to map secret names | Confirmed |
 | P5 | SQLite access through `Microsoft.Data.Sqlite` loaded by the module from `lib/`, pinned to the versions the current PSU release ships (2027.1.1: `Microsoft.Data.Sqlite` 10.0.10, SQLitePCLRaw 2.1.11); spike S1 confirms it loads in the app's PSU environment | One managed library with its native `e_sqlite3.dll` for PowerShell 7; the module never loads files from the PSU installation folder, whose path and content change with PSU releases | Confirmed |
 | P6 | Generated data files are rendered by a deterministic `.psd1` serializer; the orchestrator, steps, and tests are static files | Rule A2 without a template engine dependency | Confirmed |
-| P7 | CI uses Sampler's Azure Pipelines template | Fits publishing to Azure Artifacts; GitHub Actions is a one-file swap | Confirmed |
+| P7 | CI uses Sampler's GitHub Actions template (changed 2026-12-18 from the Azure Pipelines template, after the code moved to GitHub) | The workflow sits next to the code and publishes previews and releases to the PowerShell Gallery and GitHub Releases; Azure Artifacts and ACR stay manual install paths | Confirmed |
 | P8 | The package runs on one run host that reaches the nodes over WinRM | Same model as the phase 4 pipeline agent; no second hop for media | Confirmed |
 | P9 | The app creates the per-customer roles inside PSU | No role administration outside PSU; roles follow customers | Confirmed |
 | P10 | Rule N1 means the same content hash, not a byte-identical zip | The zip compressor can change with the .NET runtime of the current PSU release | Confirmed |
@@ -139,7 +139,7 @@ The PSU app files added by hand:
 ```text
 PowerShellUniversal.Apps.SQLDashboard/
   build.ps1, build.yaml, RequiredModules.psd1, Resolve-Dependency.*
-  GitVersion.yml, azure-pipelines.yml, CHANGELOG.md, README.md
+  GitVersion.yml, .github/workflows/ci.yml, LICENSE, CHANGELOG.md, README.md
   .build/                    # custom task: coverage per area (N6)
   source/                    # Sampler SimpleModule (P1)
     PowerShellUniversal.Apps.SQLDashboard.psd1
@@ -324,7 +324,7 @@ them in parallel with WP1 to WP3.
 
 | WP | Content | Size | Exit criterion |
 | --- | --- | --- | --- |
-| WP0 | Scaffold with Sampler `SimpleModule` (P1); add the PSU app files, `GitVersion.yml`, QA tests, `azure-pipelines.yml` (P7), and the `.gitattributes` rules for package files; `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, `lib/`, and `PackageTemplate/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp`; a QA test finds `.universal/dashboards.ps1` in the built module |
+| WP0 | Scaffold with Sampler `SimpleModule` (P1); add the PSU app files, `GitVersion.yml`, QA tests, `azure-pipelines.yml` (P7; replaced on 2026-12-18 by the GitHub Actions workflow `.github/workflows/ci.yml`, which also publishes to the PowerShell Gallery and GitHub Releases), and the `.gitattributes` rules for package files; `build.yaml` copies `dashboards/`, `.universal/`, `Data/`, `lib/`, and `PackageTemplate/` | S | `./build.ps1 -ResolveDependency -Tasks test` is green; the built module imports and exports `New-UDSQLDashboardApp`; a QA test finds `.universal/dashboards.ps1` in the built module |
 | S1 | On the LAB PSU host (P12): load `Microsoft.Data.Sqlite` from `lib/` in a separate PSU PowerShell 7 environment (P11) and check for a clash with PSU's own SQLite assemblies; build a three-step `New-UDStepper` with `-OnValidateStep`, draft save, and jump back; create and remove a role with `New-PSURole` from an app; publish the scaffold with Sampler's packaging task and with `Publish-PSResource` to the LAB file share feed, then install it | S | Written spike result names the app's PowerShell 7 environment, lists stepper limits, confirms role creation, and proves `.universal/` survives both packaging paths |
 | LAB | `lab/Deploy-SqlWizardLab.ps1` with AutomatedLab on Hyper-V: one NAT network that gives every machine outbound internet access, domain controller with a KDS root key for gMSAs, PSU host with PowerShell 7 and PSU from local installers under the free Devolutions developer license, plus the media share and a file share module feed, run host with PowerShell 7, two SQL nodes with data disks and no SQL Server; `lab/Copy-SqlWizardModule.ps1` copies the built module into `Repository\Modules` on the PSU host | S | Lab deploys and tears down from one script and completes an existing lab on a rerun; the PSU host reaches the internet; the run host reaches both nodes over WinRM; the copied module appears in PSU |
 | WP1 | Data access layer: connection per call with pooling off (pooled connections keep the file locked, which blocks backup moves and restores), WAL mode and busy timeout, parameterized queries only, versioned migrations, seed data, customer checks on every read and write | M | Unit tests create, migrate, and reopen a database; a second migration run changes nothing; cross-customer read, save, clone, generate, and download tests return nothing |

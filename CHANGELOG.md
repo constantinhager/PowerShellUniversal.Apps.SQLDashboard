@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Release pipeline on GitHub Actions (`.github/workflows/ci.yml`): every
+  pull request and push to `main` builds and tests the module on Windows; a
+  push to `main` publishes a preview and a `v*` tag publishes the full
+  release to the PowerShell Gallery and as a GitHub release
+  (Sampler.GitHubTasks `Publish_Release_To_GitHub`), followed by a pull
+  request for the CHANGELOG. Needs the repository secrets `GitHubToken` and
+  `GalleryApiToken`.
+- MIT license; the module manifest links the project and the license and
+  carries the Gallery tags `app` and `PowerShellUniversal` that the official
+  PSU apps use.
 - Sampler module scaffold with build, test, GitVersion, and Azure Pipelines
   configuration.
 - `New-UDSQLDashboardApp` returns the app with a start page.
@@ -286,6 +296,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reports each node's SSMS versions and marks an older SSMS 22, an SSMS
   out of support, or a layout share that is unreadable or older than the
   required version.
+
+### Removed
+
+- The unused Azure Pipelines template `azure-pipelines.yml`.
 
 ### Fixed
 

@@ -364,3 +364,5 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   the ManagementStudio report marks the share (Attention). 1265 tests pass.
 - 2026-12-18: WP9 slice 4 done on LAB: install, rerun, old-layout stop,
   older-SSMS update. Phase 1 acceptance table fully passed.
+- 2026-12-18: repo pushed to GitHub (public); CI moved to GitHub Actions with
+  Sampler.GitHubTasks (GitHub release) and Gallery publish; MIT license.
