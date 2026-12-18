@@ -50,9 +50,9 @@ function Get-SqlStepPrerequisiteFinding {
         the service start fail later. Every chosen optional tool needs a
         source the run host can read (see Get-SqlStepOptionalToolSource), or
         the run would fail at its last step. A definition that installs SSMS
-        needs a readable layout that is not older than the required version,
-        and a node that trusts the Microsoft roots (see
-        Get-SqlStepManagementStudioProblem).
+        needs a required version; a node that still needs SSMS also needs a
+        readable layout that is not older than that version and trust in the
+        Microsoft roots (see Get-SqlStepManagementStudioProblem).
 
     .PARAMETER Context
         Run context of the node.

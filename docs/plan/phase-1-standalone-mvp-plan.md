@@ -808,6 +808,10 @@ script ran successfully on SQLLabPSU1 against the same share. Still open in
 slice 4: a layout older than the required version stops the run before
 setup, and an older SSMS 22 is reported and updated.
 
+User decision 2026-12-18: the layout and root checks apply only to a node
+that needs SSMS installed or updated. A current node is not blocked by a
+stale share; the ManagementStudio report marks the share for attention.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).

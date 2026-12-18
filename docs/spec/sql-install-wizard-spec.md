@@ -321,11 +321,14 @@ plan). The package step that does this is `ManagementStudio`.
   administrator's choice; a PSU host without internet takes a typed version.
   Generate records the required version in the package, so a package keeps
   its version like it keeps its tool archives.
-- **Layout check:** before setup the package reads the version of the
-  layout from its channel manifest and stops when the layout is older than
-  the required version, pointing to the layout script. Generate stops when
-  a definition installs SSMS and the required version or the customer's
-  share is missing.
+- **Layout check:** before setup the package checks the layout only on a
+  node that needs SSMS installed or updated: it reads the version of the
+  layout from its channel manifest and stops when the layout is unreadable
+  or older than the required version, pointing to the layout script. A node
+  that already has the required SSMS is not blocked by a stale share; the
+  report marks the share for attention instead. Generate stops when a
+  definition installs SSMS and the required version or the customer's share
+  is missing.
 - **Install and update:** a node without SSMS 22 gets it; an older SSMS 22
   is updated from the layout; an equal or newer one is left alone. Older
   major versions (SSMS 20 and earlier) stay side by side and are reported.
@@ -1722,7 +1725,8 @@ standalone installs reach pipelines through the downloaded package first.
    the offline layout on nodes without internet, a second run changes
    nothing, and every run reports each node's SSMS version and whether it is
    older than the required version; a layout older than the required
-   version stops the run before setup.
+   version stops the run before setup on a node that needs SSMS, and is
+   only reported on a node that already has the required version.
 
 ## Open questions
 

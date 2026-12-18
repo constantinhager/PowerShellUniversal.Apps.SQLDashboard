@@ -359,3 +359,6 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   list once more, so the node got one joined name, Get-Service found nothing
   and the wait ended at once. Lesson: the leading comma is only for a single
   array argument. Fixed; unit test now checks each name.
+- 2026-12-18: user decision: SSMS layout/root checks only on a node that needs
+  SSMS installed or updated; a current node with a stale share is not blocked,
+  the ManagementStudio report marks the share (Attention). 1265 tests pass.

@@ -64,8 +64,22 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
                 Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.12.1'; Problem = $null } }
                 Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { }
+                Mock -CommandName Test-SqlStepManagementStudio -MockWith { $false }
                 Test-SqlStepPrerequisite -Context $Context | Should -BeFalse
                 { Set-SqlStepPrerequisite -Context $Context } | Should -Throw '*holds version 22.12.1, older than the required 22.13.2*layout script from the Software page*'
+            }
+        }
+
+        It 'Does not stop for an old SSMS layout when the node already has the required SSMS' {
+            $context = New-SqlInstallTestContext -Settings @{ installSsms = $true; ssmsPath = '\\fs\media\SSMS'; ssmsRequiredVersion = '22.13.2' }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Info = (& $script:nodeInfo) } -ScriptBlock {
+                param ($Context, $Info)
+                Mock -CommandName Get-SqlInstallNodeInfo -MockWith { $Info }
+                Mock -CommandName Get-SqlStepPrerequisitePortUser -MockWith { }
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.12.1'; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { 'Microsoft Root Certificate Authority 2011' }
+                Mock -CommandName Test-SqlStepManagementStudio -MockWith { $true }
+                Test-SqlStepPrerequisite -Context $Context | Should -BeTrue
             }
         }
 
@@ -621,8 +635,22 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 param ($Context, $Layout, $Root, $Message)
                 Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]$Layout; Problem = $null } }
                 Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { $Root }
+                Mock -CommandName Test-SqlStepManagementStudio -MockWith { $false }
                 @(Get-SqlStepManagementStudioProblem -Context $Context) | Should -HaveCount 1
                 (Get-SqlStepManagementStudioProblem -Context $Context) | Should -BeLike $Message
+            }
+        }
+
+        It 'Finds nothing in the layout or the roots when the node already has the required SSMS' {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.12.1'; Problem = $null } }
+                Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { 'Microsoft Root Certificate Authority 2011' }
+                Mock -CommandName Test-SqlStepManagementStudio -MockWith { $true }
+                @(Get-SqlStepManagementStudioProblem -Context $Context) | Should -HaveCount 0
+                Should -Invoke -CommandName Get-SqlStepManagementStudioLayout -Times 0 -Exactly
+                Should -Invoke -CommandName Get-SqlStepManagementStudioMissingRoot -Times 0 -Exactly
             }
         }
 
@@ -664,6 +692,23 @@ Describe 'Built-in install steps' -Tag 'Unit' {
             Invoke-InSqlInstall -Parameters @{ Context = $context; Entries = $entries; Text = $Text; Attention = $Attention } -ScriptBlock {
                 param ($Context, $Entries, $Text, $Attention)
                 Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { $Entries }
+                $report = Get-SqlStepManagementStudioReport -Context $Context
+                $report.Text | Should -Be $Text
+                $report.Attention | Should -Be $Attention
+            }
+        }
+
+        It 'Reports <Case> of a definition that installs SSMS' -ForEach @(
+            @{ Case = 'an old layout share'; Layout = [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.12.1'; Problem = $null }; Text = 'SSMS 22.13.2, required 22.13.2; The SSMS layout \\fs\media\SSMS holds version 22.12.1, older than the required 22.13.2; refresh it with the layout script from the Software page of the SQL Install Wizard.'; Attention = $true }
+            @{ Case = 'a current layout share'; Layout = [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.13.2'; Problem = $null }; Text = 'SSMS 22.13.2, required 22.13.2.'; Attention = $false }
+            @{ Case = 'an unreadable layout share'; Layout = [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = $null; Problem = 'The SSMS layout \\fs\media\SSMS has no vs_SSMS.exe.' }; Text = 'SSMS 22.13.2, required 22.13.2; The SSMS layout \\fs\media\SSMS has no vs_SSMS.exe.'; Attention = $true }
+        ) {
+            $context = New-SqlInstallTestContext -Settings $script:ssmsSettings
+            $entries = @(& $script:ssms '22.13.2')
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Entries = $entries; Layout = $Layout; Text = $Text; Attention = $Attention } -ScriptBlock {
+                param ($Context, $Entries, $Layout, $Text, $Attention)
+                Mock -CommandName Get-SqlStepManagementStudioInstalled -MockWith { $Entries }
+                Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { $Layout }
                 $report = Get-SqlStepManagementStudioReport -Context $Context
                 $report.Text | Should -Be $Text
                 $report.Attention | Should -Be $Attention

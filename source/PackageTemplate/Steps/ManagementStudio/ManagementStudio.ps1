@@ -174,9 +174,11 @@ function Get-SqlStepManagementStudioProblem {
     .DESCRIPTION
         Used by the Prerequisite step before setup, so a run stops before it
         changes anything. Checks that the package names the required SSMS
-        version, that the layout can be read and is not older than that
+        version. Only when the node needs an install or an update, it also
+        checks that the layout can be read and is not older than that
         version, and that the node trusts the Microsoft roots the offline
-        signature check needs.
+        signature check needs: a stale share does not block a node that is
+        already current (Get-SqlStepManagementStudioReport notes it).
 
     .PARAMETER Context
         Run context of the node.
@@ -195,16 +197,52 @@ function Get-SqlStepManagementStudioProblem {
     $required = $null
     if (-not [version]::TryParse([string]$Context.Settings['ssmsRequiredVersion'], [ref]$required)) {
         'The package names no required SSMS version; generate it again after an administrator sets the version on the Software page.'
+        return
     }
+    if (Test-SqlStepManagementStudio -Context $Context) {
+        return
+    }
+    $layoutProblem = Get-SqlStepManagementStudioLayoutProblem -Context $Context -Required $required
+    if ($layoutProblem) {
+        $layoutProblem
+    }
+    foreach ($root in @(Get-SqlStepManagementStudioMissingRoot -Context $Context)) {
+        "The node does not trust the root certificate $root, which the offline SSMS install needs; the node owner adds it."
+    }
+}
+
+function Get-SqlStepManagementStudioLayoutProblem {
+    <#
+    .SYNOPSIS
+        Says why the SSMS layout cannot serve the required version, if it cannot.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Required
+        SSMS version the package requires; an older layout is a problem.
+
+    .EXAMPLE
+        Get-SqlStepManagementStudioLayoutProblem -Context $Context -Required ([version]'22.13.2')
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [version]
+        $Required
+    )
+
     $layout = Get-SqlStepManagementStudioLayout -Context $Context
     if ($layout.Problem) {
         $layout.Problem
     }
-    elseif ($required -and $layout.Version -lt $required) {
-        "The SSMS layout $($layout.Path) holds version $($layout.Version), older than the required $required; refresh it with the layout script from the Software page of the SQL Install Wizard."
-    }
-    foreach ($root in @(Get-SqlStepManagementStudioMissingRoot -Context $Context)) {
-        "The node does not trust the root certificate $root, which the offline SSMS install needs; the node owner adds it."
+    elseif ($layout.Version -lt $Required) {
+        "The SSMS layout $($layout.Path) holds version $($layout.Version), older than the required $Required; refresh it with the layout script from the Software page of the SQL Install Wizard."
     }
 }
 
@@ -415,7 +453,10 @@ function Get-SqlStepManagementStudioReport {
         Runs for every node, also when the definition does not install SSMS,
         and changes nothing. Marks for attention an SSMS 22 older than the
         required version and any SSMS of an earlier major version: Microsoft
-        supports only the newest release.
+        supports only the newest release. When the definition installs SSMS,
+        also marks a layout share that is unreadable or older than the
+        required version, which the run did not need on a current node but
+        the next node or update will.
 
     .PARAMETER Context
         Run context of the node.
@@ -453,6 +494,13 @@ function Get-SqlStepManagementStudioReport {
         }
         else {
             "SSMS $($entry.Version), required $required"
+        }
+    }
+    if ($hasRequired -and (Test-SqlStepManagementStudioApplicable -Context $Context)) {
+        $layoutProblem = Get-SqlStepManagementStudioLayoutProblem -Context $Context -Required $required
+        if ($layoutProblem) {
+            $attention = $true
+            $parts = @($parts) + $layoutProblem.TrimEnd('.')
         }
     }
     @{ Text = (@($parts) -join '; ') + '.'; Attention = $attention }

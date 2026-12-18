@@ -275,13 +275,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after adding the intermediate certificate Microsoft Windows Code Signing
   PCA 2024 that the package carries in `Certificates/`; exit code 3010 asks
   for a restart (setting `SqlInstall.Ssms.TimeoutMinutes`). The Prerequisite
-  step stops before setup when the layout is unreadable or older than the
-  required version, or when the node does not trust the Microsoft roots.
+  step stops before setup when the package names no required version, and,
+  on a node that still needs SSMS, when the layout is unreadable or older
+  than the required version or the node does not trust the Microsoft roots.
+  A node that already has the required SSMS is not blocked by a stale
+  share; the report marks the share instead.
 - Package runs report facts per step: a step may define
   `Get-SqlStep<Name>Report`, and each step result carries `Report` and
   `Attention` on every status without counting as a change. The ManagementStudio step
-  reports each node's SSMS versions and marks an older SSMS 22 or an SSMS
-  out of support.
+  reports each node's SSMS versions and marks an older SSMS 22, an SSMS
+  out of support, or a layout share that is unreadable or older than the
+  required version.
 
 ### Fixed
 
