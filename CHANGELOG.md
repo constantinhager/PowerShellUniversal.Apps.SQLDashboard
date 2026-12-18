@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Administrators only; profile settings pass the same checks as the
   wizard answers of the same name. Migration `0005` records who changed a
   profile and when.
+- Customer admin role (phase 2 plan P30): a customer role may hold the
+  permission Admin, which includes every Author right and lets the role add,
+  rename, and change its own customer's profiles. Migration `0006` allows
+  the new permission.
 
 ## [0.2.0] - 2026-12-18
 

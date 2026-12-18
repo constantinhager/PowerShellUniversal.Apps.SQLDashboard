@@ -29,8 +29,8 @@ function Resolve-SqlWizardItemAccess {
         ID of the item, as stored in its Id column.
 
     .PARAMETER Permission
-        Permission the caller needs on the item's customer: Read or Author.
-        Author includes Read.
+        Permission the caller needs on the item's customer: Read, Author, or
+        Admin. Author includes Read, and Admin includes Author (plan P30).
 
     .EXAMPLE
         $customerId = Resolve-SqlWizardItemAccess -Context $context -Connection $connection -ItemType Definition -Id $definitionId -Permission Author
@@ -68,7 +68,7 @@ function Resolve-SqlWizardItemAccess {
         $Id,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Read', 'Author')]
+        [ValidateSet('Read', 'Author', 'Admin')]
         [string]
         $Permission
     )
@@ -95,6 +95,14 @@ function Resolve-SqlWizardItemAccess {
     if ($Permission -eq 'Author' -and $access[$customerId] -ne 'Author') {
         Write-PSFMessage -Level Warning -Message "$($Context.UserName) needs Author on the customer of $ItemType $Id and has Read." -Tag 'Access', 'Denied' -Data @{ ItemType = $ItemType; Id = $Id; UserName = $Context.UserName }
         throw [System.UnauthorizedAccessException]::new("This action needs the Author permission on the customer of $ItemType '$Id'.")
+    }
+
+    if ($Permission -eq 'Admin') {
+        $administered = Get-SqlWizardCustomerAccess -Context $Context -Connection $Connection -Transaction $Transaction -Administered
+        if (-not $administered.ContainsKey($customerId)) {
+            Write-PSFMessage -Level Warning -Message "$($Context.UserName) needs Admin on the customer of $ItemType $Id and has $($access[$customerId])." -Tag 'Access', 'Denied' -Data @{ ItemType = $ItemType; Id = $Id; UserName = $Context.UserName }
+            throw [System.UnauthorizedAccessException]::new("This action needs the Admin permission on the customer of $ItemType '$Id'.")
+        }
     }
 
     [string]$customerId

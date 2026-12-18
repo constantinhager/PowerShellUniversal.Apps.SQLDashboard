@@ -75,7 +75,18 @@ Describe 'Set-SqlWizardProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    It 'Refuses a caller without the Administrator role' {
+    It 'Lets the customer''s Admin role rename its own profile' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
+            param ($Data, $Ids)
+            $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.ContosoId -RoleName 'Contoso-Admin' -Permission Admin -IdentityGroup 'LAB\Contoso-Admins'
+            $contosoAdmin = New-SqlWizardDataContext -UserName 'erin' -Role 'SqlWizard-User', 'Contoso-Admin' -DatabasePath $Data.DatabasePath
+            $environment = Set-SqlWizardProfile -Context $contosoAdmin -Kind Environment -Id $Ids.Dev -Name 'Development' -Confirm:$false
+            $environment.Name | Should -Be 'Development'
+            $environment.UpdatedBy | Should -Be 'erin'
+        }
+    }
+
+    It 'Refuses an Author of the customer' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
             param ($Data, $Ids)
             { Set-SqlWizardProfile -Context $Data.ContosoAuthor -Kind Environment -Id $Ids.Dev -Name 'Develop' -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])

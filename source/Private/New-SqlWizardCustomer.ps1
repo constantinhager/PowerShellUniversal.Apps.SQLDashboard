@@ -21,7 +21,7 @@ function New-SqlWizardCustomer {
 
     .PARAMETER Role
         Customer roles to record with the customer, each a hashtable with
-        RoleName, Permission (Read or Author), and IdentityGroup.
+        RoleName, Permission (Read, Author, or Admin), and IdentityGroup.
 
     .EXAMPLE
         New-SqlWizardCustomer -Context $adminContext -Name 'Contoso'
@@ -55,8 +55,8 @@ function New-SqlWizardCustomer {
     }
 
     foreach ($customerRole in $Role) {
-        if ($customerRole['Permission'] -cnotin 'Read', 'Author' -or [string]::IsNullOrWhiteSpace($customerRole['RoleName']) -or [string]::IsNullOrWhiteSpace($customerRole['IdentityGroup'])) {
-            throw [System.ArgumentException]::new('Every customer role needs a RoleName, a Permission of Read or Author, and an IdentityGroup.')
+        if ($customerRole['Permission'] -cnotin 'Read', 'Author', 'Admin' -or [string]::IsNullOrWhiteSpace($customerRole['RoleName']) -or [string]::IsNullOrWhiteSpace($customerRole['IdentityGroup'])) {
+            throw [System.ArgumentException]::new('Every customer role needs a RoleName, a Permission of Read, Author, or Admin, and an IdentityGroup.')
         }
     }
 

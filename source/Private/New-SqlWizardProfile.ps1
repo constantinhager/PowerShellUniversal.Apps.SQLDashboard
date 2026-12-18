@@ -7,15 +7,16 @@ function New-SqlWizardProfile {
         Profiles hold the layered defaults between the baseline and the
         install definition: an environment profile such as Dev or Prod, and
         under it site profiles for a datacenter, domain, or network (spec
-        Configuration layering). Only a caller with the PSU role
-        Administrator may add profiles (phase 2 plan P16). The settings must
+        Configuration layering). Only the customer's Admin role or the PSU
+        role Administrator may add profiles (phase 2 plan P16, P30). The
+        settings must
         pass Test-SqlWizardProfileSetting, the name must be unique within
         the customer for an environment and within the environment for a
         site, and a deactivated customer gets no new profiles.
 
     .PARAMETER Context
-        Caller context from New-SqlWizardDataContext. Must hold the PSU role
-        Administrator.
+        Caller context from New-SqlWizardDataContext. Must hold the
+        customer's Admin role or the PSU role Administrator.
 
     .PARAMETER CustomerId
         Customer that receives the new environment profile.
@@ -81,9 +82,6 @@ function New-SqlWizardProfile {
         $MediaMode = 'Copy'
     )
 
-    if (-not $Context.IsAdministrator) {
-        throw [System.UnauthorizedAccessException]::new('Only a PSU Administrator can add profiles.')
-    }
     $nameError = Test-SqlWizardValue -Kind ProfileName -Value $Name
     if ($nameError) {
         throw [System.ArgumentException]::new("Profile name: $nameError")
@@ -110,7 +108,7 @@ function New-SqlWizardProfile {
                 throw [System.Management.Automation.ItemNotFoundException]::new("Environment profile '$EnvironmentProfileId' was not found.")
             }
         }
-        if (-not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $ownerCustomerId -Permission Author)) {
+        if (-not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $ownerCustomerId -Permission Admin)) {
             throw [System.Management.Automation.ItemNotFoundException]::new("Customer '$ownerCustomerId' was not found, or it is deactivated.")
         }
 

@@ -68,10 +68,20 @@ Describe 'New-SqlWizardProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    It 'Refuses a caller without the Administrator role' {
+    It 'Refuses an Author of the customer' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
             param ($Data)
             { New-SqlWizardProfile -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'Dev' -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+        }
+    }
+
+    It 'Lets the customer''s Admin role add profiles to its own customer only' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.ContosoId -RoleName 'Contoso-Admin' -Permission Admin -IdentityGroup 'LAB\Contoso-Admins'
+            $contosoAdmin = New-SqlWizardDataContext -UserName 'erin' -Role 'SqlWizard-User', 'Contoso-Admin' -DatabasePath $Data.DatabasePath
+            (New-SqlWizardProfile -Context $contosoAdmin -CustomerId $Data.ContosoId -Name 'Dev' -Confirm:$false).UpdatedBy | Should -Be 'erin'
+            { New-SqlWizardProfile -Context $contosoAdmin -CustomerId $Data.FabrikamId -Name 'Dev2' -Confirm:$false } | Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
         }
     }
 

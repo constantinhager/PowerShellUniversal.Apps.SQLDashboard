@@ -5,17 +5,17 @@ function Set-SqlWizardProfile {
 
     .DESCRIPTION
         Changes only what the call names: the name, the settings (replaced
-        as a whole), and for an environment profile the media mode. Only a
-        caller with the PSU role Administrator may change profiles (phase 2
-        plan P16). The settings must pass Test-SqlWizardProfileSetting, a new
+        as a whole), and for an environment profile the media mode. Only the
+        customer's Admin role or the PSU role Administrator may change
+        profiles (phase 2 plan P16, P30). The settings must pass Test-SqlWizardProfileSetting, a new
         name must be unique within the customer or environment, and the
         profiles of a deactivated customer stay unchanged. Definitions that
         use the profile merge the new settings into their next version;
         saved versions keep the configuration they were saved with.
 
     .PARAMETER Context
-        Caller context from New-SqlWizardDataContext. Must hold the PSU role
-        Administrator.
+        Caller context from New-SqlWizardDataContext. Must hold the
+        customer's Admin role or the PSU role Administrator.
 
     .PARAMETER Kind
         Kind of profile to change: Environment or Site.
@@ -74,9 +74,6 @@ function Set-SqlWizardProfile {
         $MediaMode
     )
 
-    if (-not $Context.IsAdministrator) {
-        throw [System.UnauthorizedAccessException]::new('Only a PSU Administrator can change profiles.')
-    }
     if ($PSBoundParameters.ContainsKey('MediaMode') -and $Kind -ne 'Environment') {
         throw [System.ArgumentException]::new('Only an environment profile has a media mode.')
     }
@@ -106,7 +103,7 @@ function Set-SqlWizardProfile {
         else {
             Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT Id, Name, CustomerId AS ParentId, CustomerId FROM EnvironmentProfile WHERE Id = $Id;'
         }
-        if (-not $row -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $row.CustomerId -Permission Author)) {
+        if (-not $row -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $row.CustomerId -Permission Admin)) {
             throw [System.Management.Automation.ItemNotFoundException]::new("$Kind profile '$Id' was not found, or its customer is deactivated.")
         }
 
