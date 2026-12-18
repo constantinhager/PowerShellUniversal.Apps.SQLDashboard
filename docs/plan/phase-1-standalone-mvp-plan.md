@@ -812,6 +812,16 @@ User decision 2026-12-18: the layout and root checks apply only to a node
 that needs SSMS installed or updated. A current node is not blocked by a
 stale share; the ManagementStudio report marks the share for attention.
 
+Old-layout case, passed on LAB 2026-12-18 with `WP8-Gmsa-v3-BCB39E980507`
+(customer share `\\SQLLabPSU1\Media\SSMS\22.12.1`, required 22.13.2, no
+internet on SQL2 and RUN1): on SQL2 with SSMS 22.13.2 the run succeeded,
+changed nothing, passed 6 of 6 end-state tests and reported the share as
+older than required (Warning). On SQL2 reverted to `WP9-before-SSMS` (no
+SSMS) the run stopped in Prerequisite before any change with "The SSMS
+layout ... holds version 22.12.1, older than the required 22.13.2; refresh
+it with the layout script ...". Still open in slice 4: an older SSMS 22 is
+reported and updated.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).
