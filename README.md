@@ -7,10 +7,11 @@
 </picture>
 <!-- markdownlint-enable MD033 -->
 
-**PowerShellUniversal.Apps.SQLDashboard** is a SQL Server install wizard
-for PowerShell Universal. The app collects SQL Server install definitions
-and generates install packages that run on a run host in the target
-network.
+**SQL Dashboard** turns SQL Server installs into a guided wizard inside
+[PowerShell Universal](https://powershelluniversal.com). Database engineers
+answer the wizard per customer; the app produces a reviewed, versioned
+install package built on [dbatools](https://dbatools.io) that runs on a
+host inside the customer's network.
 
 [![CI](https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/actions/workflows/ci.yml)
 [![PowerShell Gallery](https://img.shields.io/powershellgallery/v/PowerShellUniversal.Apps.SQLDashboard?include_prereleases&label=PowerShell%20Gallery)](https://www.powershellgallery.com/packages/PowerShellUniversal.Apps.SQLDashboard)
@@ -20,222 +21,170 @@ network.
 <br clear="left">
 <!-- markdownlint-enable MD033 -->
 
-## Status
+## Why SQL Dashboard
 
-Phase 1 (standalone MVP) passed its acceptance on the lab. See the
-[specification](docs/spec/sql-install-wizard-spec.md) and the
-[phase 1 plan](docs/plan/phase-1-standalone-mvp-plan.md).
+- **No more hand-written install scripts.** The wizard validates every
+  answer and fills in sensible defaults: max memory, MAXDOP, and TempDB
+  files follow the dbatools rules and are recomputed from each server's
+  real hardware at install time.
+- **The same input gives the same package.** Every install definition is
+  versioned, the review shows what changed since the last version, and a
+  content hash identifies each package file for file.
+- **Built for service providers.** Each customer's data is isolated behind
+  its own PowerShell Universal roles. The PSU server never connects to the
+  SQL Servers: the package runs on a run host in the customer's network and
+  needs no internet there.
+- **Safe to run again.** Every step checks before it changes anything, so a
+  second run changes nothing, and an interrupted run resumes where it
+  stopped. Pester tests prove the end state of every server.
+- **No secrets in packages.** The wizard stores only names of secrets in a
+  SecretManagement vault, and every package and every run log is scanned
+  for secrets.
+- **The customer's files stay with the customer.** SQL Server media and the
+  SQL Server Management Studio install files come from shares in the
+  customer's network, never through PowerShell Universal.
+
+## Features
+
+This release covers **standalone SQL Server instances**, one or more nodes
+per definition.
+
+### Wizard
+
+- Steps for topology and nodes, version and media, features and instance,
+  service accounts, storage, network, instance configuration, review, and
+  generate. A draft is saved after every step.
+- Service accounts: group managed service accounts (the default), domain
+  users through a secret reference, or virtual accounts.
+- Layered defaults per environment and site, with the source of every
+  setting shown in the review.
+- Optional lookup of memory, cores, and volumes over CIM, when the PSU
+  server can reach the node; otherwise you type them in.
+- Network settings with TCP port, firewall rule, TLS certificate, and SPN,
+  including a check in Active Directory of which account holds each SPN.
+- Optional tooling: Ola Hallengren's Maintenance Solution, sp_WhoIsActive,
+  the First Responder Kit, and SQL Server Management Studio 22.
+- Clone a definition, or save a new version of it.
+
+### Install package
+
+- A zip with the orchestrator `Install-SqlServer.ps1`, the settings of each
+  node, Pester end-state tests, the list of required modules, a manifest
+  with the content hash, and a README.
+- Before the install: checks of the operating system, free space, pending
+  reboots, gMSA retrieval, and the 64 KB allocation unit of the data
+  volumes; media copied to each node and verified by hash; power plan.
+- The install itself with the cumulative update, then port and firewall,
+  TLS certificate, SPN, memory and parallelism settings, error logs, the
+  chosen tools, and SSMS.
+- Logs as JSON lines per node and per run, and a clear exit code for
+  scripts and pipelines.
+
+### Administration
+
+- **Customers:** adding a customer creates its PowerShell Universal roles
+  `<Customer>-Reader` and `<Customer>-Author`, each mapped to an Active
+  Directory group.
+- **SQL Server versions:** the versions the wizard offers, with a warning
+  12 months before the end of support.
+- **Software:** the tool archives that packages carry, with a column that
+  shows when GitHub has a newer version; the required SSMS version, and a
+  layout share per customer with a script the customer runs to fill it.
+- A daily backup of the app's database, kept for 14 days.
+
+## Requirements
+
+| Where | What |
+| --- | --- |
+| PowerShell Universal server | PowerShell Universal 5 (tested with 5.6.2) and PowerShell 7.4 or later. The module [PSFramework](https://www.powershellgallery.com/packages/PSFramework) 1.15.479 or later must be installed next to the app; it is not installed automatically. |
+| Run host | Windows with PowerShell 7.4 or later, WinRM to every node, an account that is a local administrator on the nodes, read access to the media share, and the modules dbatools 2.9.3 or later, Pester 6.3.0, and PSFramework 1.15.479 or later. The package names any missing module before it starts. |
+| SQL Server nodes | Windows Server reachable from the run host over WinRM. |
 
 ## Install from the PowerShell Gallery
 
-In PowerShell Universal, open **Platform > Modules**, search the PowerShell
-Gallery for `PowerShellUniversal.Apps.SQLDashboard`, and install it; or save
-it from an elevated session on the PSU host:
+The module is published as
+[PowerShellUniversal.Apps.SQLDashboard](https://www.powershellgallery.com/packages/PowerShellUniversal.Apps.SQLDashboard).
+Preview versions are prereleases: include prereleases to find them.
+
+### In the PowerShell Universal admin console
+
+1. Open **Manage > Modules > Discover** and select the **PSGallery** source.
+1. Search for `PowerShellUniversal.Apps.SQLDashboard`. For a preview, open
+   **Advanced** and select **Include Prerelease**.
+1. Select **Install**.
+1. Install **PSFramework** the same way.
+1. Restart the PowerShell Universal service: PowerShell Universal loads a
+   new module only when it starts.
+
+### With PowerShell on the PowerShell Universal server
+
+In an elevated PowerShell 7 session:
 
 ```powershell
-Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository PSGallery -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+$modules = 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository PSGallery -Prerelease -Path $modules
+Save-PSResource -Name PSFramework -Repository PSGallery -Path $modules
+Restart-Service -Name PowerShellUniversal
 ```
 
-Add `-Prerelease` for the newest preview. Restart the PowerShell Universal
-service afterwards. The other install paths (file share, Azure Artifacts,
-ACR) are described under
-[Install into PowerShell Universal](#install-into-powershell-universal).
+Leave out `-Prerelease` once a full release is out. To install from your own
+feed (a file share, Azure Artifacts, or Azure Container Registry) or without
+a feed, see the
+[administration guide](docs/administration-guide.md#install-into-powershell-universal).
 
-## Releases
+## Get started in PowerShell Universal
 
-GitHub Actions (`.github/workflows/ci.yml`) builds and tests every pull
-request and push to `main` on Windows. The version comes from GitVersion:
+After the restart, PowerShell Universal loads everything the app needs from
+the module and changes nothing else in your instance:
 
-- A push to `main` publishes a preview, for example `0.2.0-preview0001`, to
-  the PowerShell Gallery and as a GitHub prerelease.
-- A tag such as `v0.2.0` on `main` publishes the full release to both and
-  opens a pull request that moves the `Unreleased` entries of the CHANGELOG
-  under the new version.
+- the app **SQL Server Install Wizard** at `/sql-install-wizard`,
+- its own PowerShell 7 environment `SqlInstallWizard`,
+- the role `SqlWizard-User`,
+- the backup script and its daily schedule.
 
-```powershell
-git tag v0.2.0
-git push origin v0.2.0
-```
+Then:
 
-The deploy job needs two repository secrets: `GitHubToken`, a personal
-access token with Contents and Pull requests write access to this
-repository, and `GalleryApiToken`, a PowerShell Gallery API key allowed to
-push this module. Without a secret, its publish task is skipped.
-
-## Build and test
-
-Resolve dependencies, build, and test:
-
-```powershell
-./build.ps1 -ResolveDependency
-```
-
-The built module lands in `output/module/`. It contains the `.universal/`
-folder that registers the app in PowerShell Universal.
-
-The module and the app need PowerShell 7. In PowerShell Universal the app
-runs in a separate PowerShell 7 environment, not in the integrated one.
-
-## Install into PowerShell Universal
-
-The app is a Universal module: PSU registers the app, its environment, the
-role `SqlWizard-User`, the backup script, and its schedule from the module's
-`.universal` folder and changes nothing else in the instance.
-
-1. Publish the package to your feed, for example a file share:
-   `./build.ps1 -Tasks pack`, then copy
-   `output/PowerShellUniversal.Apps.SQLDashboard.<version>.nupkg` into the
-   share.
-1. On the PSU host, save the module into PSU's module folder from an
-   elevated session:
+1. **Give people access.** Assign the role `SqlWizard-User` to everyone who
+   uses the app. Members of the `Administrator` role also see the
+   administration pages.
+1. **Add your customers.** As an administrator, open **Administration >
+   Customers** and add a customer with its reader and author groups. The app
+   creates the customer's roles; authors create and change definitions,
+   readers only view them.
+1. **Prepare the software.** Check **Administration > SQL Server versions**,
+   and on **Administration > Software** download the tool archives you want
+   to offer. For SSMS, set the required version and the customer's layout
+   share, and give the customer the layout script.
+1. **Create an install definition.** On **Install definitions**, start a new
+   definition for a customer, walk through the wizard, and generate the
+   package.
+1. **Run the package.** Copy the zip to the run host in the customer's
+   network, extract it, and run it in PowerShell 7:
 
    ```powershell
-   Register-PSResourceRepository -Name SqlWizardFeed -Uri '\\server\PSRepo' -Trusted
-   Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardFeed -Prerelease -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
+   .\Install-SqlServer.ps1 -WhatIf   # check first
+   .\Install-SqlServer.ps1
    ```
 
-   Leave out `-Prerelease` for a release version. PSFramework must be in the
-   same folder, at least in the version that `Data/AppDependencies.psd1`
-   names; save it the same way from your feed or the PowerShell Gallery.
+The app keeps its data in `%ProgramData%\SqlInstallWizard` on the
+PowerShell Universal server. Upgrading the module leaves the data alone.
 
-   To install through **Manage > Modules** instead, see
-   [Install through Manage > Modules](#install-through-manage--modules).
-1. Restart the PowerShell Universal service; PSU loads a new module only
-   when it starts.
+## Documentation
 
-Without a feed, copy the built `output/module/PowerShellUniversal.Apps.SQLDashboard/<version>`
-folder to `Repository\Modules\PowerShellUniversal.Apps.SQLDashboard\<version>`
-and restart PSU; `lab/Copy-SqlWizardModule.ps1` does that on the lab.
+- [Administration and development guide](docs/administration-guide.md):
+  install from your own feed, the data folder, backup and restore, removal,
+  building and testing, releases, and the test lab.
 
-### Install from Azure Container Registry
+## Roadmap
 
-PSResourceGet 1.1.1 or later reads modules from ACR. Publish with an
-account that has `AcrPush`, and install with one that has `AcrPull`:
+| Phase | Content | Status |
+| --- | --- | --- |
+| 1 | Standalone wizard, install package as a download | Done |
+| 2 | Custom install steps, policies, handoffs to other teams (for example AD or network), owner team page, verification of their work | Next |
+| 3 | High availability: Windows failover clusters, availability groups, failover cluster instances | Planned |
+| 4 | Publish packages to Azure DevOps or GitHub as pull requests and deploy them through pipelines | Planned |
+| 5 | Ticket system connectors, a relay for customer networks without a line of sight, migration of the app's data to SQL Server | Planned |
 
-```powershell
-Register-PSResourceRepository -Name SqlWizardAcr -Uri 'https://<registry>.azurecr.io' -Trusted
-Publish-PSResource -NupkgPath .\output\PowerShellUniversal.Apps.SQLDashboard.<version>.nupkg -Repository SqlWizardAcr
-Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardAcr -Prerelease -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
-```
+## License
 
-Without other settings PSResourceGet signs in through the Azure CLI or Az
-PowerShell session of the current user. ACR accepts only a token of the
-registry's own tenant: if Az PowerShell is signed in to another tenant, use
-the Azure CLI (`az login`) or pass the token explicitly. To pass it, store an
-Azure access token for `https://management.azure.com` as a secret in a
-SecretManagement vault, named after the tenant ID, and register the
-repository with `-CredentialInfo`
-`([Microsoft.PowerShell.PSResourceGet.UtilClasses.PSCredentialInfo]::new('<vault>', '<tenant ID>'))`.
-The token expires after about an hour.
-
-### Install from Azure Artifacts
-
-Use the NuGet v3 URL of the feed and a PAT with the scope **Packaging: read,
-write & manage**, as a PSCredential with any user name:
-
-```powershell
-$feedUri = 'https://pkgs.dev.azure.com/<organization>/<project>/_packaging/<feed>/nuget/v3/index.json'
-$credential = Get-Credential -UserName 'pat' -Message 'Azure Artifacts PAT as password'
-Register-PSResourceRepository -Name SqlWizardArtifacts -Uri $feedUri -Trusted
-Publish-PSResource -NupkgPath .\output\PowerShellUniversal.Apps.SQLDashboard.<version>.nupkg -Repository SqlWizardArtifacts -Credential $credential -ApiKey 'AzureArtifacts'
-Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository SqlWizardArtifacts -Credential $credential -Prerelease -Path 'C:\ProgramData\UniversalAutomation\Repository\Modules'
-```
-
-Pass `-Credential` on every call. PSResourceGet does not support the Azure
-Artifacts Credential Provider, but version 1.2.1 still asks for it on a
-`pkgs.dev.azure.com` URL when the repository only names the PAT through
-`-CredentialInfo`. Azure Artifacts ignores the API key; NuGet needs one.
-
-### Install through Manage > Modules
-
-**Manage > Modules > Sources** lists the PSResourceGet repositories of the
-account PSU runs as, and its form takes only a name and a URL. To use a file
-share there:
-
-1. Register the share for the PSU service account. PSU runs as LocalSystem by
-   default, so run the registration as SYSTEM, for example as a one-time
-   scheduled task:
-
-   ```powershell
-   $command = "Register-PSResourceRepository -Name SqlWizardFeed -Uri '\\server\PSRepo' -Trusted"
-   $action = New-ScheduledTaskAction -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' -Argument "-NoProfile -Command `"$command`""
-   Register-ScheduledTask -TaskName 'RegisterSqlWizardFeed' -Action $action -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
-   Start-ScheduledTask -TaskName 'RegisterSqlWizardFeed'
-   Start-Sleep -Seconds 15
-   Unregister-ScheduledTask -TaskName 'RegisterSqlWizardFeed' -Confirm:$false
-   ```
-
-1. Give the service account read access to the share and its folder. A share
-   on another server sees the PSU host's computer account. A share on the
-   PSU host itself sees `NT AUTHORITY\SYSTEM`, so grant SYSTEM read there.
-1. On **Discover**, select the source and search for the full name
-   `PowerShellUniversal.Apps.SQLDashboard` or for `*SQLDashboard*`, with
-   prerelease versions included for a prerelease build. A bare part of the
-   name such as `SQLDashboard` fails with "Could not parse version" on a file
-   share: PSResourceGet (1.1.1 in PSU, also 1.2.1) reads the rest of the file
-   name as the version.
-1. Restart the PowerShell Universal service after the install.
-
-### Data folder
-
-The app keeps its data in `%ProgramData%\SqlInstallWizard`: the database
-`wizard.db` and the folders `packages`, `backups`, and `logs`. At every start
-the app restricts these folders to the PSU service account, administrators,
-and SYSTEM. Upgrading the module leaves the data alone; the app migrates the
-database at its next start.
-
-## Backup and restore
-
-The PSU schedule **SQL Install Wizard database backup** runs
-`Backup-SqlWizardDatabase` daily at 02:00. It writes
-`backups\wizard-<yyyyMMdd-HHmmss>.db` and deletes backups older than 14 days.
-Change the folder or the retention with the settings
-`SqlInstallWizard.Backup.Path` and `SqlInstallWizard.Backup.RetentionDays`
-(`Set-PSFConfig` and `Register-PSFConfig -Scope SystemDefault`).
-
-To restore: stop the PowerShell Universal service, delete `wizard.db-wal`
-and `wizard.db-shm`, copy the backup over `wizard.db`, and start the service.
-
-## Remove
-
-Stop the PowerShell Universal service, delete
-`Repository\Modules\PowerShellUniversal.Apps.SQLDashboard`, and start the
-service. PSU no longer loads the resources of the module's `.universal`
-folder: the app, its environment, the role `SqlWizard-User`, and the backup
-script and schedule. Nothing else changes. Two things stay on
-purpose, because an administrator created them:
-
-- The customer roles the app created, such as `Contoso-Reader` and
-  `Contoso-Author`. The Customers page lists them; delete them under
-  **Security > Roles** or with `Remove-PSURole`.
-- The data folder `%ProgramData%\SqlInstallWizard`. Delete it when the data
-  is no longer needed.
-
-## Lab
-
-The [lab](lab/) folder holds the AutomatedLab scripts for the test lab on
-Hyper-V: a domain controller, a PowerShell Universal host, a run host, and
-two SQL nodes. Put the PowerShell 7 and PowerShell Universal MSI files in
-`<LabSources>\SoftwarePackages`, then run in an elevated session:
-
-```powershell
-$password = Read-Host -Prompt 'Lab password' -AsSecureString
-.\lab\Deploy-SqlWizardLab.ps1 -AdminPassword $password -PowerShellMsiName '<PowerShell MSI>' -UniversalMsiName '<PSU MSI>'
-.\lab\Copy-SqlWizardModule.ps1
-```
-
-`.\lab\Deploy-SqlWizardLab.ps1 -Remove` tears the lab down. Running the
-deploy script again on an existing lab, without `-AdminPassword`, repeats only
-the post-deployment steps; each skips work that is already done.
-
-The lab network uses NAT, so the lab machines reach the internet through the
-Hyper-V host. The lab PSU instance runs with the free Devolutions developer
-license, which allows non-production use only. To install it:
-
-1. Open a console on the PSU host with `Connect-LabVM -ComputerName SQLLabPSU1`.
-1. In a browser on that host, open `http://localhost:5000`.
-1. In the first-run wizard, select **Login with Devolutions Account** and
-   sign in. PSU installs the developer license.
-
-The sign-in returns to a `localhost` port on the PSU host, so it works only
-from a browser on that host, not from the Hyper-V host.
+[MIT](LICENSE)

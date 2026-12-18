@@ -298,10 +298,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   share; the report marks the share instead.
 - Package runs report facts per step: a step may define
   `Get-SqlStep<Name>Report`, and each step result carries `Report` and
-  `Attention` on every status without counting as a change. The ManagementStudio step
+  `Attention` on every status without counting as a change. The
+  ManagementStudio step
   reports each node's SSMS versions and marks an older SSMS 22, an SSMS
   out of support, or a layout share that is unreadable or older than the
   required version.
+
+### Changed
+
+- README rewritten for users: why to use the app, its features, the
+  requirements, the install from the PowerShell Gallery, and the first steps
+  in PowerShell Universal. The detailed reference that was in the README
+  moved to `docs/administration-guide.md`, which also corrects the menu
+  path to **Manage > Modules > Discover**.
 
 ### Removed
 

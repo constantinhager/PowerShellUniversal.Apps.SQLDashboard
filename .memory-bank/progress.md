@@ -371,3 +371,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   (source\brand.psd1 + glyph SVGs); repo copies in assets/, README header,
   manifest IconUri (raw GitHub URL on main). Edge screenshot needs a wait
   loop after the launcher returns (skill renderer lacks it).
+- 2026-12-18: README rewritten for users (why, features, requirements, Gallery install, getting started, roadmap); the old README moved to docs/administration-guide.md.
