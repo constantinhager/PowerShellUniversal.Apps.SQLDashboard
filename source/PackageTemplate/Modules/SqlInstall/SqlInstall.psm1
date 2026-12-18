@@ -607,7 +607,8 @@ function Wait-SqlInstallInstanceService {
 
     $instance = [string]$Context.Settings['instanceName']
     $names = if (-not $instance -or $instance -ceq 'MSSQLSERVER') { 'MSSQLSERVER', 'SQLSERVERAGENT' } else { "MSSQL`$$instance", "SQLAgent`$$instance" }
-    $waiting = Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList (, [string[]]$names), $TimeoutSeconds -ScriptBlock {
+    # Two arguments: the name list goes in as it is. A leading comma would wrap it once more, and the node would get one joined name.
+    $waiting = Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList ([string[]]$names), $TimeoutSeconds -ScriptBlock {
         param ([string[]]$Names, [int]$TimeoutSeconds)
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         do {

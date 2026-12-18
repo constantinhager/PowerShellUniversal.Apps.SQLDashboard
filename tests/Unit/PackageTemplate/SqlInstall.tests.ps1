@@ -458,7 +458,10 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
                 Wait-SqlInstallInstanceService -Context $context -TimeoutSeconds 60
 
-                Should -Invoke -CommandName Invoke-Command -Times 1 -Exactly -ParameterFilter { "$($ArgumentList[0])" -eq "$Names" -and $ArgumentList[1] -eq 60 }
+                # Each name separately: a list wrapped once more reaches the node as one joined name, which no service has.
+                Should -Invoke -CommandName Invoke-Command -Times 1 -Exactly -ParameterFilter {
+                    @($ArgumentList[0]).Count -eq 2 -and $ArgumentList[0][0] -eq $Names[0] -and $ArgumentList[0][1] -eq $Names[1] -and $ArgumentList[1] -eq 60
+                }
             }
         }
 

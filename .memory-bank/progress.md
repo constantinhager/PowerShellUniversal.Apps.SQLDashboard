@@ -354,3 +354,8 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   stay at the customer. Restart fix: wait for automatic instance services
   after a node restart (gMSA services start late, NETLOGON 5719 at boot).
   1260 tests pass.
+- 2026-12-18: second LAB run (WP8-Gmsa-v2-5AD0288C18D1) failed the same way:
+  Invoke-Command -ArgumentList (, [string[]]$names), $timeout wrapped the
+  list once more, so the node got one joined name, Get-Service found nothing
+  and the wait ended at once. Lesson: the leading comma is only for a single
+  array argument. Fixed; unit test now checks each name.

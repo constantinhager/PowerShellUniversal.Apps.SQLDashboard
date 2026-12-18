@@ -289,7 +289,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   until the instance's automatic SQL Server services run
   (`Wait-SqlInstallInstanceService`). A gMSA service starts only once the
   node reaches a domain controller, two minutes after the restart on LAB, so
-  the next step and the end-state tests found SQL Server down.
+  the next step and the end-state tests found SQL Server down. The service
+  names reach the node one by one; wrapped once more, they arrived as one
+  joined name that no service has, and the wait ended at once.
 - Package OptionalTool step: dbatools downloads sp_WhoIsActive and the
   First Responder Kit from GitHub, so a run host without internet failed at
   the last step. A package now carries `Tools/<Tool>.zip` for every tool its
