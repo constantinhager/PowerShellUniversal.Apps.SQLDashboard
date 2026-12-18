@@ -11,9 +11,11 @@ source: repository evidence
 
 2026-12-18 11:40: WP9 slice 4 main case PASSED on LAB with
 WP8-Gmsa-v3-F481CCCB95A1 (offline install, restart wait, rerun no change,
-6/6 tests). Open: older-SSMS update/report case (older-layout case passed 11:43 with
-WP8-Gmsa-v3-BCB39E980507; user must set the share back to 22.13.2).
-SQL2 is at WP9-before-SSMS (no SSMS).
+6/6 tests). 12:20: older-SSMS case passed too (A CA12916B3F73 installs 22.12.1, B
+31DE81AA1F8B updates to 22.13.2, rerun no change). WP9 DONE; every phase 1
+acceptance row is passed. Default routes on SQL2 and RUN1 restored.
+SQL2 now has SSMS 22.13.2. Next: user OK to merge ai/wp9-ssms, then the
+phase 2 plan document.
 SQL2 and RUN1 still without default route (restore afterwards).
 
 2026-12-18 (later): user design decision for SSMS: no path in step 8 (check

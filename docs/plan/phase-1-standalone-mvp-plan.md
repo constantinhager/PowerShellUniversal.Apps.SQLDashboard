@@ -335,7 +335,7 @@ them in parallel with WP1 to WP3.
 | WP6 | Start page, wizard steps 1 to 6, 8, 10 (with the diff to the previous version), and 11; node facts input with optional lookup; version admin page; customer admin page that creates roles; download | L | A timing test runs each step's validation 20 times on the LAB PSU host with the 95th percentile under 2 seconds (N3); a Reader cannot save; a member of one customer sees nothing of another |
 | WP7 | Universal module packaging; install from file share, Azure Artifacts, ACR, and a Git checkout copied to `Repository\Modules`; database, packages, and backups under `%ProgramData%\SqlInstallWizard` with one ACL; daily backup schedule | M | Before and after install and removal, the PSU resource export (`Get-PSUApp`, `Get-PSUScript`, `Get-PSUEndpoint`, `Get-PSUSchedule`, `Get-PSURole`) and a file hash list of `Repository` without the module folder are identical (N8) |
 | WP8 | On LAB, install a gMSA definition and a virtual-account definition from downloaded packages | M | Phase 1 acceptance criteria pass |
-| WP9 | SSMS (spec Q36, user request 2026-12-17): step 8 option and SSMS layout path; required SSMS version on the Software admin page with the release channel check; package records it; Prerequisite checks the layout version; step `Ssms` installs or updates SSMS 22 from the layout and reports every node's SSMS version | M | The spec's phase 1 addition criterion passes on LAB: install from the layout with github and Microsoft blocked on the nodes, a second run changes nothing, an older layout stops before setup, and a node with an older SSMS is reported and updated |
+| WP9 | SSMS (spec Q36, user request 2026-12-17): step 8 option; required SSMS version and each customer's layout share on the Software admin page, with the release channel check and a layout script per customer; package records both; Prerequisite checks the layout on nodes that need SSMS; step `ManagementStudio` installs or updates SSMS 22 from the layout and reports every node's SSMS version | M | The spec's phase 1 addition criterion passes on LAB: install from the layout with github and Microsoft blocked on the nodes, a second run changes nothing, an older layout stops before setup, and a node with an older SSMS is reported and updated |
 
 Sizes are relative: S is up to a few days, M about a week, L about two
 weeks for one engineer.
@@ -819,8 +819,20 @@ changed nothing, passed 6 of 6 end-state tests and reported the share as
 older than required (Warning). On SQL2 reverted to `WP9-before-SSMS` (no
 SSMS) the run stopped in Prerequisite before any change with "The SSMS
 layout ... holds version 22.12.1, older than the required 22.13.2; refresh
-it with the layout script ...". Still open in slice 4: an older SSMS 22 is
-reported and updated.
+it with the layout script ...".
+
+Older-SSMS case, passed on LAB 2026-12-18 under the same conditions:
+package A (`WP8-Gmsa-v3-CA12916B3F73`, required 22.12.1, share 22.12.1)
+installed SSMS 22.12.1 on the reverted SQL2 (6 of 6 end-state tests,
+11.9 minutes). Package B (`WP8-Gmsa-v3-31DE81AA1F8B`, required 22.13.2,
+share 22.13.2) found it older than required, and run 1 updated it in its
+folder: "Updated SSMS from 22.12.1 to 22.13.2." (6 of 6, 7.7 minutes); the
+node then lists only SSMS 22.13.2. Run 2 changed nothing (6 of 6, 0.6
+minutes). The report runs after the step, so on that node it shows the
+updated version; the "older than the required" report line itself is
+covered by unit tests and by the old-layout run above, which used the
+same report path. With this, slice 4 and WP9 are done; SQL2 and RUN1 have
+their default route back.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
@@ -840,7 +852,7 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 | 8, partly: no generated file contains a secret | WP4 secret scan test; the pipeline validate stage follows in phase 4 |
 | 11: the app installs from Azure Artifacts, a file share, and ACR | WP7 install log per feed; file share passed on LAB 2026-12-17 (script and Manage > Modules), ACR and Azure Artifacts passed on LAB 2026-12-17 (script, admin install); results in the WP7 notes above |
 | 17: one customer's members see nothing of another customer | WP1 unit tests; WP6 check with two customers |
-| Phase 1 addition: SSMS installs from the offline layout and every run reports the SSMS version | WP9 run logs on LAB; open |
+| Phase 1 addition: SSMS installs from the offline layout and every run reports the SSMS version | WP9 run logs on LAB; passed on LAB 2026-12-18 with no internet on the node and the run host: install, rerun without change, old layout stops a node that needs SSMS, older SSMS updated (`WP8-Gmsa-v3-F481CCCB95A1`, `-BCB39E980507`, `-CA12916B3F73`, `-31DE81AA1F8B`) |
 
 ## Risks
 
