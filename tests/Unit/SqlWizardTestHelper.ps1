@@ -131,7 +131,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'EnvironmentProfile', 'SiteProfile')]
         [string]
         $Table
     )

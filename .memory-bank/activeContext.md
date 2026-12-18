@@ -9,6 +9,19 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-18 (WP10 slice 2): user moved customer pages out of Administration
+(MSP area) into a new menu group Customer (plan P29-P31, draft 0.6). Done:
+Admin permission (migration 0006, CustomerRole rebuilt; Admin counts as
+Author; Get-SqlWizardCustomerAccess -Administered; customer.CanAdminister),
+optional -AdminGroup on New-/Set-SqlWizardAppCustomer, pages
+30-Profiles.ps1 (Customer > Profiles at /profiles with $Session customer
+selector only for >1 customer; Administration > Baseline profile at
+/baseline-profile). Shared UI is in exported Show-SqlWizardAppProfileSetting
+Table/Dialog because PSU click handlers run in other runspaces (never call a
+page scriptblock variable from a handler). Build green, 1487 tests. Next:
+LAB check of the pages, slice 3 (site choice in step 1), LAB2 (approved).
+Not yet: removing an Admin role (only via PSU), Customer > Software (WP17).
+
 2026-12-18 (WP10 slice 1): profiles data layer on `ai/phase-2-plan`:
 Test-SqlWizardProfileSetting (runs Test-SqlWizardDefinition on the
 subset, keeps errors of set fields), Get-/New-/Set-SqlWizardProfile,

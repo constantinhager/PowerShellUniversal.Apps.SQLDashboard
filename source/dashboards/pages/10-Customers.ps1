@@ -1,7 +1,7 @@
 New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
     New-UDCard -Content {
         New-UDTypography -Text 'Customers' -Variant 'h5'
-        New-UDTypography -Text 'Adding a customer creates its PSU roles <Customer>-Reader and <Customer>-Author, each mapped to an identity group. Members of these groups also need the PSU role SqlWizard-User to open the app. Edit groups maps both roles to other groups. Deactivating a customer removes its PSU roles and keeps its data; reactivating creates the roles again.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        New-UDTypography -Text 'Adding a customer creates its PSU roles <Customer>-Reader and <Customer>-Author, each mapped to an identity group, and <Customer>-Admin when you name an Admin group: its members also change the customer''s profiles under Customer > Profiles. A customer the MSP runs alone needs no Admin role. Members of these groups also need the PSU role SqlWizard-User to open the app. Edit groups maps the roles to other groups or adds the Admin role. Deactivating a customer removes its PSU roles and keeps its data; reactivating creates the roles again.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
 
         New-UDDynamic -Id 'customerTable' -Content {
             $customers = @(Get-SqlWizardAppCustomer -IncludeDeactivated | ForEach-Object -Process {
@@ -11,6 +11,7 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                         Status    = $_.Status
                         ReaderGroup = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Read')[0].IdentityGroup)
                         AuthorGroup = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Author')[0].IdentityGroup)
+                        AdminGroup  = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Admin')[0].IdentityGroup)
                         CreatedBy = $_.CreatedBy
                         CreatedAt = ([datetime]::Parse($_.CreatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')
                     }
@@ -27,6 +28,7 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                     }
                     New-UDTableColumn -Property 'ReaderGroup' -Title 'Reader group'
                     New-UDTableColumn -Property 'AuthorGroup' -Title 'Author group'
+                    New-UDTableColumn -Property 'AdminGroup' -Title 'Admin group'
                     New-UDTableColumn -Property 'CreatedBy' -Title 'Created by'
                     New-UDTableColumn -Property 'CreatedAt' -Title 'Created at (UTC)'
                     New-UDTableColumn -Property 'Id' -Title ' ' -OnRender {
@@ -34,6 +36,7 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                         $customerName = $EventData.Name
                         $currentReaderGroup = $EventData.ReaderGroup
                         $currentAuthorGroup = $EventData.AuthorGroup
+                        $currentAdminGroup = $EventData.AdminGroup
                         $roleNote = if ($EventData.Status -eq 'Active') {
                             "The PSU roles $customerName-Reader and $customerName-Author are created again for the new groups. Members of the old groups lose access; members of the new groups get it at their next sign-in."
                         }
@@ -45,17 +48,27 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                                 New-UDTypography -Text $roleNote -Variant 'body2' -GutterBottom
                                 New-UDTextbox -Id 'editReaderGroup' -Label 'Reader group' -Value $currentReaderGroup -HelperText 'DOMAIN\Group or SID' -FullWidth
                                 New-UDTextbox -Id 'editAuthorGroup' -Label 'Author group' -Value $currentAuthorGroup -HelperText 'DOMAIN\Group or SID' -FullWidth
+                                New-UDTextbox -Id 'editAdminGroup' -Label 'Admin group (optional)' -Value $currentAdminGroup -HelperText $(if ($currentAdminGroup) { 'DOMAIN\Group or SID; changes the customer''s profiles' } else { 'DOMAIN\Group or SID; adds the role, which changes the customer''s profiles. Leave empty for no Admin role.' }) -FullWidth
                             } -Footer {
                                 New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
                                 New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
                                     $newReaderGroup = [string](Get-UDElement -Id 'editReaderGroup').value
                                     $newAuthorGroup = [string](Get-UDElement -Id 'editAuthorGroup').value
+                                    $newAdminGroup = [string](Get-UDElement -Id 'editAdminGroup').value
                                     if ([string]::IsNullOrWhiteSpace($newReaderGroup) -or [string]::IsNullOrWhiteSpace($newAuthorGroup)) {
-                                        Show-UDToast -Message 'Enter both groups.'
+                                        Show-UDToast -Message 'Enter the Reader and the Author group.'
                                         return
                                     }
+                                    if ($currentAdminGroup -and [string]::IsNullOrWhiteSpace($newAdminGroup)) {
+                                        Show-UDToast -Message 'The Admin role keeps a group. Enter one, or remove the role in PSU.' -Duration 8000
+                                        return
+                                    }
+                                    $groups = @{ ReaderGroup = $newReaderGroup; AuthorGroup = $newAuthorGroup }
+                                    if (-not [string]::IsNullOrWhiteSpace($newAdminGroup)) {
+                                        $groups['AdminGroup'] = $newAdminGroup
+                                    }
                                     try {
-                                        $updated = Set-SqlWizardAppCustomer -Id $customerId -ReaderGroup $newReaderGroup -AuthorGroup $newAuthorGroup -Confirm:$false
+                                        $updated = Set-SqlWizardAppCustomer -Id $customerId @groups -Confirm:$false
                                         $mapping = @($updated.Roles | ForEach-Object -Process { "$($_.RoleName) = $($_.IdentityGroup)" }) -join ', '
                                         Show-UDToast -Message "Saved the groups of ${customerName}: $mapping."
                                         Hide-UDModal
@@ -119,6 +132,7 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
             New-UDTextbox -Id 'customerName' -Label 'Customer name' -HelperText 'Letters, digits, and hyphens; prefixes the role names.' -FullWidth
             New-UDTextbox -Id 'readerGroup' -Label 'Reader group' -HelperText 'DOMAIN\Group or SID' -FullWidth
             New-UDTextbox -Id 'authorGroup' -Label 'Author group' -HelperText 'DOMAIN\Group or SID' -FullWidth
+            New-UDTextbox -Id 'adminGroup' -Label 'Admin group (optional)' -HelperText 'DOMAIN\Group or SID; its members change the customer''s profiles. Leave empty if the MSP alone changes them.' -FullWidth
         } -OnValidate {
             $values = @($EventData.customerName, $EventData.readerGroup, $EventData.authorGroup)
             $filled = @($values | Where-Object -FilterScript { -not [string]::IsNullOrWhiteSpace($_) }).Count
@@ -136,8 +150,8 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
             }
 
             try {
-                $customer = New-SqlWizardAppCustomer -Name $EventData.customerName.Trim() -ReaderGroup $EventData.readerGroup -AuthorGroup $EventData.authorGroup -Confirm:$false
-                Show-UDToast -Message "Added customer $($customer.Name) with the roles $(@($customer.Roles.RoleName) -join ' and ')."
+                $customer = New-SqlWizardAppCustomer -Name $EventData.customerName.Trim() -ReaderGroup $EventData.readerGroup -AuthorGroup $EventData.authorGroup -AdminGroup ([string]$EventData.adminGroup) -Confirm:$false
+                Show-UDToast -Message "Added customer $($customer.Name) with the roles $(@($customer.Roles.RoleName) -join ', ')."
                 Sync-UDElement -Id 'customerTable'
             }
             catch {

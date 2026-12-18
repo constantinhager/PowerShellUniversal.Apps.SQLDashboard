@@ -67,8 +67,7 @@ function Enable-SqlWizardAppCustomer {
     $createdRoles = [System.Collections.Generic.List[string]]::new()
     try {
         foreach ($role in $roles) {
-            $verb = if ($role.Permission -eq 'Author') { 'run the wizard and generate packages for' } else { 'view the definitions and packages of' }
-            $null = New-PSURole -Name $role.RoleName -Description "SQL Server install wizard: $verb customer $($customer.Name)." -ClaimType $role.Claim.ClaimType -ClaimValue $role.Claim.ClaimValue
+            $null = New-PSURole -Name $role.RoleName -Description (Get-SqlWizardRoleDescription -Permission $role.Permission -CustomerName $customer.Name) -ClaimType $role.Claim.ClaimType -ClaimValue $role.Claim.ClaimValue
             $createdRoles.Add($role.RoleName)
         }
         $customer = Set-SqlWizardCustomerState -Context $context -Id $Id -State Active -Confirm:$false

@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'EnvironmentProfile', 'SiteProfile'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -30,6 +30,15 @@ BeforeAll {
                 param ($Context)
                 Get-SqlWizardCustomer -Context $Context -IncludeDeactivated | Where-Object -Property Status -EQ 'Deactivated'
             }).Count
+        # Profile names and settings, so a rename or a changed setting shows too.
+        $state['Profiles'] = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
+            param ($Context)
+            @(Get-SqlWizardProfile -Context $Context | ForEach-Object -Process { "$($_.Name)=$($_.Settings | ConvertTo-Json -Compress)" }) -join ';'
+        }
+        $state['Baseline'] = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
+            param ($Context)
+            (Get-SqlWizardBaselineProfile -Context $Context).Settings | ConvertTo-Json -Compress
+        }
         # As JSON, so two states compare as one string.
         $state | ConvertTo-Json -Compress
     }
@@ -60,14 +69,27 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $Roles = @('SqlWizard-User', 'Contoso-Author')
         $null = New-SqlWizardAppPackage -DefinitionId $script:version.DefinitionId -Confirm:$false
         $null = Save-SqlWizardAppDraft -DefinitionId $script:version.DefinitionId -Step 8 -Value @{ maxDop = '2' } -CurrentStep 8 -Confirm:$false
+        # Contoso also holds the environment profile Prod, which only an Administrator or Contoso's Admin role may change.
+        $User = 'admin'
+        $Roles = @('Administrator')
+        $profileId = (New-SqlWizardAppProfile -CustomerId $script:data.ContosoId -Name 'Prod' -Confirm:$false).Id
 
         $script:ids = @{
             CustomerId   = $script:data.ContosoId
             DefinitionId = $script:version.DefinitionId
+            ProfileId    = $profileId
         }
         $script:unknownIds = @{
             CustomerId   = [guid]::NewGuid().ToString()
             DefinitionId = [guid]::NewGuid().ToString()
+            ProfileId    = [guid]::NewGuid().ToString()
+        }
+
+        # Commands that change a customer's profiles: they need the customer's Admin role (plan P30).
+        $script:profileCommands = [ordered]@{
+            'New-SqlWizardAppProfile'        = { param ($Ids) New-SqlWizardAppProfile -CustomerId $Ids.CustomerId -Name 'Intruder' -Confirm:$false }
+            'Set-SqlWizardAppProfile'        = { param ($Ids) Set-SqlWizardAppProfile -Kind Environment -Id $Ids.ProfileId -Name 'Renamed' -Confirm:$false }
+            'Set-SqlWizardAppProfileSetting' = { param ($Ids) Set-SqlWizardAppProfileSetting -Kind Environment -Id $Ids.ProfileId -Name 'maxDop' -Value '4' -Confirm:$false }
         }
 
         # Commands that read or change customer data, with a call that takes the IDs to use.
@@ -95,7 +117,9 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Get-SqlWizardAppSsmsLayoutScript'    = { param ($Ids) Get-SqlWizardAppSsmsLayoutScript -CustomerId $Ids.CustomerId }
         }
         # Commands without customer data: they read reference data, the page, a node, AD, the tool archives, or the required SSMS version, never a customer's records.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion'
+        # The setting catalog and the baseline profile hold no customer data either, and the Show functions
+        # only draw what the page passes them; their buttons call Set-SqlWizardAppProfileSetting, covered above.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Show-SqlWizardAppProfileSettingTable', 'Show-SqlWizardAppProfileSettingDialog'
     }
 
     BeforeEach {
@@ -113,7 +137,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition') + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfile') + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -131,6 +155,20 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppDefinition | Should -BeNullOrEmpty
             Get-SqlWizardAppDefinition -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
             Get-SqlWizardAppDefinition -Id $script:ids.DefinitionId | Should -BeNullOrEmpty
+            Get-SqlWizardAppProfile | Should -BeNullOrEmpty
+            Get-SqlWizardAppProfile -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+        }
+
+        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting') {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $command = $script:profileCommands[$_]
+            $before = & $script:getState
+
+            $unknownError = { & $command $script:unknownIds } | Should -Throw -PassThru
+            { & $command $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+
+            & $script:getState | Should -BeExactly $before
         }
 
         It 'Gets the same error from <_> for a Contoso definition as for an unknown one' -ForEach @('Get-SqlWizardAppDraft', 'Get-SqlWizardAppReview', 'Get-SqlWizardAppPackage') {
@@ -176,6 +214,41 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             $before = & $script:getState
 
             { & $script:writeCommands[$_] $script:ids } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+        }
+    }
+
+    Context 'Contoso members without the Admin role' {
+        It '<User> sees the Contoso profile without the right to change it' -ForEach @(
+            @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+            @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+        ) {
+            $environmentProfile = @(Get-SqlWizardAppProfile)
+            $environmentProfile.Name | Should -Be @('Prod')
+            $environmentProfile[0].CanEdit | Should -BeFalse
+        }
+
+        It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(
+            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting') {
+                @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+                @{ Command = $command; User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+            }
+        ) {
+            $before = & $script:getState
+
+            { & $script:profileCommands[$Command] $script:ids } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+        }
+
+        It '<User> cannot change the baseline profile' -ForEach @(
+            @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+            @{ User = 'dave'; Roles = @('SqlWizard-User') }
+        ) {
+            $before = & $script:getState
+
+            { Set-SqlWizardAppProfileSetting -Kind Baseline -Name 'tcpPort' -Value '1500' -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
 
             & $script:getState | Should -BeExactly $before
         }

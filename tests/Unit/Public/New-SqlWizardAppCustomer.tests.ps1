@@ -135,4 +135,15 @@ Describe 'New-SqlWizardAppCustomer' -Tag 'Unit' -Skip:(-not $IsWindows) {
         Should -Invoke -ModuleName $script:moduleName -CommandName Remove-PSURole -Times 2 -Exactly
         Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table Customer | Should -Be $script:customersBefore
     }
+
+    It 'Creates the Admin role too when an Admin group is given' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+
+        $customer = New-SqlWizardAppCustomer -Name 'Adatum' -ReaderGroup 'BUILTIN\Users' -AuthorGroup 'BUILTIN\Administrators' -AdminGroup 'BUILTIN\Administrators' -Confirm:$false
+
+        $script:psuRoles | Should -Be @('Adatum-Reader', 'Adatum-Author', 'Adatum-Admin')
+        ($customer.Roles | Where-Object -Property Permission -EQ 'Admin').RoleName | Should -Be 'Adatum-Admin'
+        Should -Invoke -ModuleName $script:moduleName -CommandName New-PSURole -Times 1 -Exactly -ParameterFilter { $Name -eq 'Adatum-Admin' -and $Description -like '*change the profiles of*' }
+    }
 }

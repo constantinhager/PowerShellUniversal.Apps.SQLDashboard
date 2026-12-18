@@ -1,13 +1,14 @@
 function New-SqlWizardAppCustomer {
     <#
     .SYNOPSIS
-        Adds a customer with its Reader and Author roles in PSU, for the admin page.
+        Adds a customer with its Reader, Author, and optional Admin roles in PSU, for the admin page.
 
     .DESCRIPTION
         Called from the customer admin page by a signed-in PSU Administrator;
         the user comes from the app's $User and $Roles, never from a
         parameter. Creates the PSU roles <Name>-Reader and <Name>-Author,
-        each mapped to its identity group, with New-PSURole and no connection
+        and <Name>-Admin when an Admin group is given, each mapped to its
+        identity group, with New-PSURole and no connection
         parameters, so PSU runs the call with the administrator's own rights
         (plan P9, spike S1). Then records the customer and both roles in one
         database transaction. When a step fails, the PSU roles this call
@@ -25,6 +26,12 @@ function New-SqlWizardAppCustomer {
     .PARAMETER AuthorGroup
         Identity group whose members may also run the wizard, save, and
         generate packages, as DOMAIN\Group or SID.
+
+    .PARAMETER AdminGroup
+        Optional identity group whose members may also change the
+        customer's profiles (plan P30), as DOMAIN\Group or SID. Without it
+        the customer gets no Admin role, and only PSU Administrators change
+        its profiles.
 
     .EXAMPLE
         New-SqlWizardAppCustomer -Name 'Contoso' -ReaderGroup 'CONTOSO\SQL-Readers' -AuthorGroup 'CONTOSO\SQL-Authors'
@@ -47,7 +54,11 @@ function New-SqlWizardAppCustomer {
 
         [Parameter(Mandatory)]
         [string]
-        $AuthorGroup
+        $AuthorGroup,
+
+        [Parameter()]
+        [string]
+        $AdminGroup
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
@@ -60,7 +71,12 @@ function New-SqlWizardAppCustomer {
         throw [System.ArgumentException]::new($nameError)
     }
 
-    $roles = foreach ($entry in @(@{ Permission = 'Read'; Suffix = 'Reader'; Group = $ReaderGroup }, @{ Permission = 'Author'; Suffix = 'Author'; Group = $AuthorGroup })) {
+    $roleEntries = @(@{ Permission = 'Read'; Suffix = 'Reader'; Group = $ReaderGroup }, @{ Permission = 'Author'; Suffix = 'Author'; Group = $AuthorGroup })
+    # The Admin role is optional (plan P30): a customer the MSP runs alone needs none.
+    if (-not [string]::IsNullOrWhiteSpace($AdminGroup)) {
+        $roleEntries += @{ Permission = 'Admin'; Suffix = 'Admin'; Group = $AdminGroup }
+    }
+    $roles = foreach ($entry in $roleEntries) {
         if ([string]::IsNullOrWhiteSpace($entry.Group)) {
             throw [System.ArgumentException]::new("Enter the identity group of the $($entry.Suffix) role.")
         }
@@ -79,15 +95,14 @@ function New-SqlWizardAppCustomer {
         }
     }
 
-    if (-not $PSCmdlet.ShouldProcess($Name, 'Add customer with Reader and Author roles in PSU')) {
+    if (-not $PSCmdlet.ShouldProcess($Name, "Add customer with the PSU roles $(@($roles.RoleName) -join ', ')")) {
         return
     }
 
     $createdRoles = [System.Collections.Generic.List[string]]::new()
     try {
         foreach ($role in $roles) {
-            $verb = if ($role.Permission -eq 'Author') { 'run the wizard and generate packages for' } else { 'view the definitions and packages of' }
-            $null = New-PSURole -Name $role.RoleName -Description "SQL Server install wizard: $verb customer $Name." -ClaimType $role.Claim.ClaimType -ClaimValue $role.Claim.ClaimValue
+            $null = New-PSURole -Name $role.RoleName -Description (Get-SqlWizardRoleDescription -Permission $role.Permission -CustomerName $Name) -ClaimType $role.Claim.ClaimType -ClaimValue $role.Claim.ClaimValue
             $createdRoles.Add($role.RoleName)
         }
 

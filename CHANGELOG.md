@@ -7,20 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.5): work packages
-  WP10 to WP19 for profiles, policies, step modules, handoff mode, requests,
-  the direct and manual verification channels, node inventory, and email,
-  with the decisions P16 to P27 and the owner's answers to its open
-  questions.
+- Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.6): work packages
+  WP10 to WP20 for profiles, policies, step modules, handoff mode, requests,
+  the direct and manual verification channels, node inventory, email, and
+  role members, with the decisions P16 to P31 and the owner's answers to
+  its open questions.
 - Profiles, data layer (phase 2 WP10, slice 1): functions to read, add,
-  rename, and change environment and site profiles and the global baseline,
-  for Administrators only; profile settings pass the same checks as the
-  wizard answers of the same name. Migration `0005` records who changed a
-  profile and when.
+  rename, and change environment and site profiles and the global baseline;
+  profile settings pass the same checks as the wizard answers of the same
+  name. Migration `0005` records who changed a profile and when.
 - Customer admin role (phase 2 plan P30): a customer role may hold the
   permission Admin, which includes every Author right and lets the role add,
   rename, and change its own customer's profiles. Migration `0006` allows
   the new permission.
+- Customer > Profiles page (phase 2 WP10, plan P29): the environment and
+  site profiles of one customer with their settings next to the baseline
+  values they override. The customer's Admin role and PSU Administrators
+  add and rename profiles, change the media mode, and set settings through
+  an input that fits each setting; Readers and Authors see the profiles
+  only. A user with roles in several customers chooses the customer; a user
+  of one customer sees no selector.
+- Administration > Baseline profile page: the settings that apply to every
+  customer, for PSU Administrators.
+- The customers page takes an optional Admin group when a customer is added
+  or its groups are edited; it creates the PSU role `<Customer>-Admin`.
+- Menu group **Customer** for the pages of one customer, shown to every
+  user with a customer role; **Administration** keeps what applies to every
+  customer (plan P29).
 
 ## [0.2.0] - 2026-12-18
 

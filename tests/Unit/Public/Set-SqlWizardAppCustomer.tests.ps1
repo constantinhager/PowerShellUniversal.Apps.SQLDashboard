@@ -146,4 +146,37 @@ Describe 'Set-SqlWizardAppCustomer' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $customer = Get-SqlWizardAppCustomer -IncludeDeactivated | Where-Object -Property Name -EQ 'Contoso'
         @($customer.Roles.IdentityGroup | Sort-Object) | Should -Be @('LAB\Contoso-Authors', 'LAB\Contoso-Readers')
     }
+
+    It 'Adds the Admin role when the customer has none' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+
+        $customer = Set-SqlWizardAppCustomer -Id $script:data.ContosoId -AdminGroup 'BUILTIN\Administrators' -Confirm:$false
+
+        ($customer.Roles | Where-Object -Property Permission -EQ 'Admin').IdentityGroup | Should -Be 'BUILTIN\Administrators'
+        $script:psuRoles['Contoso-Admin'].ClaimValue | Should -Be 'S-1-5-32-544'
+        $script:psuRoles['Contoso-Admin'].Description | Should -BeLike '*change the profiles of*'
+        Should -Invoke -ModuleName $script:moduleName -CommandName Remove-PSURole -Times 0 -Exactly
+    }
+
+    It 'Maps an existing Admin role to a new group' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+        $null = Set-SqlWizardAppCustomer -Id $script:data.ContosoId -AdminGroup 'BUILTIN\Administrators' -Confirm:$false
+
+        $customer = Set-SqlWizardAppCustomer -Id $script:data.ContosoId -AdminGroup 'BUILTIN\Users' -Confirm:$false
+
+        @($customer.Roles | Where-Object -Property Permission -EQ 'Admin').Count | Should -Be 1
+        $script:psuRoles['Contoso-Admin'].ClaimValue | Should -Be 'S-1-5-32-545'
+    }
+
+    It 'Refuses an Admin group for a deactivated customer' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+        $null = Disable-SqlWizardAppCustomer -Id $script:data.ContosoId -Confirm:$false
+
+        { Set-SqlWizardAppCustomer -Id $script:data.ContosoId -AdminGroup 'BUILTIN\Administrators' -Confirm:$false } | Should -Throw -ExceptionType ([System.InvalidOperationException])
+
+        $script:psuRoles.ContainsKey('Contoso-Admin') | Should -BeFalse
+    }
 }
