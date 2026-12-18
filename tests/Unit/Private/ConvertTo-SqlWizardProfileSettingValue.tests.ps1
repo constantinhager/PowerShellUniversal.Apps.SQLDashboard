@@ -17,6 +17,7 @@ Describe 'ConvertTo-SqlWizardProfileSettingValue' -Tag 'Unit' {
         @{ Case = 'a number that cannot be read into text'; Name = 'tcpPort'; Value = 'abc'; Expected = 'abc' }
         @{ Case = 'yes into true'; Name = 'openFirewall'; Value = 'yes'; Expected = $true }
         @{ Case = 'a Boolean'; Name = 'installSsms'; Value = $false; Expected = $false }
+        @{ Case = 'Inherit into null'; Name = 'registerSpn'; Value = 'Inherit'; Expected = $null }
         @{ Case = 'empty text into null'; Name = 'domain'; Value = '  '; Expected = $null }
         @{ Case = 'null into null'; Name = 'maxDop'; Value = $null; Expected = $null }
     ) {
@@ -42,6 +43,15 @@ Describe 'ConvertTo-SqlWizardProfileSettingValue' -Tag 'Unit' {
             $groups | Should -Be @('LAB\SQL-Admins', 'LAB\DBA')
             , $single | Should -BeOfType ([string[]])
             $single | Should -Be @('WhoIsActive')
+        }
+    }
+
+    It 'Turns (none) into an empty list, so the profile sets no tools instead of inheriting' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $tools = ConvertTo-SqlWizardProfileSettingValue -Name 'optionalTools' -Value @('(none)')
+
+            $null -eq $tools | Should -BeFalse
+            @($tools).Count | Should -Be 0
         }
     }
 

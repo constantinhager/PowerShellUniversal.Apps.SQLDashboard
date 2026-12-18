@@ -119,7 +119,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         # Commands without customer data: they read reference data, the page, a node, AD, the tool archives, or the required SSMS version, never a customer's records.
         # The setting catalog and the baseline profile hold no customer data either, and the Show functions
         # only draw what the page passes them; their buttons call Set-SqlWizardAppProfileSetting, covered above.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Show-SqlWizardAppProfileSettingTable', 'Show-SqlWizardAppProfileSettingDialog'
+        # Get-SqlWizardAppProfileEditorInput reads the fields of the page only.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor'
     }
 
     BeforeEach {
@@ -137,7 +138,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfile') + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfile', 'Get-SqlWizardAppProfileEditor') + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -157,6 +158,25 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppDefinition -Id $script:ids.DefinitionId | Should -BeNullOrEmpty
             Get-SqlWizardAppProfile | Should -BeNullOrEmpty
             Get-SqlWizardAppProfile -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+        }
+
+        It 'Gets the same error from the profile editor for a Contoso profile as for an unknown one' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+
+            $unknownError = { Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:unknownIds.ProfileId } | Should -Throw -PassThru
+            { Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:ids.ProfileId } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+        }
+
+        It 'Cannot save the editor of a Contoso profile, and nothing changes' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $before = & $script:getState
+
+            $unknownError = { Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:unknownIds.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -PassThru
+            { Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+
+            & $script:getState | Should -BeExactly $before
         }
 
         It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting') {
@@ -227,6 +247,18 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             $environmentProfile = @(Get-SqlWizardAppProfile)
             $environmentProfile.Name | Should -Be @('Prod')
             $environmentProfile[0].CanEdit | Should -BeFalse
+            (Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:ids.ProfileId).CanEdit | Should -BeFalse
+        }
+
+        It '<User> cannot save the editor of the Contoso profile, and nothing changes' -ForEach @(
+            @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+            @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+        ) {
+            $before = & $script:getState
+
+            { Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
         }
 
         It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(

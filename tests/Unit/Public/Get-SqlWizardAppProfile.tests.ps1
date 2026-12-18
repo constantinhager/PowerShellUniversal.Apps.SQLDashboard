@@ -46,6 +46,18 @@ Describe 'Get-SqlWizardAppProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {    Befo
         $environmentProfile[0].Sites.Name | Should -Be @('Frankfurt')
     }
 
+    It 'Sums up the settings of each profile in one line for the overview' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+
+        $environmentProfile = @(Get-SqlWizardAppProfile)[0]
+
+        $environmentProfile.SettingCount | Should -Be 1
+        $environmentProfile.SettingSummary | Should -Be 'Max degree of parallelism: 4'
+        $environmentProfile.Sites[0].SettingCount | Should -Be 0
+        $environmentProfile.Sites[0].SettingSummary | Should -BeNullOrEmpty
+    }
+
     It 'Returns only the profiles of the named customer' {
         $User = 'admin'
         $Roles = @('Administrator')

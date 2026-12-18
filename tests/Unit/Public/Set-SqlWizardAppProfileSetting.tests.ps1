@@ -82,6 +82,30 @@ Describe 'Set-SqlWizardAppProfileSetting' -Tag 'Unit' -Skip:(-not $IsWindows) { 
         @(Get-SqlWizardAppProfile)[0].Settings['maxDop'] | Should -Be 4
     }
 
+    It 'Saves all fields of the editor in one step and keeps what the editor does not show' {
+        $User = 'erin'
+        $Roles = @('SqlWizard-User', 'Contoso-Admin')
+        $values = @{ maxDop = ''; tcpPort = '1500'; registerSpn = 'Inherit'; openFirewall = 'Yes'; optionalTools = @('(none)'); edition = $null }
+
+        $environmentProfile = Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:ids.Prod -Values $values -Confirm:$false
+
+        $environmentProfile.Settings.ContainsKey('maxDop') | Should -BeFalse
+        $environmentProfile.Settings['tcpPort'] | Should -Be 1500
+        $environmentProfile.Settings['openFirewall'] | Should -BeTrue
+        $environmentProfile.Settings.ContainsKey('registerSpn') | Should -BeFalse
+        @($environmentProfile.Settings['optionalTools']).Count | Should -Be 0
+        $environmentProfile.Settings.ContainsKey('optionalTools') | Should -BeTrue
+    }
+
+    It 'Refuses a setting the layer does not offer and changes nothing' {
+        $User = 'erin'
+        $Roles = @('SqlWizard-User', 'Contoso-Admin')
+
+        { Set-SqlWizardAppProfileSetting -Kind Site -Id $script:ids.Frankfurt -Values @{ maxDop = '2' } -Confirm:$false } | Should -Throw -ExceptionType ([System.ArgumentException]) -ExpectedMessage '*does not offer*'
+
+        @(Get-SqlWizardAppProfile)[0].Sites[0].Settings.Count | Should -Be 0
+    }
+
     It 'Refuses <Case>' -ForEach @(
         @{ Case = 'an unknown site profile'; Kind = 'Site'; Id = [guid]::NewGuid().ToString(); Exception = [System.Management.Automation.ItemNotFoundException] }
         @{ Case = 'an environment profile without an ID'; Kind = 'Environment'; Id = ''; Exception = [System.ArgumentException] }

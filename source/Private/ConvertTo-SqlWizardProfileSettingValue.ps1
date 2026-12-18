@@ -11,7 +11,10 @@ function ConvertTo-SqlWizardProfileSettingValue {
         input returns $null, which removes the setting from the profile. A
         number that cannot be read stays text, so the profile check reports
         it instead of losing the input. Lists accept an array or text
-        separated by commas or lines.
+        separated by commas or lines. Inherit, the editor's third choice
+        for a yes-or-no setting, returns $null. For a list of fixed choices
+        the entry (none) returns an empty list: the profile then sets "none"
+        instead of inheriting.
 
     .PARAMETER Name
         Name of the setting, one of Get-SqlWizardAnswerName.
@@ -78,6 +81,9 @@ function ConvertTo-SqlWizardProfileSettingValue {
             if ($null -eq $text) {
                 return $null
             }
+            if ($text -eq 'inherit') {
+                return $null
+            }
             if ($text -in 'true', 'yes', '1') {
                 return $true
             }
@@ -89,6 +95,9 @@ function ConvertTo-SqlWizardProfileSettingValue {
         { $_ -in 'List', 'ChoiceList' } {
             $items = if ($Value -is [string]) { $Value -split '[,\r\n]+' } else { @($Value) }
             [string[]]$list = @($items | ForEach-Object -Process { & $toText $_ } | Where-Object -FilterScript { $null -ne $_ })
+            if ($setting.Kind -eq 'ChoiceList' -and $list -contains '(none)') {
+                return , [string[]]@()
+            }
             if ($list.Count -eq 0) {
                 return $null
             }

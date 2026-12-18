@@ -21,6 +21,19 @@ Describe 'Get-SqlWizardProfileSettingCatalog' -Tag 'Unit' {
         }
     }
 
+    It 'Gives a site what changes with the place and an environment the rest' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $site = @(Get-SqlWizardProfileSettingCatalog -Kind Site).Name
+            $environment = @(Get-SqlWizardProfileSettingCatalog -Kind Environment).Name
+
+            $site | Should -Be @('domain', 'mediaPath', 'updatePath', 'engineAccount', 'agentAccount', 'sysadminGroups', 'tlsThumbprint')
+            $environment.Count | Should -Be 23
+            $environment | Where-Object -FilterScript { $_ -in $site } | Should -BeNullOrEmpty
+            @(Get-SqlWizardProfileSettingCatalog -Kind Baseline).Count | Should -Be 30
+            @(Get-SqlWizardProfileSettingCatalog | Where-Object -FilterScript { -not $_.Help -or -not $_.StepTitle }) | Should -BeNullOrEmpty
+        }
+    }
+
     It 'Returns the entry of one setting by name' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
             $setting = Get-SqlWizardProfileSettingCatalog -Name 'edition'

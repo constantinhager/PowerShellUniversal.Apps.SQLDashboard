@@ -1,0 +1,142 @@
+BeforeAll {
+    $script:moduleName = 'PowerShellUniversal.Apps.SQLDashboard'
+
+    Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+    Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+
+    # The app commands only work inside a PSU app, and PSU is not installed on build agents: define a stand-in where
+    # a command is missing, and mock each one. Containers run their children; every other control adds a record of
+    # its call to $global:SqlWizardTestControls.
+    $script:signatures = [ordered]@{
+        'New-UDCard'         = { param ($Content) }
+        'New-UDStack'        = { param ($Direction, $Spacing, $AlignItems, $JustifyContent, [switch]$FullWidth, $Children) }
+        'New-UDGrid'         = { param ([switch]$Container, [switch]$Item, $Spacing, $AlignItems, $ExtraSmallSize, $MediumSize, $Style, $Children) }
+        'New-UDTypography'   = { param ($Text, $Variant, $Sx) }
+        'New-UDChip'         = { param ($Label, $Size, $Variant, $Color) }
+        'New-UDButton'       = { param ($Text, $Variant, $OnClick) }
+        'New-UDRadioGroup'   = { param ($Id, $Value, [switch]$Disabled, $Sx, $Children) }
+        'New-UDRadio'        = { param ($Label, $Value) }
+        'New-UDSelect'       = { param ($Id, $Variant, [switch]$FullWidth, [switch]$Multiple, [switch]$Checkbox, [switch]$Disabled, $DefaultValue, $Option) }
+        'New-UDSelectOption' = { param ($Name, $Value) }
+        'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value) }
+    }
+    $script:mocks = [ordered]@{
+        'New-UDCard'         = { & $Content }
+        'New-UDStack'        = { & $Children }
+        'New-UDGrid'         = { & $Children }
+        'New-UDTypography'   = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Typography'; Text = $Text }) }
+        'New-UDChip'         = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Chip'; Text = $Label }) }
+        'New-UDButton'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Button'; Text = $Text }) }
+        'New-UDRadioGroup'   = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'RadioGroup'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
+        'New-UDRadio'        = { }
+        'New-UDSelect'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Select'; Id = $Id; Value = $DefaultValue; Options = @(& $Option); Disabled = [bool]$Disabled }) }
+        'New-UDSelectOption' = { $Value }
+        'New-UDTextbox'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Textbox'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
+    }
+    $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
+        if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
+            $null = New-Item -Path "Function:\global:$commandName" -Value $script:signatures[$commandName]
+            $commandName
+        }
+    }
+
+    function New-TestEditor {
+        param ([bool]$CanEdit)
+        $field = {
+            param ($Step, $Name, $Kind, $IsSet, $Value, $Inherited, $Choices)
+            [pscustomobject]@{
+                Step = $Step; StepTitle = "Step $Step"; Name = $Name; Label = "Label of $Name"; Help = "Help of $Name"; Kind = $Kind
+                Choices = [string[]]@($Choices); IsSet = $IsSet; Value = $Value; Inherited = $Inherited; InheritedFrom = $(if ($Inherited) { 'baseline' } else { '' })
+            }
+        }
+        [pscustomobject]@{
+            PSTypeName = 'SqlWizard.ProfileEditor'
+            Kind       = 'Environment'
+            Id         = 'p1'
+            Name       = 'Prod'
+            CustomerId = 'c1'
+            Path       = 'Profiles > Contoso > Prod'
+            CanEdit    = $CanEdit
+            SetCount   = 3
+            Fields     = @(
+                & $field 2 'edition' 'Choice' $false $null 'Standard' @('Standard', 'Enterprise')
+                & $field 6 'tcpPort' 'Integer' $true 1500 '1433' $null
+                & $field 6 'registerSpn' 'Boolean' $false $null 'Yes' $null
+                & $field 6 'openFirewall' 'Boolean' $true $false '' $null
+                & $field 8 'optionalTools' 'ChoiceList' $true @() '' @('WhoIsActive')
+            )
+        }
+    }
+}
+
+AfterAll {
+    foreach ($commandName in $script:stubbedCommands) {
+        Remove-Item -Path "Function:\global:$commandName" -ErrorAction SilentlyContinue
+    }
+    Remove-Variable -Name 'SqlWizardTestControls' -Scope Global -ErrorAction SilentlyContinue
+    Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
+    BeforeEach {
+        $global:SqlWizardTestControls = [System.Collections.Generic.List[object]]::new()
+        foreach ($commandName in $script:mocks.Keys) {
+            Mock -ModuleName $script:moduleName -CommandName $commandName -MockWith $script:mocks[$commandName]
+        }
+    }
+
+    It 'Draws one card per wizard step with an input for each field' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
+
+        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDCard -Times 4 -Exactly
+        $ids = @($global:SqlWizardTestControls | Where-Object -Property Id).Id
+        $ids | Should -Be @('profileSetting-edition', 'profileSetting-tcpPort', 'profileSetting-registerSpn', 'profileSetting-openFirewall', 'profileSetting-optionalTools')
+    }
+
+    It 'Shows what a field sets, Inherit where it sets nothing, and (none) for an empty list' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
+
+        $controls = @{}
+        foreach ($control in $global:SqlWizardTestControls | Where-Object -Property Id) {
+            $controls[$control.Id] = $control
+        }
+        $controls['profileSetting-edition'].Value | Should -Be 'inherit'
+        $controls['profileSetting-edition'].Options | Should -Be @('inherit', 'Standard', 'Enterprise')
+        $controls['profileSetting-tcpPort'].Value | Should -Be '1500'
+        $controls['profileSetting-registerSpn'].Value | Should -Be 'Inherit'
+        $controls['profileSetting-openFirewall'].Value | Should -Be 'No'
+        $controls['profileSetting-optionalTools'].Value | Should -Be @('(none)')
+    }
+
+    It 'Writes the inherited value and the explanation of each field' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
+
+        $texts = @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Typography').Text
+        $texts | Should -Contain 'baseline: 1433'
+        $texts | Should -Contain 'baseline: Standard'
+        $texts | Should -Contain 'Help of tcpPort'
+        $texts | Should -Contain 'Settings of Prod'
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Chip').Text | Should -Contain '3 of 5 set'
+    }
+
+    It 'Offers Cancel and Save to an editor' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
+
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Button').Text | Should -Be @('Cancel', 'Save')
+        @($global:SqlWizardTestControls | Where-Object -Property Disabled) | Should -BeNullOrEmpty
+    }
+
+    It 'Shows a reader disabled fields, a Back button, and no Save' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $false) -BackUrl '/profiles'
+
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Button').Text | Should -Be @('Back')
+        @($global:SqlWizardTestControls | Where-Object -Property Id | Where-Object -Property Disabled -EQ $false) | Should -BeNullOrEmpty
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Chip').Text | Should -Contain 'View only'
+    }
+
+    It 'Has no Cancel button without a page to return to' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -RefreshId 'baselineView'
+
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Button').Text | Should -Be @('Save')
+    }
+}
