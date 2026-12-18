@@ -393,3 +393,7 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   per app role as Windows group, OIDC group claim (Entra ID), or named user,
   for MSPs outside the customer's AD; WP20 Role members. P23: direct
   channel only with line of sight. Open Q2-6: Entra ID tenant for LAB.
+- 2026-12-18: phase 2 plan draft 0.5: P28 confirmed; Q2-6 answered (user
+  has an Entra ID tenant and sets up the app registration for LAB when
+  WP20 needs it). User: no merge to main; keep committing to
+  ai/phase-2-plan.
