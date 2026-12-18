@@ -57,7 +57,11 @@
         script and correct parameter values. This will also affect the use of parameter
         `-UseModuleFast` of the Resolve-Dependency.ps1 or build.ps1 script.
     #>
-    #UseModuleFast = $true
+    # ModuleFast reads the Gallery's v3 API. On GitHub's Windows runners the
+    # PSResourceGet path got "Not Found" from the v2 download URL in most runs
+    # (2026-12-18). PSResourceGet below stays the fallback for Windows
+    # PowerShell and for a ModuleFast bootstrap failure.
+    UseModuleFast = $true
     #ModuleFastVersion = '0.1.2'
     #ModuleFastBleedingEdge = $true
 

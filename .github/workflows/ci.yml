@@ -82,8 +82,8 @@ jobs:
           Write-Host -Object "ModuleVersion (FullSemVer): $($gitVersionObject.FullSemVer)"
           "## PowerShellUniversal.Apps.SQLDashboard $($gitVersionObject.FullSemVer)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-      # The PowerShell Gallery sometimes answers a download with "The
-      # requested content does not exist"; retry before failing the build.
+      # Dependencies resolve through ModuleFast (Resolve-Dependency.psd1); a
+      # Gallery hiccup is retried before the build fails.
       - name: Resolve Build Dependencies
         shell: pwsh
         run: |

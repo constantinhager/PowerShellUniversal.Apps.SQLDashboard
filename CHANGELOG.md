@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release to the PowerShell Gallery and as a GitHub release
   (Sampler.GitHubTasks `Publish_Release_To_GitHub`), followed by a pull
   request for the CHANGELOG. Needs the repository secrets `GitHubToken` and
-  `GalleryApiToken`.
+  `GalleryApiToken`. Build dependencies resolve through ModuleFast
+  (`Resolve-Dependency.psd1`), locally and in CI; PSResourceGet got "Not
+  Found" from the Gallery's v2 download URL on the GitHub runners.
 - MIT license; the module manifest links the project and the license and
   carries the Gallery tags `app` and `PowerShellUniversal` that the official
   PSU apps use.
