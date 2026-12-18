@@ -86,11 +86,10 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          Get-Module Microsoft.PowerShell.PSResourceGet -ListAvailable | Format-Table Name, Version, ModuleBase -AutoSize | Out-String -Width 200
-          Get-PSResourceRepository | Format-List * | Out-String -Width 200
           $target = Join-Path $env:RUNNER_TEMP 'diag'
-          $null = New-Item -ItemType Directory -Path $target -Force
-          Save-PSResource -Name PSDepend -Repository PSGallery -Path $target -TrustRepository -Verbose -Debug -ErrorAction Continue 4>&1 5>&1 | Select-Object -Last 60
+          $null = New-Item -ItemType Directory -Path "$target/mods", "$target/out" -Force
+          Save-PSResource -Name Microsoft.PowerShell.PSResourceGet -Version 1.3.1 -Repository PSGallery -Path "$target/mods" -TrustRepository
+          pwsh -NoProfile -Command "Import-Module '$target/mods/Microsoft.PowerShell.PSResourceGet/1.3.1/Microsoft.PowerShell.PSResourceGet.psd1'; (Get-Module Microsoft.PowerShell.PSResourceGet).Version.ToString(); Get-PSResourceRepository | Format-List Name, Uri, ApiVersion, Trusted | Out-String; Save-PSResource -Name PSDepend -Repository PSGallery -Path '$target/out' -TrustRepository -Debug -Verbose 4>&1 5>&1 | Select-Object -Last 40"
 
       - name: Build & Package Module
         shell: pwsh
