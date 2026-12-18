@@ -11,7 +11,7 @@ still hold.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.5: decisions P16 to P28 confirmed 2026-12-18 |
+| Status | Draft 0.6: decisions P16 to P31 confirmed 2026-12-18 |
 | Date | 2026-12-18 |
 | Specification | Draft 0.15 |
 | Phase | 2, extend |
@@ -114,7 +114,7 @@ spec rule V2. The owner confirmed all of them on 2026-12-18.
 
 | # | Decision | Why | Status |
 | --- | --- | --- | --- |
-| P16 | Environment and site profiles get an admin page under **Administration > Profiles**; profile settings use the same answer names and validation as the wizard | Policies and execution modes live on profiles, and phase 1 has no way to edit them | Confirmed |
+| P16 | Environment and site profiles are edited on **Customer > Profiles** (P29); the global baseline on **Administration > Baseline profile**. Profile settings use the same answer names and validation as the wizard | Policies and execution modes live on profiles, and phase 1 has no way to edit them | Confirmed |
 | P17 | A policy is data, never code: a setting name, a type, and a value, list, or range, plus a message. The engine evaluates it on the effective configuration of every node after the merge | No script runs inside the app's process; policies stay reviewable and testable as table rows | Confirmed |
 | P18 | The app never imports or runs code from a step module. It reads `step.psd1` with `Import-PowerShellDataFile`, checks each script with the PowerShell parser and PSScriptAnalyzer, and copies the files into its step cache. Only the package runs step code, on the run host | A step module is third-party code; keeping it out of the PSU process keeps the app and other customers' data safe | Confirmed |
 | P19 | The step cache is `%ProgramData%\SqlInstallWizard\steps\<Module>\<Version>`, under the data folder's ACL; a cached version is never changed, only retired | Rule G2: an old definition version regenerates the same package from the same files | Confirmed |
@@ -127,6 +127,9 @@ spec rule V2. The owner confirmed all of them on 2026-12-18.
 | P26 | The required SSMS version can be set per customer; without one, the global version on the Software page applies. No version per environment | Customers update SSMS at different speeds; the package already records one required version per node (answer to Q2-5) | Confirmed |
 | P27 | Email goes through an SMTP server set by an administrator (`SqlInstallWizard.Mail.*` settings: server, port, STARTTLS, sender, optional credential by secret name) with .NET `SmtpClient`; without settings, the app shows the notice on the start page only. LAB2 adds a test SMTP server; a mail server for customers is still to be chosen | PSU has no mail service for apps, and no mail server exists yet (answer to Q2-4) | Confirmed |
 | P28 | Every role the app creates (`<Customer>-Reader`, `-Author`, `-StepMaintainer`, `-OwnerTeam-<Team>`) has a member list that mixes three kinds: a Windows group (`DOMAIN\Group` or SID), for a PSU host that sees the customer's or the MSP's directory; a group claim of the OpenID Connect provider PSU signs in with, such as an Entra ID group object ID in the `groups` claim; and single users by the name PSU signs them in with (`DOMAIN\user` or the user principal name). The customer access check (spec A6) grants a role when any member matches the signed-in user, so an MSP that is not in the customer's AD assigns its own staff by name or by Entra ID group. The app's base role `SqlWizard-User` still needs a PSU role mapping for the same people; the customers page shows the PSU setting to copy | The MSP perspective: an MSP's PSU is rarely joined to the customer's AD, and phase 1 accepted only one group per role (owner's request 2026-12-18) | Confirmed |
+| P29 | The navigation separates the MSP from its customers. **Administration** holds only what applies to every customer and is shown to the PSU role `Administrator`: customers, SQL Server versions, the baseline profile, the step library, and the software catalog (tool archives, the global SSMS version, and the per-customer software of customers the MSP manages, P31). A new menu group **Customer** holds the pages of one customer: profiles, and software when the customer manages it. A member of one customer sees only that customer and no selector; a selector appears only for someone with roles in several customers, such as MSP staff, and for `Administrator` | The owner's request 2026-12-18: Administration is the MSP's area; customer pages belong to the customer | Confirmed |
+| P30 | A new role `<Customer>-Admin` holds the permission `Admin`, above `Author`: it changes its own customer's profiles, their policies (WP11), and, when the customer manages its software (P31), its software settings; it also has every Author right. The role is optional: the customers page creates it only when an administrator names its members, because a customer fully run by the MSP needs none. `Administrator` keeps every right on every customer | The owner's choice 2026-12-18; customers that run their own SQL standards need no MSP ticket for a profile change | Confirmed |
+| P31 | Each customer records who manages its software: `MSP` (default) or `Customer`. With `Customer`, **Customer > Software** lets its `Admin` role set the required SSMS version (P26), the SSMS layout share with its script, and the community tool archives its packages use, which replace the MSP's archives for that customer. With `MSP`, the customer has no software page, and the MSP sets the same values for the customer under **Administration > Software** | The owner's answer 2026-12-18: the page is needed only when the customer decides about its software | Confirmed |
 
 ## Open questions
 
@@ -143,18 +146,21 @@ The owner answered all six questions on 2026-12-18.
 
 ## Roles
 
-Phase 2 adds two of the specification's customer roles. Both are created by
-the app inside PSU, like `<Customer>-Reader` and `<Customer>-Author`, and
-every one of these roles takes members as Windows groups, OpenID Connect
+Phase 2 adds the role `<Customer>-Admin` (P30) and two of the
+specification's customer roles. The app creates all of them inside PSU,
+like `<Customer>-Reader` and `<Customer>-Author`, and every one of these
+roles takes members as Windows groups, OpenID Connect
 group claims, or named users (P28).
 
 | Role | Can do | Created when |
 | --- | --- | --- |
+| `<Customer>-Admin` | Change the customer's profiles, their policies, and, when the customer manages its software, its software settings; every Author right (P30) | An administrator names its members on the customers page; optional |
 | `<Customer>-StepMaintainer` | Enable, deprecate, and retire step versions for the customer | The customer is added, or on first start after the upgrade for existing customers |
 | `<Customer>-OwnerTeam-<Team>` | See and fulfil the own team's requests, upload results, mark requests done | An owner team is added on the profiles page; a customer without owner teams has none (P22) |
 
-Only `Administrator` imports step versions, edits profiles and policies, and
-manages owner teams. Deactivating a customer (P15) removes these roles too.
+Only `Administrator` imports step versions, edits the baseline and its
+policies, and manages owner teams. Deactivating a customer (P15) removes
+these roles too.
 
 ## Work packages
 
@@ -195,7 +201,7 @@ built.
 | WP | Content | Size | Exit criterion |
 | --- | --- | --- | --- |
 | LAB2 | Extend the lab: an AD team group and user with the rights to create gMSAs and register SPNs, a SQL deploy identity without those rights, a step module `SqlInstallSteps.Lab` with one real step (for example a Defender exclusion for the data folders) published to the lab feed, a test SMTP server (for example smtp4dev) on the PSU host that keeps every mail for inspection, and a lab user who is in none of the customer's groups | S | The step module installs from the feed with `Save-PSResource`; the SQL deploy identity gets *access denied* on `New-ADServiceAccount` and `Set-ADServiceAccount -ServicePrincipalNames` |
-| WP10 | Profiles admin page (P16): the global baseline profile and the environment and site profiles per customer, their settings with the wizard's validation, and the media mode; step 1 chooses the site; migration `0005` records who changed a profile. The execution modes per owner team move to WP14 and the verification channel per site to WP16, because owner teams arrive with WP15 | M | An administrator edits the baseline and creates, edits, and renames profiles; a member of another customer sees none of them; step 1 offers the customer's sites and stores the choice; the merge preview and step 10 show values from the environment and site layers; definitions without a site keep working |
+| WP10 | Profiles (P16, P29, P30): the menu group **Customer** with **Customer > Profiles** for the environment and site profiles of one customer, and **Administration > Baseline profile**; the role `<Customer>-Admin` with the permission `Admin` (migration `0006`), offered on the customers page; settings with the wizard's validation, and the media mode; step 1 chooses the site; migration `0005` records who changed a profile. The execution modes per owner team move to WP14 and the verification channel per site to WP16, because owner teams arrive with WP15 | M | An administrator edits the baseline; a customer's Admin creates, edits, and renames its own profiles, its Authors and Readers only view them, and a member of another customer sees none of them; a member of one customer sees no customer selector; step 1 offers the customer's sites and stores the choice; the merge preview and step 10 show values from the environment and site layers; definitions without a site keep working |
 | WP20 | Role members (P28): a member list per app-created role with Windows groups, OpenID Connect group claims, and named users; the customers page edits it, migrating each phase 1 group into the list; the customer access check matches all three kinds | M | On LAB, a user outside the customer's groups gets Author by name and loses it when removed; a Windows group member keeps working as in phase 1; with the owner's Entra ID tenant (Q2-6), a member of the mapped Entra ID group gets Reader; with PSU signing in through Entra ID on LAB |
 | WP11 | Policy engine (P17) and policy editor on the profiles page; evaluation per node after the merge; step 10 lists every violation with policy, setting, value, and the layer that set it; **Generate** and the package API refuse a definition with a violation | M | Table-driven tests cover every policy type on every layer; spec criterion 4 passes with a Prod environment that forbids mixed-mode authentication |
 | WP12 | Step library page (P18, P19): register sources (repository name or folder), find and import a module version, validate every step (manifest fields, `Idempotent = $true`, `Test-`/`Set-` functions found by the parser, PSScriptAnalyzer, secret scan), cache, hash, status `Imported`, `Deprecated`, `Retired`; the disabled sample step; `StepMaintainer` role | L | Importing `SqlInstallSteps.Lab` 1.0.0 from the LAB feed makes its step available without an app restart (spec criterion 6); a module with a step missing `Set-` or with `Idempotent = $false` is refused with the reason; a retired version stays in old packages |
@@ -203,7 +209,7 @@ built.
 | WP14 | Execution modes per owner team and environment (S4, S5), set on the profiles page; built-in steps `GmsaAccount` (create the gMSA and its retrieval principals) and the SPN step with `ExecutionModes` `Execute`, `Verify`, `Handoff` and a `RequestTemplate`; `prerequisites/requests.md` and one script per owner team in the package; the prerequisites stage and `-CheckOnly` (P21); an *access denied* in `Execute` names `Handoff` as the remedy | L | With the Prod profile set to `Handoff` for `AD`, the package for a new gMSA contains the AD team's request and script; the run stops before any change while the gMSA is missing and passes after the AD team ran the script (spec criterion 9) |
 | WP15 | Prerequisite requests: created from a saved definition version, states `Created`, `Sent`, `Checking`, `Verified`, `CheckFailed`, `Attested`, `Cancelled` with a `RequestEvent` timeline; a new definition version cancels requests no longer needed; owner teams and their roles (P22); status on the start page and in step 10; owner team page with download, **Mark done**, and the timeline | L | An AD team member sees only the AD requests of their customer; **Mark done** on a manual channel sets `Attested`; a changed definition version cancels the old request and creates the new one |
 | WP16 | Verification channels, chosen per site on the profiles page: the direct channel as a PSU schedule every 15 minutes plus **Re-run verification** (P23), and the manual upload with signed results (P24, V1 to V5); the run host side reads the key from its vault and writes the signed file with `-CheckOnly`; the profile page creates, shows once, rotates, and revokes keys and shows each key's creation date, expiry date, and days left, with a warning from 14 days before the expiry | M | Spec criterion 10 without the ticket part: a request turns `Verified` within 15 minutes after the AD team creates the gMSA; criterion 16: an upload with a wrong signature, unknown package hash, reused nonce, or a result older than 24 hours is refused, a valid one sets `Verified`; after a rotation the old key is accepted for 7 days and then refused, a result signed with an expired key is refused, and the profile page and the start page show the warning 14 days before the expiry |
-| WP17 | Node inventory (P25): every run writes a signed inventory result; upload and an inventory view per customer with the SSMS version, older-than-required flag, tool versions, and SQL Server build; required SSMS version per customer on the Software page (P26) | M | An inventory uploaded from a LAB run shows SQL2's SSMS 22.13.2 as current; after raising the customer's required version, the same inventory shows it as older |
+| WP17 | Node inventory (P25): every run writes a signed inventory result; upload and an inventory view per customer with the SSMS version, older-than-required flag, tool versions, and SQL Server build. Customer software (P26, P31): who manages the software per customer; **Customer > Software** with the required SSMS version, the layout share, and the customer's own tool archives; the same values per customer under **Administration > Software** for customers the MSP manages | M | An inventory uploaded from a LAB run shows SQL2's SSMS 22.13.2 as current; after raising the customer's required version, the same inventory shows it as older |
 | WP18 | Email when every request of a definition is `Verified` or `Attested`, listing the `Attested` ones (P27) | S | The LAB test SMTP server receives exactly one mail per definition version; without SMTP settings the start page shows the notice |
 | WP19 | Phase 2 acceptance on LAB | M | [Phase 2 acceptance](#phase-2-acceptance) passes |
 
@@ -232,6 +238,8 @@ phase 1 migrations; existing rows keep working without a manual step.
 | `CheckResult` | New: `Id`, `RequestId`, `Channel`, `Outcome`, `PackageHash`, `Nonce` (unique), `Collector`, `CollectedAt`, `Observed` (JSON) |
 | `NodeInventory` | New: `CustomerId`, `ComputerName`, `PackageHash`, `CollectedAt`, `Data` (JSON) |
 | `SoftwareRequirement` | Add an optional `CustomerId`; a row without one is the global version |
+| `Customer` | Add `SoftwareManagedBy` (`MSP` or `Customer`, WP17) |
+| `CustomerRole` | Allow the permission `Admin` (WP10, migration `0006`) |
 
 Every new table that holds customer data carries `CustomerId` directly or
 through its definition version, and every query filters by it (spec

@@ -200,9 +200,10 @@ flowchart LR
 | Reader | View definitions and generated packages | `<Customer>-Reader` |
 | Author | Run the wizard, save, generate, download | `<Customer>-Author` |
 | Publisher | Author rights plus publish pull requests | `<Customer>-Publisher` |
+| Customer admin | Author rights plus change the customer's environment and site profiles and their policies, and its software settings when the customer manages its software; optional per customer (decision 2026-12-18) | `<Customer>-Admin` |
 | Step maintainer | Import, enable, and retire step versions | `<Customer>-StepMaintainer` |
 | Owner team member | See and fulfil the prerequisite requests of the own team, mark them done | `<Customer>-OwnerTeam-<Team>` |
-| Administrator | Manage customers, profiles, policies, version lifecycle, publish targets, ticket connectors | `Administrator` |
+| Administrator | Manage customers, the baseline profile and its policies, every customer's profiles, version lifecycle, publish targets, ticket connectors | `Administrator` |
 
 Roles are scoped per customer. Every customer environment maps to its own PSU
 roles, for example `Contoso-Author` and `Contoso-OwnerTeam-AD`. The app

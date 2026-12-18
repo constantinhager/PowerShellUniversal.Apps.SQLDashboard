@@ -397,3 +397,9 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   has an Entra ID tenant and sets up the app registration for LAB when
   WP20 needs it). User: no merge to main; keep committing to
   ai/phase-2-plan.
+- 2026-12-18: plan draft 0.6: P29 (Administration = MSP-wide; new menu
+  group Customer for one customer's pages; no selector for single-customer
+  users), P30 (optional <Customer>-Admin role, permission Admin > Author,
+  edits own profiles/policies/software), P31 (Customer.SoftwareManagedBy
+  MSP|Customer; Customer > Software only when the customer manages it).
+  Baseline stays in Administration. LAB2 approved by the user.
