@@ -9,6 +9,11 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-18 11:40: WP9 slice 4 main case PASSED on LAB with
+WP8-Gmsa-v3-F481CCCB95A1 (offline install, restart wait, rerun no change,
+6/6 tests). Open: older-layout stop case, older-SSMS update/report case.
+SQL2 and RUN1 still without default route (restore afterwards).
+
 2026-12-18 (later): user design decision for SSMS: no path in step 8 (check
 box only), no SSMS install files in any package or on PSU; each customer
 keeps the layout on its own share (Customer.SsmsLayoutPath, migration 0004,

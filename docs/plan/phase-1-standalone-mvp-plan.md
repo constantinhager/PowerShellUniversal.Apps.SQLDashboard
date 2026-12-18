@@ -796,6 +796,18 @@ boot), and the orchestrator waited only for WinRM. Fix: after a restart
 `Restart-SqlInstallNode` also waits for the instance's automatic services
 (`Wait-SqlInstallInstanceService`). The run is repeated with the new design.
 
+The second run (`WP8-Gmsa-v2-5AD0288C18D1`, customer share) failed the same
+way: `-ArgumentList (, $names), $timeout` wrapped the name list once more,
+so the node looked for one joined service name and the wait ended at once.
+The third run (`WP8-Gmsa-v3-F481CCCB95A1`, 2026-12-18, same conditions)
+passed: run 1 installed SSMS 22.13.2 from `\\SQLLabPSU1\Media\SSMS\22.13.2`
+(the customer's share) with the certificate, waited for SQL Server after
+the restart, and passed 6 of 6 end-state tests in 11.8 minutes; run 2
+changed nothing and reported "SSMS 22.13.2, required 22.13.2". The layout
+script ran successfully on SQLLabPSU1 against the same share. Still open in
+slice 4: a layout older than the required version stops the run before
+setup, and an older SSMS 22 is reported and updated.
+
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and
 generator separately (N6).
