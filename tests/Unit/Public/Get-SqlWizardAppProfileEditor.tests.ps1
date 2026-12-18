@@ -47,6 +47,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $editor.Path | Should -Be 'Profiles > Contoso > Prod'
         $editor.CanEdit | Should -BeTrue
         $editor.CustomerId | Should -Be $script:data.ContosoId
+        $editor.MediaMode | Should -Be 'Copy'
         $editor.Fields.Count | Should -Be 23
         $editor.SetCount | Should -Be 1
         $maxDop = $editor.Fields | Where-Object -Property Name -EQ 'maxDop'
@@ -65,6 +66,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $editor = Get-SqlWizardAppProfileEditor -Kind Site -Id $script:ids.Frankfurt
 
         $editor.Path | Should -Be 'Profiles > Contoso > Prod > Frankfurt'
+        $editor.MediaMode | Should -BeNullOrEmpty
         @($editor.Fields).Name | Should -Be @('domain', 'mediaPath', 'updatePath', 'engineAccount', 'agentAccount', 'sysadminGroups', 'tlsThumbprint')
         ($editor.Fields | Where-Object -Property Name -EQ 'domain').Value | Should -Be 'fra.lab.local'
         $engine = $editor.Fields | Where-Object -Property Name -EQ 'engineAccount'

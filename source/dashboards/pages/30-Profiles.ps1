@@ -49,17 +49,13 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
                             New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
                                 New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
                                 New-UDTextbox -Id 'newEnvironmentName' -Label 'Name' -Variant 'outlined' -HelperText 'Letters, digits, and hyphens, for example Prod' -FullWidth
-                                New-UDSelect -Id 'newEnvironmentMedia' -Label 'Setup media' -Variant 'outlined' -DefaultValue 'Copy' -FullWidth -Option {
-                                    New-UDSelectOption -Name 'Copy the media to the node (default)' -Value 'Copy'
-                                    New-UDSelectOption -Name 'Read the media from the share with CredSSP' -Value 'CredSsp'
-                                }
                                 New-UDTypography -Text 'You set the settings after adding the profile, in its editor.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
                             }
                         } -Footer {
                             New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
                             New-UDButton -Text 'Add and edit settings' -Variant 'contained' -OnClick {
                                 try {
-                                    $created = New-SqlWizardAppProfile -CustomerId $profileCustomerId -Name ([string](Get-UDElement -Id 'newEnvironmentName').value) -MediaMode ([string](Get-UDElement -Id 'newEnvironmentMedia').value) -Confirm:$false
+                                    $created = New-SqlWizardAppProfile -CustomerId $profileCustomerId -Name ([string](Get-UDElement -Id 'newEnvironmentName').value) -Confirm:$false
                                     Show-UDToast -Message "Added the environment profile $($created.Name)."
                                     Hide-UDModal
                                     Invoke-UDRedirect -Url "/profile-settings/environment/$($created.Id)"
@@ -93,34 +89,32 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
                 New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
                     New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
                         New-UDTypography -Text $environmentName -Variant 'h6'
-                        New-UDChip -Label "Media: $environmentMedia" -Size 'small' -Variant 'outlined'
+                        if ($environmentMedia -eq 'CredSsp') {
+                            New-UDChip -Label 'Media over CredSSP' -Size 'small' -Variant 'outlined'
+                        }
                         New-UDChip -Label $(if ($environmentProfile.SettingCount) { "$($environmentProfile.SettingCount) settings" } else { 'no settings' }) -Size 'small' -Color 'primary' -Variant 'outlined'
                         New-UDChip -Label "$($environmentProfile.DefinitionCount) definition(s)" -Size 'small' -Variant 'outlined'
                     }
                     New-UDStack -Direction 'row' -Spacing 1 -Children {
                         New-UDButton -Text $settingsButtonText -Variant 'contained' -Size 'small' -OnClick { Invoke-UDRedirect -Url "/profile-settings/environment/$environmentId" }
                         if ($canEdit) {
-                            New-UDButton -Text 'Name and media' -Variant 'outlined' -Size 'small' -OnClick {
-                                Show-UDModal -Header { New-UDTypography -Text "Name and media of $environmentName" -Variant 'h6' } -Content {
+                            New-UDButton -Text 'Rename' -Variant 'outlined' -Size 'small' -OnClick {
+                                Show-UDModal -Header { New-UDTypography -Text "Rename $environmentName" -Variant 'h6' } -Content {
                                     New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
                                         New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
                                         New-UDTextbox -Id 'editEnvironmentName' -Label 'Name' -Variant 'outlined' -Value $environmentName -FullWidth
-                                        New-UDSelect -Id 'editEnvironmentMedia' -Label 'Setup media' -Variant 'outlined' -DefaultValue $environmentMedia -FullWidth -Option {
-                                            New-UDSelectOption -Name 'Copy the media to the node' -Value 'Copy'
-                                            New-UDSelectOption -Name 'Read the media from the share with CredSSP' -Value 'CredSsp'
-                                        }
                                     }
                                 } -Footer {
                                     New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
                                     New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
                                         try {
-                                            $saved = Set-SqlWizardAppProfile -Kind Environment -Id $environmentId -Name ([string](Get-UDElement -Id 'editEnvironmentName').value) -MediaMode ([string](Get-UDElement -Id 'editEnvironmentMedia').value) -Confirm:$false
-                                            Show-UDToast -Message "Saved the environment profile $($saved.Name)."
+                                            $saved = Set-SqlWizardAppProfile -Kind Environment -Id $environmentId -Name ([string](Get-UDElement -Id 'editEnvironmentName').value) -Confirm:$false
+                                            Show-UDToast -Message "Renamed the environment profile to $($saved.Name)."
                                             Hide-UDModal
                                             Sync-UDElement -Id 'profilesView'
                                         }
                                         catch {
-                                            Show-UDToast -Message "The profile was not saved: $($_.Exception.Message)" -Duration 10000
+                                            Show-UDToast -Message "The profile was not renamed: $($_.Exception.Message)" -Duration 10000
                                         }
                                     }
                                 }

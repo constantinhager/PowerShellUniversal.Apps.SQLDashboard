@@ -13,7 +13,9 @@ function Get-SqlWizardAppProfileEditor {
         inherits from its environment profile and then from the baseline,
         an environment from the baseline. CanEdit tells whether the caller
         may save: a PSU Administrator, or for a customer's profile the role
-        <Customer>-Admin (plan P30). A profile of a customer the caller has
+        <Customer>-Admin (plan P30). An environment profile also carries its
+        MediaMode, Copy or CredSsp, which the editor shows with step 2; it is
+        empty for the other layers. A profile of a customer the caller has
         no role for, or of a deactivated customer, is not found.
 
     .PARAMETER Kind
@@ -49,6 +51,7 @@ function Get-SqlWizardAppProfileEditor {
     $baselineSettings = (Get-SqlWizardBaselineProfile -Context $context).Settings
     $parentSettings = @{}
     $parentName = ''
+    $mediaMode = ''
 
     if ($Kind -eq 'Baseline') {
         $name = 'Baseline'
@@ -76,6 +79,9 @@ function Get-SqlWizardAppProfileEditor {
         $name = $target.Name
         $settings = $target.Settings
         $customerId = $environmentProfile.CustomerId
+        if ($Kind -eq 'Environment') {
+            $mediaMode = [string]$environmentProfile.MediaMode
+        }
         $path = "Profiles > $($environmentProfile.CustomerName) > $($environmentProfile.Name)"
         if ($Kind -eq 'Site') {
             $path = "$path > $name"
@@ -114,6 +120,7 @@ function Get-SqlWizardAppProfileEditor {
         CustomerId = $customerId
         Path       = $path
         CanEdit    = $canEdit
+        MediaMode  = $mediaMode
         SetCount   = @($fields | Where-Object -Property IsSet).Count
         Fields     = @($fields)
     }

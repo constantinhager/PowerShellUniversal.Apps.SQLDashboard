@@ -23,7 +23,11 @@ tlsThumbprint; Environment = the other 23; Baseline = all 30). New:
 Get-SqlWizardAppProfileEditor, Get-SqlWizardAppProfileEditorInput,
 Show-SqlWizardAppProfileEditor, Set-SqlWizardAppProfileSetting -Values;
 Get-SqlWizardAppProfile adds SettingCount/SettingSummary; Show-...Setting
-Table/Dialog removed. Pester gotcha: a mock of a real PSU command runs in
+Table/Dialog removed. Owner check 2: overview, site editor, baseline, and reader view OK; the
+Setup media select in the new-environment dialog confused, so adding asks
+only for the name and the media mode (Copy/CredSsp) is a radio row at the
+end of the environment editor's step 2 card (editor.MediaMode, saved with
+Set-SqlWizardAppProfile); the chip shows only for CredSSP. Pester gotcha: a mock of a real PSU command runs in
 the module scope and its parameters (New-UDCard -Title) shadow the
 caller's variables in child scriptblocks; avoid such names. Next: deploy
 to LAB, owner check, then slice 3.
