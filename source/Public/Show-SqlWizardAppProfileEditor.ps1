@@ -169,15 +169,38 @@ function Show-SqlWizardAppProfileEditor {
                             }
                             'Account' {
                                 $account = if ($value -is [System.Collections.IDictionary]) { $value } else { @{} }
-                                New-UDStack -Direction 'column' -Spacing 1 -Children {
-                                    New-UDSelect -Id "$fieldId-type" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -DefaultValue $(if ($account['type']) { [string]$account['type'] } else { 'inherit' }) -Option {
-                                        New-UDSelectOption -Name '(inherit)' -Value 'inherit'
-                                        New-UDSelectOption -Name 'gMSA' -Value 'Gmsa'
-                                        New-UDSelectOption -Name 'Domain user, password from a secret' -Value 'DomainUser'
-                                        New-UDSelectOption -Name 'Virtual account (standalone only)' -Value 'Virtual'
+                                $accountType = if ($account['type']) { [string]$account['type'] } else { 'inherit' }
+                                $accountName = [string]$account['name']
+                                $accountSecret = [string]$account['secretName']
+                                $accountFieldId = $fieldId
+                                New-UDSelect -Id "$fieldId-type" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -DefaultValue $accountType -Option {
+                                    New-UDSelectOption -Name '(inherit)' -Value 'inherit'
+                                    New-UDSelectOption -Name 'gMSA' -Value 'Gmsa'
+                                    New-UDSelectOption -Name 'Domain user, password from a secret' -Value 'DomainUser'
+                                    New-UDSelectOption -Name 'Virtual account (standalone only)' -Value 'Virtual'
+                                } -OnChange {
+                                    # Show only the fields the chosen type uses; keep what was typed so far.
+                                    $chosenType = [string]$EventData
+                                    $typedName = try { (Get-UDElement -Id "$accountFieldId-name").value } catch { $null }
+                                    $typedSecret = try { (Get-UDElement -Id "$accountFieldId-secretName").value } catch { $null }
+                                    if ($null -eq $typedName) { $typedName = $accountName }
+                                    if ($null -eq $typedSecret) { $typedSecret = $accountSecret }
+                                    Set-UDElement -Id "$accountFieldId-fields" -Content {
+                                        if ($chosenType -in 'Gmsa', 'DomainUser') {
+                                            New-UDTextbox -Id "$accountFieldId-name" -Variant 'outlined' -FullWidth -Placeholder $(if ($chosenType -eq 'Gmsa') { 'gMSA: DOMAIN\name$' } else { 'Account: DOMAIN\name' }) -Value ([string]$typedName)
+                                        }
+                                        if ($chosenType -eq 'DomainUser') {
+                                            New-UDTextbox -Id "$accountFieldId-secretName" -Variant 'outlined' -FullWidth -Placeholder 'Name of the password secret' -Value ([string]$typedSecret)
+                                        }
                                     }
-                                    New-UDTextbox -Id "$fieldId-name" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -Placeholder 'Account: DOMAIN\name$ or DOMAIN\name' -Value ([string]$account['name'])
-                                    New-UDTextbox -Id "$fieldId-secretName" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -Placeholder 'Password secret (domain user only)' -Value ([string]$account['secretName'])
+                                }
+                                New-UDElement -Tag 'div' -Id "$fieldId-fields" -Attributes @{ style = @{ display = 'flex'; flexDirection = 'column'; gap = '8px'; marginTop = '8px' } } -Content {
+                                    if ($accountType -in 'Gmsa', 'DomainUser') {
+                                        New-UDTextbox -Id "$fieldId-name" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -Placeholder $(if ($accountType -eq 'Gmsa') { 'gMSA: DOMAIN\name$' } else { 'Account: DOMAIN\name' }) -Value $accountName
+                                    }
+                                    if ($accountType -eq 'DomainUser') {
+                                        New-UDTextbox -Id "$fieldId-secretName" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -Placeholder 'Name of the password secret' -Value $accountSecret
+                                    }
                                 }
                             }
                             default {

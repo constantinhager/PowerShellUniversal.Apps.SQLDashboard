@@ -15,13 +15,16 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
         New-UDTypography -Text 'Profiles' -Variant 'h5'
         New-UDTypography -Text 'Defaults of the wizard in layers: the baseline of the whole service, then the environment profile, such as Dev or Prod, then the site profile, such as a data center or a domain. An install definition overrides them all. Changes apply to the next version a definition saves; saved versions keep what they were saved with.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
         if ($customers.Count -gt 1) {
-            New-UDSelect -Id 'profileCustomer' -Label 'Customer' -Variant 'outlined' -DefaultValue $Session:SqlWizardProfileCustomerId -Option {
-                foreach ($customer in $customers) {
-                    New-UDSelectOption -Name $customer.Name -Value $customer.Id
+            # The outlined label sits above the box; the margin keeps it off the text.
+            New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '20px'; maxWidth = '320px' } } -Content {
+                New-UDSelect -Id 'profileCustomer' -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $Session:SqlWizardProfileCustomerId -Option {
+                    foreach ($customer in $customers) {
+                        New-UDSelectOption -Name $customer.Name -Value $customer.Id
+                    }
+                } -OnChange {
+                    $Session:SqlWizardProfileCustomerId = $EventData
+                    Sync-UDElement -Id 'profilesView'
                 }
-            } -OnChange {
-                $Session:SqlWizardProfileCustomerId = $EventData
-                Sync-UDElement -Id 'profilesView'
             }
         }
     }

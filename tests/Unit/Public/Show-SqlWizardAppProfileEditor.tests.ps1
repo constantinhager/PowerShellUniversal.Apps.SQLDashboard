@@ -16,7 +16,8 @@ BeforeAll {
         'New-UDButton'       = { param ($Text, $Variant, $OnClick) }
         'New-UDRadioGroup'   = { param ($Id, $Value, [switch]$Disabled, $Sx, $Children) }
         'New-UDRadio'        = { param ($Label, $Value) }
-        'New-UDSelect'       = { param ($Id, $Variant, [switch]$FullWidth, [switch]$Multiple, [switch]$Checkbox, [switch]$Disabled, $DefaultValue, $Option) }
+        'New-UDSelect'       = { param ($Id, $Variant, [switch]$FullWidth, [switch]$Multiple, [switch]$Checkbox, [switch]$Disabled, $DefaultValue, $Option, $OnChange) }
+        'New-UDElement'      = { param ($Tag, $Id, $Attributes, $Content) }
         'New-UDSelectOption' = { param ($Name, $Value) }
         'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value) }
     }
@@ -31,6 +32,7 @@ BeforeAll {
         'New-UDRadio'        = { }
         'New-UDSelect'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Select'; Id = $Id; Value = $DefaultValue; Options = @(& $Option); Disabled = [bool]$Disabled }) }
         'New-UDSelectOption' = { $Value }
+        'New-UDElement'      = { & $Content }
         'New-UDTextbox'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Textbox'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
     }
     $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
@@ -41,7 +43,7 @@ BeforeAll {
     }
 
     function New-TestEditor {
-        param ([bool]$CanEdit, [string]$MediaMode = '')
+        param ([bool]$CanEdit, [string]$MediaMode = '', [System.Collections.IDictionary]$Account)
         $field = {
             param ($Step, $Name, $Kind, $IsSet, $Value, $Inherited, $Choices)
             [pscustomobject]@{
@@ -65,6 +67,9 @@ BeforeAll {
                 & $field 6 'registerSpn' 'Boolean' $false $null 'Yes' $null
                 & $field 6 'openFirewall' 'Boolean' $true $false '' $null
                 & $field 8 'optionalTools' 'ChoiceList' $true @() '' @('WhoIsActive')
+                if ($Account) {
+                    & $field 4 'engineAccount' 'Account' ($Account.Count -gt 0) $Account '' @('Gmsa', 'DomainUser', 'Virtual')
+                }
             )
         }
     }
@@ -132,6 +137,19 @@ Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
         Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
 
         @($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileMediaMode') | Should -BeNullOrEmpty
+    }
+
+    It 'Shows for an account of type <Type> only the fields <Fields>' -ForEach @(
+        @{ Type = 'Gmsa'; Account = @{ type = 'Gmsa'; name = 'LAB\sqlsvc$' }; Fields = @('profileSetting-engineAccount-name') }
+        @{ Type = 'DomainUser'; Account = @{ type = 'DomainUser'; name = 'LAB\sqlsvc'; secretName = 'sqlsvc' }; Fields = @('profileSetting-engineAccount-name', 'profileSetting-engineAccount-secretName') }
+        @{ Type = 'Virtual'; Account = @{ type = 'Virtual' }; Fields = @() }
+        @{ Type = 'inherit'; Account = @{}; Fields = @() }
+    ) {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true -Account $Account) -BackUrl '/profiles'
+
+        ($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileSetting-engineAccount-type').Value | Should -Be $Type
+        $shown = @($global:SqlWizardTestControls | Where-Object -Property Id -Like 'profileSetting-engineAccount-*' | Where-Object -Property Id -NE 'profileSetting-engineAccount-type' | ForEach-Object -Process { $_.Id })
+        ($shown -join ',') | Should -Be ($Fields -join ',')
     }
 
     It 'Offers Cancel and Save to an editor' {
