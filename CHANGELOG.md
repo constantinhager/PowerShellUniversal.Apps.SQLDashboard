@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MIT license; the module manifest links the project and the license and
   carries the Gallery tags `app` and `PowerShellUniversal` that the official
   PSU apps use.
+- Logo: the wizard's stepper leading to a database, with the wordmark
+  "SQL Dashboard" (`assets/`). The README header shows the wordmark in a
+  light and a dark variant instead of the text title, and the manifest's
+  `IconUri` points at `assets/icon-256.png` for the PowerShell Gallery.
 - Sampler module scaffold with build, test, GitVersion, and Azure Pipelines
   configuration.
 - `New-UDSQLDashboardApp` returns the app with a start page.

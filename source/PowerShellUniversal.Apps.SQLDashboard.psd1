@@ -105,7 +105,7 @@ PrivateData = @{
         ProjectUri = 'https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard'
 
         # A URL to an icon representing this module.
-        # IconUri = ''
+        IconUri = 'https://raw.githubusercontent.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/main/assets/icon-256.png'
 
         # ReleaseNotes of this module
         ReleaseNotes = ''

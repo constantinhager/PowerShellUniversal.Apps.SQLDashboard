@@ -1,12 +1,24 @@
-# PowerShellUniversal.Apps.SQLDashboard
+<!-- markdownlint-disable MD033 MD041 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="assets/logo-wordmark-dark.png">
+  <img align="left" width="300" alt="SQL Dashboard logo"
+       src="assets/logo-wordmark-light.png">
+</picture>
+<!-- markdownlint-enable MD033 -->
+
+**PowerShellUniversal.Apps.SQLDashboard** is a SQL Server install wizard
+for PowerShell Universal. The app collects SQL Server install definitions
+and generates install packages that run on a run host in the target
+network.
 
 [![CI](https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/constantinhager/PowerShellUniversal.Apps.SQLDashboard/actions/workflows/ci.yml)
 [![PowerShell Gallery](https://img.shields.io/powershellgallery/v/PowerShellUniversal.Apps.SQLDashboard?include_prereleases&label=PowerShell%20Gallery)](https://www.powershellgallery.com/packages/PowerShellUniversal.Apps.SQLDashboard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-SQL Server install wizard for PowerShell Universal. The app collects SQL
-Server install definitions and generates install packages that run on a run
-host in the target network.
+<!-- markdownlint-disable MD033 -->
+<br clear="left">
+<!-- markdownlint-enable MD033 -->
 
 ## Status
 

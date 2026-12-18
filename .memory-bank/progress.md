@@ -366,3 +366,8 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   older-SSMS update. Phase 1 acceptance table fully passed.
 - 2026-12-18: repo pushed to GitHub (public); CI moved to GitHub Actions with
   Sampler.GitHubTasks (GitHub release) and Gallery publish; MIT license.
+- 2026-12-18: logo (concept B, stepper leading to a database, wordmark "SQL
+  Dashboard"); library set SD in C:\Users\const\Downloads\Logos\SQLDashboard
+  (source\brand.psd1 + glyph SVGs); repo copies in assets/, README header,
+  manifest IconUri (raw GitHub URL on main). Edge screenshot needs a wait
+  loop after the launcher returns (skill renderer lacks it).
