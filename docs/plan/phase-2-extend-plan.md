@@ -11,7 +11,7 @@ still hold.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.3: open questions answered 2026-12-18; P24 and P26 confirmed, P16 to P23, P25, and P27 proposed |
+| Status | Draft 0.4: decisions P16 to P27 confirmed 2026-12-18; P28 proposed |
 | Date | 2026-12-18 |
 | Specification | Draft 0.15 |
 | Phase | 2, extend |
@@ -91,6 +91,8 @@ verification channels. It stays on the standalone topology.
 - Node inventory as a signed result: SSMS version, tool versions, and SQL
   Server build per node, uploaded by hand and shown per customer.
 - A required SSMS version per customer, overriding the global one.
+- Role members by Windows group, OpenID Connect group claim, or name, so
+  an MSP outside the customer's AD can assign people (P28).
 - Email when every request of a definition is `Verified` or `Attested`
   (Q24).
 
@@ -113,22 +115,23 @@ starts.
 
 | # | Decision | Why | Status |
 | --- | --- | --- | --- |
-| P16 | Environment and site profiles get an admin page under **Administration > Profiles**; profile settings use the same answer names and validation as the wizard | Policies and execution modes live on profiles, and phase 1 has no way to edit them | Proposed |
-| P17 | A policy is data, never code: a setting name, a type, and a value, list, or range, plus a message. The engine evaluates it on the effective configuration of every node after the merge | No script runs inside the app's process; policies stay reviewable and testable as table rows | Proposed |
-| P18 | The app never imports or runs code from a step module. It reads `step.psd1` with `Import-PowerShellDataFile`, checks each script with the PowerShell parser and PSScriptAnalyzer, and copies the files into its step cache. Only the package runs step code, on the run host | A step module is third-party code; keeping it out of the PSU process keeps the app and other customers' data safe | Proposed |
-| P19 | The step cache is `%ProgramData%\SqlInstallWizard\steps\<Module>\<Version>`, under the data folder's ACL; a cached version is never changed, only retired | Rule G2: an old definition version regenerates the same package from the same files | Proposed |
-| P20 | Phase 2 runs custom steps with `Scope` `EveryNode` or `FirstNode`; `Cluster` waits for phase 3 | Standalone definitions have no cluster | Proposed |
-| P21 | Without a pipeline, the package itself is the gate: `Install-SqlServer.ps1` runs the prerequisites stage first and stops with exit code 2 and the list of open requests when one is not fulfilled; `-CheckOnly` runs only that stage and writes a signed result file | Matches the spec's pipeline flow (S1) on the run host of P8, so phase 4 only moves the same stage into a pipeline job | Proposed |
-| P22 | Owner teams are defined per customer (for example `AD`, `Network`); adding one creates the PSU role `<Customer>-OwnerTeam-<Team>`, mapped to an identity group, the same way as the customer roles (P9) | Owner team members must see only their own customer's and team's requests | Proposed |
-| P23 | The direct channel runs only checks that ship with the app (gMSA exists and its retrieval principals, SPN holder), with the `ActiveDirectory` module on the PSU host as the PSU service account; checks of custom steps are verified by the package's check-only run and the manual upload | Follows P18: no step module code in the PSU process; the PSU service account reads AD without extra rights | Proposed |
+| P16 | Environment and site profiles get an admin page under **Administration > Profiles**; profile settings use the same answer names and validation as the wizard | Policies and execution modes live on profiles, and phase 1 has no way to edit them | Confirmed |
+| P17 | A policy is data, never code: a setting name, a type, and a value, list, or range, plus a message. The engine evaluates it on the effective configuration of every node after the merge | No script runs inside the app's process; policies stay reviewable and testable as table rows | Confirmed |
+| P18 | The app never imports or runs code from a step module. It reads `step.psd1` with `Import-PowerShellDataFile`, checks each script with the PowerShell parser and PSScriptAnalyzer, and copies the files into its step cache. Only the package runs step code, on the run host | A step module is third-party code; keeping it out of the PSU process keeps the app and other customers' data safe | Confirmed |
+| P19 | The step cache is `%ProgramData%\SqlInstallWizard\steps\<Module>\<Version>`, under the data folder's ACL; a cached version is never changed, only retired | Rule G2: an old definition version regenerates the same package from the same files | Confirmed |
+| P20 | Phase 2 runs custom steps with `Scope` `EveryNode` or `FirstNode`; `Cluster` waits for phase 3 | Standalone definitions have no cluster | Confirmed |
+| P21 | Without a pipeline, the package itself is the gate: `Install-SqlServer.ps1` runs the prerequisites stage first and stops with exit code 2 and the list of open requests when one is not fulfilled; `-CheckOnly` runs only that stage and writes a signed result file | Matches the spec's pipeline flow (S1) on the run host of P8, so phase 4 only moves the same stage into a pipeline job | Confirmed |
+| P22 | Owner teams are optional and defined per customer (for example `AD`, `Network`). A customer without owner teams works as in phase 1: every step runs as `Execute` or `Verify`, and the profile page offers `Handoff` only for a team that exists. Adding a team creates the PSU role `<Customer>-OwnerTeam-<Team>` (P9), whose members are set as in P28; removing a team without open requests removes its role | Many customers, above all small ones and MSP customers whose MSP holds every right, need no handoff at all; roles exist only where a team does | Confirmed |
+| P23 | The direct channel is offered only for a site whose PSU host sits in the customer environment with line of sight to its domain; the profile page tests an AD query when an administrator chooses it. It runs only checks that ship with the app (gMSA exists and its retrieval principals, SPN holder), with the `ActiveDirectory` module on the PSU host as the PSU service account; checks of custom steps are verified by the package's check-only run and the manual upload. MSP customers without line of sight use the manual channel until the pipeline channel (phase 4) and the relay (phase 5) | Follows P18: no step module code in the PSU process; the PSU service account reads AD without extra rights; nothing connects into a customer network | Confirmed |
 | P24 | Results are signed with HMAC-SHA256 per environment and channel, as spec rule V2 says. For the manual channel, the profile page creates the key and shows it once to an administrator, who stores it in the run host's SecretManagement vault under a fixed name; the key never travels by email or ticket (O1). PSU keeps it in its secret vault. A key is valid for 90 days. The profile page shows for every key when it was created and when it expires, with the days left; from 14 days before the expiry it shows a warning, also on the start page for administrators, and sends one email when mail is set up (P27). Rotating creates a new key, shown once; PSU accepts the old key for 7 more days, but never after its expiry. PSU refuses results signed with an expired key and keeps nonces for 24 hours plus a margin, so a replay is refused (V3) | The owner prefers the shared key, shown once, to a key pair (decision 2026-12-18); a visible expiry makes the manual rotation hard to miss | Confirmed |
-| P25 | Node inventory travels as a signed result of the type `Inventory`, written by every package run next to its logs and uploaded on the owner team page or the new inventory view | One format, one validation path, and the same route the relay takes in phase 5 (Q37) | Proposed |
+| P25 | Node inventory travels as a signed result of the type `Inventory`, written by every package run next to its logs and uploaded on the owner team page or the new inventory view | One format, one validation path, and the same route the relay takes in phase 5 (Q37) | Confirmed |
 | P26 | The required SSMS version can be set per customer; without one, the global version on the Software page applies. No version per environment | Customers update SSMS at different speeds; the package already records one required version per node (answer to Q2-5) | Confirmed |
-| P27 | Email goes through an SMTP server set by an administrator (`SqlInstallWizard.Mail.*` settings: server, port, STARTTLS, sender, optional credential by secret name) with .NET `SmtpClient`; without settings, the app shows the notice on the start page only. LAB2 adds a test SMTP server; a mail server for customers is still to be chosen | PSU has no mail service for apps, and no mail server exists yet (answer to Q2-4) | Proposed |
+| P27 | Email goes through an SMTP server set by an administrator (`SqlInstallWizard.Mail.*` settings: server, port, STARTTLS, sender, optional credential by secret name) with .NET `SmtpClient`; without settings, the app shows the notice on the start page only. LAB2 adds a test SMTP server; a mail server for customers is still to be chosen | PSU has no mail service for apps, and no mail server exists yet (answer to Q2-4) | Confirmed |
+| P28 | Every role the app creates (`<Customer>-Reader`, `-Author`, `-StepMaintainer`, `-OwnerTeam-<Team>`) has a member list that mixes three kinds: a Windows group (`DOMAIN\Group` or SID), for a PSU host that sees the customer's or the MSP's directory; a group claim of the OpenID Connect provider PSU signs in with, such as an Entra ID group object ID in the `groups` claim; and single users by the name PSU signs them in with (`DOMAIN\user` or the user principal name). The customer access check (spec A6) grants a role when any member matches the signed-in user, so an MSP that is not in the customer's AD assigns its own staff by name or by Entra ID group. The app's base role `SqlWizard-User` still needs a PSU role mapping for the same people; the customers page shows the PSU setting to copy | The MSP perspective: an MSP's PSU is rarely joined to the customer's AD, and phase 1 accepted only one group per role (owner's request 2026-12-18) | Proposed |
 
 ## Open questions
 
-The owner answered all five questions on 2026-12-18.
+The owner answered Q2-1 to Q2-5 on 2026-12-18; Q2-6 is open.
 
 | # | Question | Answer |
 | --- | --- | --- |
@@ -137,16 +140,19 @@ The owner answered all five questions on 2026-12-18.
 | Q2-3 | Which handoff steps does phase 2 need beyond gMSA creation and SPN registration? | None; gMSA creation and SPN registration are enough |
 | Q2-4 | Is an SMTP relay available to the PSU host on LAB and at the first customer? | Not yet; one is needed. LAB2 installs a test SMTP server, and P27 keeps the server a setting |
 | Q2-5 | Is a required SSMS version per environment also needed, or is per customer enough? | Per customer (P26) |
+| Q2-6 | Is an Entra ID tenant available where an app registration for the LAB PSU host may be created, to test P28's group claims? | Open; asked 2026-12-18. Without one, WP20 is proven with Windows groups and named users, and the claim kind with unit tests only |
 
 ## Roles
 
 Phase 2 adds two of the specification's customer roles. Both are created by
-the app inside PSU, like `<Customer>-Reader` and `<Customer>-Author`.
+the app inside PSU, like `<Customer>-Reader` and `<Customer>-Author`, and
+every one of these roles takes members as Windows groups, OpenID Connect
+group claims, or named users (P28).
 
 | Role | Can do | Created when |
 | --- | --- | --- |
 | `<Customer>-StepMaintainer` | Enable, deprecate, and retire step versions for the customer | The customer is added, or on first start after the upgrade for existing customers |
-| `<Customer>-OwnerTeam-<Team>` | See and fulfil the own team's requests, upload results, mark requests done | The owner team is added on the profiles page |
+| `<Customer>-OwnerTeam-<Team>` | See and fulfil the own team's requests, upload results, mark requests done | An owner team is added on the profiles page; a customer without owner teams has none (P22) |
 
 Only `Administrator` imports step versions, edits profiles and policies, and
 manages owner teams. Deactivating a customer (P15) removes these roles too.
@@ -165,6 +171,7 @@ flowchart LR
     wp17["WP17 Inventory<br/>SSMS per customer"]
     wp18["WP18 Email"]
     lab2["LAB2<br/>AD team, step feed"]
+    wp20["WP20 Role members<br/>groups, claims, users"]
     wp19["WP19 Acceptance<br/>on LAB"]
 
     wp10 --> wp11
@@ -172,6 +179,7 @@ flowchart LR
     wp12 --> wp13
     wp13 --> wp14
     wp14 --> wp15 --> wp16
+    wp20 --> wp15
     wp16 --> wp17
     wp15 --> wp18
     lab2 --> wp12
@@ -181,13 +189,15 @@ flowchart LR
     wp18 --> wp19
 ```
 
-WP10 and WP12 do not depend on each other, so a second engineer can start
-the step library while the profiles page is built.
+WP10, WP12, and WP20 do not depend on each other, so a second engineer can
+start the step library or the role members while the profiles page is
+built.
 
 | WP | Content | Size | Exit criterion |
 | --- | --- | --- | --- |
-| LAB2 | Extend the lab: an AD team group and user with the rights to create gMSAs and register SPNs, a SQL deploy identity without those rights, a step module `SqlInstallSteps.Lab` with one real step (for example a Defender exclusion for the data folders) published to the lab feed, and a test SMTP server (for example smtp4dev) on the PSU host that keeps every mail for inspection | S | The step module installs from the feed with `Save-PSResource`; the SQL deploy identity gets *access denied* on `New-ADServiceAccount` and `Set-ADServiceAccount -ServicePrincipalNames` |
+| LAB2 | Extend the lab: an AD team group and user with the rights to create gMSAs and register SPNs, a SQL deploy identity without those rights, a step module `SqlInstallSteps.Lab` with one real step (for example a Defender exclusion for the data folders) published to the lab feed, a test SMTP server (for example smtp4dev) on the PSU host that keeps every mail for inspection, and a lab user who is in none of the customer's groups | S | The step module installs from the feed with `Save-PSResource`; the SQL deploy identity gets *access denied* on `New-ADServiceAccount` and `Set-ADServiceAccount -ServicePrincipalNames` |
 | WP10 | Profiles admin page (P16): environment and site profiles per customer, their settings with the wizard's validation, media mode, the verification channel per site, and the execution mode per owner team per environment; migration for the new columns | M | An administrator creates, edits, and renames profiles; a member of another customer sees none of them; step 1 offers the customer's sites and stores the choice; the merge preview and step 10 show values from the environment and site layers; definitions without a site keep working |
+| WP20 | Role members (P28): a member list per app-created role with Windows groups, OpenID Connect group claims, and named users; the customers page edits it, migrating each phase 1 group into the list; the customer access check matches all three kinds | M | On LAB, a user outside the customer's groups gets Author by name and loses it when removed; a Windows group member keeps working as in phase 1; with an Entra ID tenant (Q2-6), a member of the mapped Entra ID group gets Reader |
 | WP11 | Policy engine (P17) and policy editor on the profiles page; evaluation per node after the merge; step 10 lists every violation with policy, setting, value, and the layer that set it; **Generate** and the package API refuse a definition with a violation | M | Table-driven tests cover every policy type on every layer; spec criterion 4 passes with a Prod environment that forbids mixed-mode authentication |
 | WP12 | Step library page (P18, P19): register sources (repository name or folder), find and import a module version, validate every step (manifest fields, `Idempotent = $true`, `Test-`/`Set-` functions found by the parser, PSScriptAnalyzer, secret scan), cache, hash, status `Imported`, `Deprecated`, `Retired`; the disabled sample step; `StepMaintainer` role | L | Importing `SqlInstallSteps.Lab` 1.0.0 from the LAB feed makes its step available without an app restart (spec criterion 6); a module with a step missing `Set-` or with `Idempotent = $false` is refused with the reason; a retired version stays in old packages |
 | WP13 | Wizard step 9: pick enabled steps, order them within their phase, set the mode and the parameters from the typed manifest; step 10 shows them; the generator copies each pinned step version into `Steps/`; the orchestrator resolves `DependsOn`, `Order`, `Scope = 'FirstNode'`, and `RequiresReboot` | L | A definition with the lab step generates the same content hash twice; the package runs the step on LAB, and a second run changes nothing; a dependency cycle is refused in step 9 |
@@ -215,7 +225,8 @@ phase 1 migrations; existing rows keep working without a manual step.
 | `StepVersion` | Add `Status`, `Manifest` (JSON), `CachePath`, `ImportedAt`, `ImportedBy` |
 | `CustomerStepVersion` | New: which step versions a customer has enabled |
 | `StepSelection` | Add `Mode`, `Order`, `Parameters` (JSON) |
-| `OwnerTeam` | New: `Id`, `CustomerId`, `Name`, `IdentityGroup` |
+| `OwnerTeam` | New: `Id`, `CustomerId`, `Name` |
+| `RoleMember` | New: `RoleName`, `Kind` (`WindowsGroup`, `Claim`, `User`), `ClaimType`, `Value`; filled from `CustomerRole.IdentityGroup` by the migration |
 | `PrerequisiteRequest` | New: `Id`, `DefinitionVersionId`, `StepName`, `OwnerTeamId`, `Status`, `Objects` (JSON), `CreatedAt`, `LastCheckedAt` |
 | `RequestEvent` | New: `RequestId`, `At`, `Source`, `Message` |
 | `SigningKey` | New: `Id`, `SiteProfileId`, `Channel`, `SecretName` (the key itself stays in the PSU vault), `CreatedAt`, `CreatedBy`, `ExpiresAt`, `ReplacedAt`, `RevokedAt` |
@@ -278,6 +289,7 @@ Phase 2 is accepted when the specification's criteria below pass on LAB:
 | 10, without tickets: with the direct channel a request turns `Verified` within 15 minutes after the AD object exists, without anyone touching the app | WP16 on LAB; the ticket part follows in phase 5 |
 | 16: a wrong signature, unknown package hash, or reused nonce is refused; a valid upload sets `Verified` | WP16 unit tests and an upload on LAB |
 | 17, extended: a member of one customer's roles sees no requests, results, owner teams, inventory, or step enablement of another customer | WP15 and WP16 tests with two customers |
+| Phase 2 addition: a role member added by name or by group claim gets the role's access without the customer's AD | WP20 on LAB |
 | Phase 2 addition: an uploaded inventory shows each node's SSMS version against the customer's required version | WP17 on LAB |
 | Phase 1 criteria 1, 2, 3, 7, 11: unchanged | A rerun of the phase 1 LAB packages with the phase 2 build changes nothing |
 

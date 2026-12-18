@@ -388,3 +388,8 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   shown once (confirmed), plus the dashboard must show each key's creation
   and expiry date with a warning from 14 days before (spec V2, Draft 0.15;
   plan draft 0.3, table SigningKey).
+- 2026-12-18: phase 2 plan draft 0.4: P16-P27 confirmed. P22 owner teams
+  optional (no team = phase 1 behavior). New P28 (proposed): role members
+  per app role as Windows group, OIDC group claim (Entra ID), or named user,
+  for MSPs outside the customer's AD; WP20 Role members. P23: direct
+  channel only with line of sight. Open Q2-6: Entra ID tenant for LAB.

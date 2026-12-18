@@ -14,7 +14,7 @@ PowerShell Gallery and GitHub Releases, with the preview 0.2.0-preview0001
 before it; changelog PR #2 merged (b72effe); branches ai/ci-release and
 updateChangelogAfterv0.2.0 deleted. Logo (assets/, IconUri) and the new
 user README (old one in docs/administration-guide.md) are in 0.2.0.
-Phase 2 plan draft 0.3 on `ai/phase-2-plan`
+Phase 2 plan draft 0.4 on `ai/phase-2-plan`
 (docs/plan/phase-2-extend-plan.md): WP10-WP19, decisions P16-P27
 proposed, open questions Q2-1 to Q2-5 for the user. Next: user answers
 the open questions and confirms the decisions, then WP10 (profiles page)
