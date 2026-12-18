@@ -109,9 +109,8 @@ verification channels. It stays on the standalone topology.
 
 ## Plan decisions
 
-These decisions are not in the specification. They are proposed and need
-the owner's confirmation before the work package that depends on them
-starts.
+These decisions are not in the specification, except P24, which refines
+spec rule V2. The owner confirmed all of them on 2026-12-18.
 
 | # | Decision | Why | Status |
 | --- | --- | --- | --- |
