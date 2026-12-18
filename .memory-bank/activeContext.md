@@ -9,6 +9,19 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-18 (later): user design decision for SSMS: no path in step 8 (check
+box only), no SSMS install files in any package or on PSU; each customer
+keeps the layout on its own share (Customer.SsmsLayoutPath, migration 0004,
+set on the Software page) and the page offers a per-customer script that
+downloads the bootstrapper, checks the signature and builds/refreshes the
+layout. `ssmsPath` is a retired answer (`Get-SqlWizardAnswerName -Retired`).
+First LAB run of WP8-Gmsa-v2-EE2D4BF09664: SSMS install offline worked,
+but SQL (gMSA) started 2 min after the 3010 restart, so end-state tests
+failed; fixed with `Wait-SqlInstallInstanceService` after restarts.
+SQL2 and RUN1 still have NO default route (restore after the rerun:
+New-NetRoute 0.0.0.0/0 via 192.168.120.1 on 'SqlWizardLab 0'). Next: user
+sets the customer's share, regenerates, I revert SQL2 and rerun.
+
 2026-12-18: WP9 slices 2 (app) and 3 (package) built on `ai/wp9-ssms`,
 build green (1223 tests). Page Tool archives renamed Software (`/software`)
 with SSMS card (`Get-/Set-SqlWizardAppSsmsVersion`, table

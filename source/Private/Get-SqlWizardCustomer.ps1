@@ -55,7 +55,7 @@ function Get-SqlWizardCustomer {
             Allowed = ConvertTo-Json -InputObject @($access.Keys) -Compress
             Id      = if ($PSBoundParameters.ContainsKey('Id')) { $Id } else { $null }
         }
-        $rows = Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters         -CommandText 'SELECT Id, Name, CreatedAt, CreatedBy, DeactivatedAt, DeactivatedBy FROM Customer WHERE Id IN (SELECT value FROM json_each($Allowed)) AND ($Id IS NULL OR Id = $Id) ORDER BY Name;'
+        $rows = Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters         -CommandText 'SELECT Id, Name, CreatedAt, CreatedBy, DeactivatedAt, DeactivatedBy, SsmsLayoutPath FROM Customer WHERE Id IN (SELECT value FROM json_each($Allowed)) AND ($Id IS NULL OR Id = $Id) ORDER BY Name;'
 
         foreach ($row in $rows) {
             [pscustomobject]@{
@@ -68,6 +68,7 @@ function Get-SqlWizardCustomer {
                         CreatedBy     = $row.CreatedBy
                         DeactivatedAt = $row.DeactivatedAt
                         DeactivatedBy = $row.DeactivatedBy
+                        SsmsLayoutPath = $row.SsmsLayoutPath
             }
         }
     }

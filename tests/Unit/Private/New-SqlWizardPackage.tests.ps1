@@ -240,9 +240,10 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
     }
 
     # Last, because the required SSMS version it sets goes into every package generated afterwards.
-    Context 'Required SSMS version' {
+    Context 'Required SSMS version and layout share' {
         BeforeAll {
-            $script:ssmsVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Ssms' -AnswerOverride @{ installSsms = $true; ssmsPath = '\\fileserver\media\SSMS' }
+            # ssmsPath is a retired answer that an earlier app version saved; the package takes the customer's share instead.
+            $script:ssmsVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Ssms' -AnswerOverride @{ installSsms = $true; ssmsPath = '\\old\answer' }
         }
 
         It 'Refuses a definition that installs SSMS while no version is required, and leaves no package' {
@@ -253,10 +254,21 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             Test-Path -LiteralPath $failOutput | Should -BeFalse
         }
 
-        It 'Records the required version in every node, set by the administrator' {
+        It 'Refuses a definition that installs SSMS while the customer has no layout share' {
             InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
                 param ($Data)
                 $null = Set-SqlWizardSoftwareRequirement -Context $Data.Admin -Name 'SSMS' -Version '22.13.2' -Confirm:$false
+            }
+            $failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+
+            { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:ssmsVersion.Id -OutputPath $failOutput -TemplatePath $script:template } |
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*customer contoso has no SSMS layout share*Software page*'
+        }
+
+        It 'Records the required version and the customer''s layout share in every node' {
+            InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+                param ($Data)
+                $null = Set-SqlWizardCustomerSsmsLayout -Context $Data.Admin -Id $Data.ContosoId -Path '\\fileserver\media\SSMS' -Confirm:$false
             }
             $output = Join-Path -Path $TestDrive -ChildPath 'ssms-packages'
 
@@ -269,6 +281,7 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $node.Settings['ssmsPath'] | Should -Be '\\fileserver\media\SSMS'
             $node.Settings['ssmsRequiredVersion'] | Should -Be '22.13.2'
             $node.Origin['ssmsRequiredVersion'] | Should -Be 'Administrator'
+            $node.Origin['ssmsPath'] | Should -Be 'Customer'
         }
     }
 }

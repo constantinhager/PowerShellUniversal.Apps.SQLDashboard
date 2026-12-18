@@ -13,8 +13,9 @@ function New-SqlWizardPackage {
         modules, README.md, the files of the package template, Tools/<Tool>.zip
         for every optional tool a node chooses (generation stops when its
         archive is missing), the required SSMS version as ssmsRequiredVersion
-        in every node (generation stops when a node installs SSMS and no
-        version is set), and manifest.json with the content hash. Every rendered file is parsed
+        in every node and, when a node installs SSMS, the customer's SSMS
+        layout share as ssmsPath (generation stops when either is missing),
+        and manifest.json with the content hash. Every rendered file is parsed
         and scanned for secrets; any finding stops the generation and leaves
         no package. The staged folder is zipped to
         <DefinitionName>-v<Version>-<first 12 hash characters>.zip. When a
@@ -130,9 +131,20 @@ function New-SqlWizardPackage {
     }
 
     # Every node records the required SSMS version: the ManagementStudio step installs to it and every run reports against it.
+    # SSMS installs from the customer's own layout share; the install files never enter the package.
     $ssmsRequirement = Get-SqlWizardSoftwareRequirement -Context $Context -Name 'SSMS'
-    if (-not $ssmsRequirement -and @($configurations | Where-Object -FilterScript { $_.Settings['installSsms'] -eq $true }).Count -gt 0) {
-        throw [System.InvalidOperationException]::new('The package was not generated: the definition installs SSMS, and no required SSMS version is set. An administrator sets it on the Software page.')
+    if (@($configurations | Where-Object -FilterScript { $_.Settings['installSsms'] -eq $true }).Count -gt 0) {
+        if (-not $ssmsRequirement) {
+            throw [System.InvalidOperationException]::new('The package was not generated: the definition installs SSMS, and no required SSMS version is set. An administrator sets it on the Software page.')
+        }
+        $ssmsLayoutPath = (Get-SqlWizardCustomer -Context $Context -Id $definition.CustomerId).SsmsLayoutPath
+        if (-not $ssmsLayoutPath) {
+            throw [System.InvalidOperationException]::new("The package was not generated: the definition installs SSMS, and customer $($definition.CustomerName) has no SSMS layout share. An administrator sets it on the Software page.")
+        }
+        foreach ($configuration in $configurations) {
+            $configuration.Settings['ssmsPath'] = $ssmsLayoutPath
+            $configuration.Origin['ssmsPath'] = 'Customer'
+        }
     }
     if ($ssmsRequirement) {
         foreach ($configuration in $configurations) {

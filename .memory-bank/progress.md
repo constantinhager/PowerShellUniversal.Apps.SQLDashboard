@@ -349,3 +349,8 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   (Report/Attention on every status, not a change). Lessons: "Ssms" trips
   PSUseSingularNouns; template QA wants ASCII so the cert is PEM; Invoke-
   Command mocks need -RemoveParameterType Session. 1223 tests pass.
+- 2026-12-18: WP9 redesign after user review: step 8 check box only;
+  customer layout share + layout script on the Software page; install files
+  stay at the customer. Restart fix: wait for automatic instance services
+  after a node restart (gMSA services start late, NETLOGON 5719 at boot).
+  1260 tests pass.

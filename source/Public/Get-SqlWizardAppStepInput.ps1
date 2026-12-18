@@ -119,7 +119,6 @@ function Get-SqlWizardAppStepInput {
                     }
                 })
             $stepInput['installSsms'] = [bool](& $read 'wizard-installSsms' 'checked')
-            $stepInput['ssmsPath'] = & $read 'wizard-ssmsPath'
         }
     }
 

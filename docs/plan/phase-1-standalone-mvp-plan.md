@@ -407,7 +407,7 @@ is refused on save.
 | 5 | nodes: `Volumes` | Volume check per node: drive letter and size in GB for each drive the paths use; a node without volumes is not checked |
 | 6 | `tcpPort`, `openFirewall`, `tlsThumbprint`, `registerSpn` | Port 1024 to 65535 except 1434, 5985, 5986 |
 | 8 | `maxMemoryMB`, `maxDop`, `costThreshold`, `tempDbFileCount`, `tempDbFileSizeMB`, `errorLogCount`, `optionalTools` | Optional overrides within fixed ranges; max memory not above the smallest node |
-| 8 | `installSsms`, `ssmsPath` | Yes or no (default no); UNC path of the SSMS offline layout, required when `installSsms` is yes (WP9) |
+| 8 | `installSsms` | Yes or no (default no); the layout share comes from the customer, the required version from the Software page (WP9). `ssmsPath` is a retired answer: a saved version may hold it, and merge and validation skip it |
 
 ## Built-in steps for standalone
 
@@ -427,7 +427,7 @@ is refused on save.
 | `PostInstall` | Error logs | `Set-DbaErrorLogConfig` |
 | `PostInstall` | Restart the SQL service when a step set a restart flag | `Restart-DbaService` |
 | `PostInstall` | Optional tools | `Install-DbaMaintenanceSolution`, `Install-DbaWhoIsActive`, `Install-DbaFirstResponderKit` |
-| `PostInstall` | SSMS (WP9): install or update SSMS 22 from the layout when `installSsms`; on every node report the SSMS version and whether it is older than the required version | `vs_SSMS.exe --noWeb --quiet --wait --norestart`, `vs_SSMS.exe update --noWeb`, `vswhere.exe` |
+| `PostInstall` | ManagementStudio (WP9): install or update SSMS 22 from the customer's layout share when `installSsms`; on every node report the SSMS version and whether it is older than the required version | `vs_SSMS.exe --noWeb --quiet --wait --norestart`, `vs_SSMS.exe update --noWeb`, `vswhere.exe` |
 | `Validate` | End-state Pester tests and secret scan of the logs | `SqlServer.Tests.ps1` |
 
 Every step has a Test and a Set function. Set runs only when Test returns
@@ -684,7 +684,7 @@ of later phases:
 
 | Part | When | Why then |
 | --- | --- | --- |
-| Step 8 option `installSsms` and the layout path `ssmsPath` | WP9 | Same route as SQL Server media: the layout sits on the customer's share, which the run host reaches; the package stays small |
+| Step 8 check box `installSsms`; the layout share per customer on the Software page, with a script that creates or refreshes the layout in the customer network | WP9 | The install files stay at the customer (user decision 2026-12-18); the run host reaches the share; the package stays small |
 | Required SSMS version on the **Software** admin page (the Tool archives page renamed), checked against the release channel manifest at most once an hour, taken by the administrator or typed when PSU has no internet; Generate records it in the package | WP9 | PSU reaches Microsoft (Q8); a package pins the version like the tool archives |
 | Prerequisite: layout version against the required version | WP9 | Stops before setup, with the refresh command, instead of installing an old SSMS |
 | Step `ManagementStudio`: install or update SSMS 22 from the layout, otherwise report; every node's SSMS version and whether it is older go into the run log and the run summary | WP9 | The engineer sees the result at the run host, which is all phase 1 has |
@@ -753,11 +753,24 @@ Slices 2 and 3 were built on 2026-12-18 (branch `ai/wp9-ssms`):
   `SqlInstallWizard.Ssms.ChannelUri`); **Require <version>** takes it, or an
   administrator types one (`Set-SqlWizardAppSsmsVersion`, major version 22
   only). The version lives in the new table `SoftwareRequirement`
-  (migration `0003-software-requirement.sql`). Step 8 has the check box and
-  **SSMS layout** with a note on the required version; validation asks for
-  the layout path when SSMS is chosen. Generate writes
+  (migration `0003-software-requirement.sql`). Generate writes
   `ssmsRequiredVersion` (origin `Administrator`) into every node whenever a
-  version is set, and stops when a node installs SSMS and none is set.
+  version is set.
+- **Design change after the first LAB run (user decision, 2026-12-18):** an
+  author does not care where the install files are, and an administrator
+  should not build the layout by hand; the install files stay in the
+  customer network and never enter a package. Step 8 is only the check box.
+  The Software page lists the customers with their **SSMS layout share**
+  (column `Customer.SsmsLayoutPath`, migration
+  `0004-customer-ssms-layout.sql`, `Set-SqlWizardAppSsmsLayout`) and offers
+  **Download script** per customer (`Get-SqlWizardAppSsmsLayoutScript`): the
+  script downloads the evergreen bootstrapper, checks its Microsoft
+  signature, runs `vs_SSMS.exe --layout <share> --lang en-US`, and checks the
+  layout version against the required one; run again, it refreshes the
+  layout in place. Generate writes the customer's share as `ssmsPath`
+  (origin `Customer`) and stops when a node installs SSMS and the version or
+  the share is missing. The retired answer `ssmsPath` stays readable in
+  saved versions (`Get-SqlWizardAnswerName -Retired`).
 - **Package:** step `ManagementStudio` (PostInstall, order 110, after
   OptionalTool). The step names avoid `Ssms` because the analyzer reads it
   as a plural noun. Test compares the newest SSMS 22 of the uninstall keys
@@ -772,6 +785,16 @@ Slices 2 and 3 were built on 2026-12-18 (branch `ai/wp9-ssms`):
   the log line shows the report. Attention logs a warning but does not count
   as a change, so criterion 3 holds. The lab acceptance script prints the
   report after each step.
+
+First LAB run (2026-12-18, `WP8-Gmsa-v2-EE2D4BF09664`, SQLLabSQL2 reverted
+to `WP9-before-SSMS`, SQL2 and RUN1 without a default route): run 1 added
+the PCA 2024 certificate and installed SSMS 22.13.2 from the share (exit
+3010), the report read "SSMS 22.13.2, required 22.13.2", and the node
+restarted. The end-state tests of run 1 and run 2 then failed: the gMSA
+services started only two minutes after the restart (NETLOGON 5719 at
+boot), and the orchestrator waited only for WinRM. Fix: after a restart
+`Restart-SqlInstallNode` also waits for the instance's automatic services
+(`Wait-SqlInstallInstanceService`). The run is repeated with the new design.
 
 Sampler enforces one coverage threshold for the whole module, so a custom
 task in `.build/` also checks at least 80 % for merge, validator, and

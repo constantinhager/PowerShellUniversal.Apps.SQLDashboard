@@ -296,12 +296,16 @@ version on their own. Step 8 names a chosen tool without an archive, and
 Generate stops until it is there.
 
 Step 8 also offers **SQL Server Management Studio** (SSMS 22) on every node,
-off by default. SSMS is too large for the package (an offline layout needs
-several GB), so it installs from an offline layout on the customer's media
-share, the same way SQL Server setup does: **SSMS layout** names the folder
-that `vs_SSMS.exe --layout <folder> --lang en-US` created, and a site profile
-can set it for all definitions. The install uses `--noWeb`, so the nodes
-need no internet (N5). Offline, the installer verifies its signature only
+off by default, as a check box only: where the install files are is not the
+author's concern. The install files never leave the customer network and
+never enter a package (an offline layout needs about 3 GB). Each customer
+keeps an offline layout on a share of its own, which an administrator names
+on the **Software** page; the page offers a script per customer that runs on
+a computer in the customer network with internet access, downloads the SSMS
+bootstrapper from Microsoft, checks its Microsoft signature, and creates or
+refreshes the layout in that share (`vs_SSMS.exe --layout <share> --lang
+en-US`). Generate writes the share into the package. The install uses
+`--noWeb`, so the nodes need no internet (N5). Offline, the installer verifies its signature only
 when the node has the intermediate certificate Microsoft Windows Code
 Signing PCA 2024, which the layout lacks; the package carries this public
 certificate and adds it to the node's intermediate store, while the
@@ -319,7 +323,9 @@ plan). The package step that does this is `ManagementStudio`.
   its version like it keeps its tool archives.
 - **Layout check:** before setup the package reads the version of the
   layout from its channel manifest and stops when the layout is older than
-  the required version, with the command that refreshes it.
+  the required version, pointing to the layout script. Generate stops when
+  a definition installs SSMS and the required version or the customer's
+  share is missing.
 - **Install and update:** a node without SSMS 22 gets it; an older SSMS 22
   is updated from the layout; an equal or newer one is left alone. Older
   major versions (SSMS 20 and earlier) stay side by side and are reported.

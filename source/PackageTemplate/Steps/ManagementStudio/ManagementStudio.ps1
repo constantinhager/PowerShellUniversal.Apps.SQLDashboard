@@ -105,10 +105,10 @@ function Get-SqlStepManagementStudioLayout {
     $version = $null
     $problem = $null
     if (-not $path) {
-        $problem = 'The definition installs SSMS but names no SSMS layout.'
+        $problem = 'The definition installs SSMS but the package names no SSMS layout share; generate it again after an administrator sets the customer''s share on the Software page.'
     }
     elseif (-not (Test-Path -LiteralPath (Join-Path -Path $path -ChildPath 'vs_SSMS.exe') -PathType Leaf)) {
-        $problem = "The SSMS layout $path has no vs_SSMS.exe, or the run host cannot read it; create it with vs_SSMS.exe --layout $path --lang en-US."
+        $problem = "The SSMS layout $path has no vs_SSMS.exe, or the run host cannot read it; create it with the layout script from the Software page of the SQL Install Wizard."
     }
     else {
         try {
@@ -201,7 +201,7 @@ function Get-SqlStepManagementStudioProblem {
         $layout.Problem
     }
     elseif ($required -and $layout.Version -lt $required) {
-        "The SSMS layout $($layout.Path) holds version $($layout.Version), older than the required $required; refresh it with the bootstrapper of $required (vs_SSMS.exe --layout $($layout.Path) --lang en-US)."
+        "The SSMS layout $($layout.Path) holds version $($layout.Version), older than the required $required; refresh it with the layout script from the Software page of the SQL Install Wizard."
     }
     foreach ($root in @(Get-SqlStepManagementStudioMissingRoot -Context $Context)) {
         "The node does not trust the root certificate $root, which the offline SSMS install needs; the node owner adds it."

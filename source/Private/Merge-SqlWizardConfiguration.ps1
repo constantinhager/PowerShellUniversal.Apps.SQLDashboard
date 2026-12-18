@@ -78,6 +78,7 @@ function Merge-SqlWizardConfiguration {
     )
 
     $knownSettings = @(Get-SqlWizardAnswerName)
+    $retiredSettings = @(Get-SqlWizardAnswerName -Retired)
 
     # Ordinal key order keeps the rendered package deterministic (plan: package content rules).
     $settings = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal)
@@ -101,6 +102,9 @@ function Merge-SqlWizardConfiguration {
         }
 
         foreach ($key in $layer.Keys) {
+            if ($key -cin $retiredSettings) {
+                continue
+            }
             if ($key -cnotin $knownSettings) {
                 throw [System.ArgumentException]::new("The $layerName layer sets the unknown setting '$key'.")
             }

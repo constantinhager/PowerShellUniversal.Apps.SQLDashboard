@@ -200,6 +200,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
                 Mock -CommandName Open-SqlInstallSession -MockWith { 'session' }
                 Mock -CommandName Remove-PSSession -RemoveParameterType Session -MockWith { }
                 Mock -CommandName Restart-Computer -MockWith { }
+                Mock -CommandName Wait-SqlInstallInstanceService -MockWith { }
                 Mock -CommandName Test-SqlStepPowerPlan -MockWith { $true }
                 Mock -CommandName Set-SqlStepPowerPlan -MockWith { @{} }
                 Mock -CommandName Test-SqlStepErrorLogApplicable -MockWith { $true }
@@ -283,6 +284,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Restart-Computer -Times 1 -Exactly -ParameterFilter { $ComputerName -eq 'SQLN1' -and $Wait -and $For -eq 'WinRM' }
                 Should -Invoke -CommandName Open-SqlInstallSession -Times 2 -Exactly
+                Should -Invoke -CommandName Wait-SqlInstallInstanceService -Times 1 -Exactly -ParameterFilter { $TimeoutSeconds -eq 1800 }
             }
         }
 
@@ -441,6 +443,32 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
             $result.Status | Should -Be 'Failed'
             $result.Error | Should -Match 'WinRM'
+        }
+    }
+
+    Context 'Wait-SqlInstallInstanceService' {
+        It 'Waits for the services of <Instance>' -ForEach @(
+            @{ Instance = 'MSSQLSERVER'; Names = @('MSSQLSERVER', 'SQLSERVERAGENT') }
+            @{ Instance = 'SALES'; Names = @('MSSQL$SALES', 'SQLAgent$SALES') }
+        ) {
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Instance = $Instance; Names = $Names } -ScriptBlock {
+                param ($Instance, $Names)
+                Mock -CommandName Invoke-Command -RemoveParameterType Session -MockWith { }
+                $context = [pscustomobject]@{ ComputerName = 'SQLN1'; Session = 'session'; Settings = @{ instanceName = $Instance } }
+
+                Wait-SqlInstallInstanceService -Context $context -TimeoutSeconds 60
+
+                Should -Invoke -CommandName Invoke-Command -Times 1 -Exactly -ParameterFilter { "$($ArgumentList[0])" -eq "$Names" -and $ArgumentList[1] -eq 60 }
+            }
+        }
+
+        It 'Names the services that did not run within the timeout' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Invoke-Command -RemoveParameterType Session -MockWith { 'SQLSERVERAGENT' }
+                $context = [pscustomobject]@{ ComputerName = 'SQLN1'; Session = 'session'; Settings = @{ instanceName = 'MSSQLSERVER' } }
+
+                { Wait-SqlInstallInstanceService -Context $context -TimeoutSeconds 60 } | Should -Throw 'After the restart, SQLSERVERAGENT did not run on SQLN1 within 60 seconds.'
+            }
         }
     }
 

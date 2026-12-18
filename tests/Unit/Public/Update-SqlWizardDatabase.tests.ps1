@@ -20,8 +20,8 @@ Describe 'Update-SqlWizardDatabase' -Tag 'Unit' -Skip:(-not $IsWindows) {
     It 'Creates the schema and the seed data in a new database' {
         $result = Update-SqlWizardDatabase -DatabasePath $script:path
 
-        $result.AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql')
-        $result.SchemaVersion | Should -Be '0003-software-requirement.sql'
+        $result.AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql', '0004-customer-ssms-layout.sql')
+        $result.SchemaVersion | Should -Be '0004-customer-ssms-layout.sql'
         $result.SeedRowsInserted | Should -Be 5
         Get-SqlWizardTestRowCount -DatabasePath $script:path -Table SqlVersion | Should -Be 4
         Get-SqlWizardTestRowCount -DatabasePath $script:path -Table BaselineProfile | Should -Be 1
@@ -34,7 +34,7 @@ Describe 'Update-SqlWizardDatabase' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         $second.AppliedMigrations | Should -BeNullOrEmpty
         $second.SeedRowsInserted | Should -Be 0
-        Get-SqlWizardTestRowCount -DatabasePath $script:path -Table SchemaVersion | Should -Be 3
+        Get-SqlWizardTestRowCount -DatabasePath $script:path -Table SchemaVersion | Should -Be 4
     }
 
     It 'Keeps the data when the database is reopened and migrated again' {
@@ -82,6 +82,6 @@ Describe 'Update-SqlWizardDatabase' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $result = Update-SqlWizardDatabase -DatabasePath $script:path -WhatIf
 
         $result.AppliedMigrations | Should -BeNullOrEmpty
-        (Update-SqlWizardDatabase -DatabasePath $script:path).AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql')
+        (Update-SqlWizardDatabase -DatabasePath $script:path).AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql', '0004-customer-ssms-layout.sql')
     }
 }

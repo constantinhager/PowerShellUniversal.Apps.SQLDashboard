@@ -65,7 +65,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 Mock -CommandName Get-SqlStepManagementStudioLayout -MockWith { [pscustomobject]@{ Path = '\\fs\media\SSMS'; Version = [version]'22.12.1'; Problem = $null } }
                 Mock -CommandName Get-SqlStepManagementStudioMissingRoot -MockWith { }
                 Test-SqlStepPrerequisite -Context $Context | Should -BeFalse
-                { Set-SqlStepPrerequisite -Context $Context } | Should -Throw '*holds version 22.12.1, older than the required 22.13.2*vs_SSMS.exe --layout \\fs\media\SSMS*'
+                { Set-SqlStepPrerequisite -Context $Context } | Should -Throw '*holds version 22.12.1, older than the required 22.13.2*layout script from the Software page*'
             }
         }
 
@@ -637,7 +637,7 @@ Describe 'Built-in install steps' -Tag 'Unit' {
                 param ($Good, $Empty)
                 (Get-SqlStepManagementStudioLayout -Context $Good).Version | Should -Be ([version]'22.13.2')
                 $Good.Cache['SsmsLayout'] | Should -Not -BeNullOrEmpty
-                (Get-SqlStepManagementStudioLayout -Context $Empty).Problem | Should -BeLike '*has no vs_SSMS.exe*vs_SSMS.exe --layout*'
+                (Get-SqlStepManagementStudioLayout -Context $Empty).Problem | Should -BeLike '*has no vs_SSMS.exe*layout script from the Software page*'
             }
         }
 

@@ -253,15 +253,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wizard: saving a step drops an answer that no step offers any more, such
   as `toolsPath` from a draft saved before the Tool archives page, so
   Review does not report it.
-- SSMS (WP9): step 8 offers **Install SQL Server Management Studio 22** with
-  the UNC path of an offline layout (`installSsms`, `ssmsPath`). The admin
-  page **Tool archives** is now **Software** (`/software`) and also keeps the
-  required SSMS version (`Get-SqlWizardAppSsmsVersion`, `Set-SqlWizardAppSsmsVersion`,
-  migration `0003-software-requirement.sql`), compared with the current
-  version of Microsoft's release channel, asked from the PSU host at most
-  once an hour (setting `SqlInstallWizard.Ssms.ChannelUri`). Generate records
-  the required version in every node as `ssmsRequiredVersion` and stops when
-  a definition installs SSMS and no version is set.
+- SSMS (WP9): step 8 offers **Install SQL Server Management Studio 22**
+  (`installSsms`). The admin page **Tool archives** is now **Software**
+  (`/software`) and also keeps the required SSMS version
+  (`Get-SqlWizardAppSsmsVersion`, `Set-SqlWizardAppSsmsVersion`, migration
+  `0003-software-requirement.sql`), compared with the current version of
+  Microsoft's release channel, asked from the PSU host at most once an hour
+  (setting `SqlInstallWizard.Ssms.ChannelUri`), and each customer's SSMS
+  layout share (`Set-SqlWizardAppSsmsLayout`, migration
+  `0004-customer-ssms-layout.sql`). The install files stay in the customer
+  network: the page offers a script per customer
+  (`Get-SqlWizardAppSsmsLayoutScript`) that downloads the SSMS bootstrapper,
+  checks its Microsoft signature, and creates or refreshes the layout in the
+  share. Generate records the required version in every node as
+  `ssmsRequiredVersion` and the customer's share as `ssmsPath`, and stops
+  when a definition installs SSMS and either is missing. A definition
+  version that still holds the retired answer `ssmsPath` merges and
+  validates without it.
 - Package ManagementStudio step (PostInstall): installs SSMS 22 from the layout, or
   updates an older SSMS 22, as SYSTEM with `--noWeb --noUpdateInstaller`,
   after adding the intermediate certificate Microsoft Windows Code Signing
@@ -277,6 +285,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Package runs: after a step restarts a node, the orchestrator also waits
+  until the instance's automatic SQL Server services run
+  (`Wait-SqlInstallInstanceService`). A gMSA service starts only once the
+  node reaches a domain controller, two minutes after the restart on LAB, so
+  the next step and the end-state tests found SQL Server down.
 - Package OptionalTool step: dbatools downloads sp_WhoIsActive and the
   First Responder Kit from GitHub, so a run host without internet failed at
   the last step. A package now carries `Tools/<Tool>.zip` for every tool its

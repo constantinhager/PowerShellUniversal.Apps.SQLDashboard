@@ -122,9 +122,8 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
             $configuration.maxDop | Should -BeNullOrEmpty
             $configuration.optionalTools | Should -BeNullOrEmpty
 
-            $ssms = ConvertTo-SqlWizardStepValue -Step 8 -Value @{ installSsms = 'true'; ssmsPath = ' \\fs\media\SSMS ' }
+            $ssms = ConvertTo-SqlWizardStepValue -Step 8 -Value @{ installSsms = 'true' }
             $ssms.installSsms | Should -BeTrue
-            $ssms.ssmsPath | Should -Be '\\fs\media\SSMS'
         }
     }
 }

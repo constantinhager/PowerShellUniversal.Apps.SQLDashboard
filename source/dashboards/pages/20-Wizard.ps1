@@ -541,21 +541,22 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor)
                                 New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
                             } $toolNote
-                            # SSMS installs from the offline layout on the media share; the package records the required version.
-                            $ssms = Get-SqlWizardAppSsmsVersion -CheckMicrosoft
-                            $ssmsNote = if (-not $ssms.RequiredVersion) {
-                                'No required SSMS version yet: a package that installs SSMS is not generated until an administrator sets it on the Software page.'
-                            }
-                            elseif ($ssms.Status -eq 'Newer') {
-                                "Installs or updates to SSMS $($ssms.RequiredVersion); Microsoft has $($ssms.LatestVersion), which an administrator can require on the Software page."
+                            # SSMS installs from the customer's layout share and the required version, both kept by an administrator on the Software page.
+                            $ssms = Get-SqlWizardAppSsmsVersion
+                            $ssmsShare = (Get-SqlWizardAppCustomer | Where-Object -Property Id -EQ $state.Definition.CustomerId).SsmsLayoutPath
+                            $ssmsMissing = @(
+                                if (-not $ssms.RequiredVersion) { 'the required SSMS version' }
+                                if (-not $ssmsShare) { 'the customer''s SSMS layout share' }
+                            )
+                            $ssmsNote = if ($ssmsMissing.Count -gt 0) {
+                                "Not ready for $($state.Definition.CustomerName): an administrator sets $($ssmsMissing -join ' and ') on the Software page; until then a package that installs SSMS is not generated."
                             }
                             else {
-                                "Installs or updates to SSMS $($ssms.RequiredVersion). Every run reports the SSMS version of each node, also without this option."
+                                "Installs or updates to SSMS $($ssms.RequiredVersion) from $ssmsShare. Every run reports the SSMS version of each node, also without this option."
                             }
                             & $optionRow 'SSMS' {
                                 New-UDCheckBox -Id 'wizard-installSsms' -Label 'Install SQL Server Management Studio 22' -Checked ([bool]$answers['installSsms']) -Disabled:(-not $isAuthor)
                             } $ssmsNote
-                            & $fieldRow 'SSMS layout' { New-UDTextbox -Id 'wizard-ssmsPath' -OnBlur $recheckOnBlur -Value $answers['ssmsPath'] -Placeholder '\\fileserver\media\SSMS' -FullWidth -Disabled:(-not $isAuthor) } 'Folder vs_SSMS.exe --layout created; the nodes read it as their computer account'
                         }
                         10 {
                             New-UDTypography -Text '10  Review and validate' -Variant 'h6' -GutterBottom

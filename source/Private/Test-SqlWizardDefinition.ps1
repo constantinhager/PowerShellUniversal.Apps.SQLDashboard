@@ -74,7 +74,7 @@ function Test-SqlWizardDefinition {
         $Step = @(1, 2, 3, 4, 5, 6, 8)
     )
 
-    $knownAnswers = @(Get-SqlWizardAnswerName)
+    $knownAnswers = @(Get-SqlWizardAnswerName) + @(Get-SqlWizardAnswerName -Retired)
 
     $errors = [System.Collections.Generic.List[object]]::new()
 
@@ -300,10 +300,6 @@ function Test-SqlWizardDefinition {
             & $checkChoiceList 8 'optionalTools' $Answers['optionalTools'] @('MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit') 0
         }
         & $checkBoolean 8 'installSsms' $Answers['installSsms']
-        & $checkValue 8 'ssmsPath' 'UncPath' $Answers['ssmsPath'] -Optional
-        if ($Answers['installSsms'] -eq $true -and [string]::IsNullOrWhiteSpace([string]$Answers['ssmsPath'])) {
-            & $addError 8 'ssmsPath' 'Enter the UNC path of the SSMS layout, the folder vs_SSMS.exe --layout created.'
-        }
     }
 
     if (-not $PSBoundParameters.ContainsKey('Step')) {

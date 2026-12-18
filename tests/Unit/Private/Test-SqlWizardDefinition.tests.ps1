@@ -84,6 +84,9 @@ Describe 'Test-SqlWizardDefinition' -Tag 'Unit' {
         Get-TestDefinitionError -Change $change | Should -BeNullOrEmpty
     }
 
+    It 'Accepts SSMS without a path and a retired answer an earlier version saved' {
+        Get-TestDefinitionError -Change @{ installSsms = $true; ssmsPath = '\\fs\media\SSMS' } | Should -BeNullOrEmpty
+    }
     It 'Accepts Express without an agent account, but requires one for other editions' {
         Get-TestDefinitionError -Change @{ edition = 'Express' } -Remove 'agentAccount' | Should -BeNullOrEmpty
         (Get-TestDefinitionError -Remove 'agentAccount').Field | Should -Be 'agentAccount'
@@ -103,9 +106,7 @@ Describe 'Test-SqlWizardDefinition' -Tag 'Unit' {
         @{ Case = 'LocalSystem as account type'; Arguments = @{ Change = @{ agentAccount = @{ type = 'LocalSystem' } } }; ExpectedStep = 4; ExpectedField = 'agentAccount.type' }
         @{ Case = 'mixed mode without an sa secret reference'; Arguments = @{ Change = @{ authenticationMode = 'Mixed' } }; ExpectedStep = 4; ExpectedField = 'saSecretName' }
         @{ Case = 'no sysadmin group'; Arguments = @{ Change = @{ sysadminGroups = @() } }; ExpectedStep = 4; ExpectedField = 'sysadminGroups' }
-        @{ Case = 'SSMS without a layout'; Arguments = @{ Change = @{ installSsms = $true } }; ExpectedStep = 8; ExpectedField = 'ssmsPath' }
-        @{ Case = 'an SSMS layout on a local path'; Arguments = @{ Change = @{ installSsms = $true; ssmsPath = 'D:\SSMS' } }; ExpectedStep = 8; ExpectedField = 'ssmsPath' }
-        @{ Case = 'installSsms given as text'; Arguments = @{ Change = @{ installSsms = 'yes'; ssmsPath = '\\fs\media\SSMS' } }; ExpectedStep = 8; ExpectedField = 'installSsms' }
+        @{ Case = 'installSsms given as text'; Arguments = @{ Change = @{ installSsms = 'yes' } }; ExpectedStep = 8; ExpectedField = 'installSsms' }
         @{ Case = 'a path with a parent segment'; Arguments = @{ Change = @{ dataPath = 'S:\Data\..\Windows' } }; ExpectedStep = 5; ExpectedField = 'dataPath' }
         @{ Case = 'a path on a drive the node lacks'; Arguments = @{ Change = @{ logPath = 'L:\MSSQL\Log' } }; ExpectedStep = 5; ExpectedField = 'logPath' }
         @{ Case = 'a missing backup path'; Arguments = @{ Remove = @('backupPath') }; ExpectedStep = 5; ExpectedField = 'backupPath' }

@@ -107,7 +107,6 @@ function Get-SqlWizardReviewSection {
         errorLogCount       = @(8, 'Error log files')
         optionalTools       = @(8, 'Optional tools')
         installSsms         = @(8, 'Install SSMS')
-        ssmsPath            = @(8, 'SSMS layout')
     }
 
     $computerNames = @($Configuration | ForEach-Object -Process { [string]$_.ComputerName })

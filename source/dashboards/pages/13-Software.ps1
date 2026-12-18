@@ -1,7 +1,7 @@
 New-UDPage -Name 'Software' -Url '/software' -Role 'Administrator' -Content {
     New-UDCard -Content {
         New-UDTypography -Text 'SQL Server Management Studio' -Variant 'h5'
-        New-UDTypography -Text 'Step 8 of the wizard can install SSMS 22 on the nodes. The nodes have no internet, so they install from an offline layout on the customer''s media share, and every package records the version required here: the ManagementStudio step installs or updates to it, and every run reports the SSMS version of each node and whether it is older. Packages generated earlier keep their version. The current version of Microsoft''s release channel is asked from the PSU host at most once an hour.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        New-UDTypography -Text 'Step 8 of the wizard can install SSMS 22 on the nodes. The install files stay in the customer''s network: each customer keeps an offline layout on a share of its own, and every package records that share and the version required here. The ManagementStudio step installs or updates to that version, and every run reports the SSMS version of each node and whether it is older. Packages generated earlier keep their version. The current version of Microsoft''s release channel is asked from the PSU host at most once an hour.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
 
         New-UDDynamic -Id 'ssmsRequirement' -Content {
             $ssms = Get-SqlWizardAppSsmsVersion -CheckMicrosoft
@@ -48,8 +48,58 @@ New-UDPage -Name 'Software' -Url '/software' -Role 'Administrator' -Content {
             }
         }
 
-        New-UDTypography -Text 'Offline layout' -Variant 'subtitle2' -Sx @{ mt = 3 }
-        New-UDTypography -Text 'On a machine with internet, download the bootstrapper of the required version (https://aka.ms/ssms/22/release/vs_SSMS.exe is always the current one), then create or refresh the layout in the folder the definition names as SSMS layout: vs_SSMS.exe --layout \\fileserver\media\SSMS --lang en-US. A refreshed layout keeps its path. The nodes read it as their computer account, so Domain Computers need read access. A layout older than the required version stops the run before setup.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+        New-UDTypography -Text 'Layout share per customer' -Variant 'subtitle2' -Sx @{ mt = 3 }
+        New-UDTypography -Text 'Set the share that holds the customer''s layout, then download the script and give it to the customer: it runs on a computer in their network with internet access and write access to the share, downloads the SSMS bootstrapper from Microsoft, and creates the layout (about 3 GB). Running it again after you require a newer version refreshes the layout in place. The nodes read the share as their computer account, so Domain Computers need read access.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        New-UDDynamic -Id 'ssmsLayoutTable' -Content {
+            $customers = @(Get-SqlWizardAppCustomer | ForEach-Object -Process {
+                    [pscustomobject]@{
+                        Id     = $_.Id
+                        Name   = $_.Name
+                        Share  = if ($_.SsmsLayoutPath) { $_.SsmsLayoutPath } else { '' }
+                        Action = $_.Id
+                    }
+                })
+            New-UDTable -Data $customers -Dense -RemoveCard -Columns @(
+                New-UDTableColumn -Property 'Name' -Title 'Customer'
+                New-UDTableColumn -Property 'Share' -Title 'SSMS layout share' -OnRender {
+                    if ($EventData.Share) { New-UDTypography -Text $EventData.Share -Variant 'body2' } else { New-UDChip -Label 'Not set' -Size 'small' -Color 'warning' }
+                }
+                New-UDTableColumn -Property 'Action' -Title ' ' -OnRender {
+                    $customerId = $EventData.Id
+                    $customerName = $EventData.Name
+                    $currentShare = $EventData.Share
+                    New-UDStack -Direction 'row' -Spacing 1 -Content {
+                        New-UDButton -Text 'Edit share' -Variant 'outlined' -Size 'small' -OnClick {
+                            Show-UDModal -Header { New-UDTypography -Text "SSMS layout share of $customerName" -Variant 'h6' } -Content {
+                                New-UDTextbox -Id 'editSsmsShare' -Label 'Share' -Value $currentShare -Placeholder '\\fileserver\media\SSMS' -HelperText 'UNC path of the layout folder; empty clears it' -FullWidth
+                            } -Footer {
+                                New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
+                                    try {
+                                        $saved = Set-SqlWizardAppSsmsLayout -CustomerId $customerId -Path ([string](Get-UDElement -Id 'editSsmsShare').value) -Confirm:$false
+                                        Show-UDToast -Message "$customerName installs SSMS from $(if ($saved.SsmsLayoutPath) { $saved.SsmsLayoutPath } else { 'no share' })."
+                                        Hide-UDModal
+                                        Sync-UDElement -Id 'ssmsLayoutTable'
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "The share of $customerName was not changed: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
+                            }
+                        }
+                        New-UDButton -Text 'Download script' -Variant 'outlined' -Size 'small' -Disabled:(-not $currentShare) -OnClick {
+                            try {
+                                $layoutScript = Get-SqlWizardAppSsmsLayoutScript -CustomerId $customerId
+                                Start-UDDownload -StringData $layoutScript.Content -FileName $layoutScript.FileName -ContentType 'text/plain'
+                            }
+                            catch {
+                                Show-UDToast -Message "The script was not created: $($_.Exception.Message)" -Duration 10000
+                            }
+                        }
+                    }
+                }
+            )
+        }
     }
 
     New-UDCard -Sx @{ mt = 2 } -Content {

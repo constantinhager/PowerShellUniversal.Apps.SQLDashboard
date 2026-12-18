@@ -523,7 +523,14 @@ function Open-SqlInstallSession {
 function Restart-SqlInstallNode {
     <#
     .SYNOPSIS
-        Restarts a node, waits for WinRM, and reopens the context's session.
+        Restarts a node, waits for WinRM and SQL Server, and reopens the context's session.
+
+    .DESCRIPTION
+        After WinRM answers, waits until the services of the instance that
+        start automatically run again (Wait-SqlInstallInstanceService). A
+        service that logs on with a gMSA starts only when the node reaches a
+        domain controller, which took two minutes after a restart on LAB, so
+        a later step or the end-state tests would find SQL Server down.
 
     .PARAMETER Context
         Run context of the node.
@@ -561,6 +568,61 @@ function Restart-SqlInstallNode {
     }
     Restart-Computer @restartParameters
     $Context.Session = Open-SqlInstallSession -ComputerName $Context.ComputerName -Credential $Context.Credential -RetryCount 20
+    Wait-SqlInstallInstanceService -Context $Context -TimeoutSeconds $restartParameters['Timeout']
+}
+
+function Wait-SqlInstallInstanceService {
+    <#
+    .SYNOPSIS
+        Waits until the automatic services of the node's instance run.
+
+    .DESCRIPTION
+        Looks for the engine and agent services of the definition's instance
+        (MSSQLSERVER and SQLSERVERAGENT, or MSSQL$<name> and
+        SQLAgent$<name>) and waits until every one of them that starts
+        automatically runs. A service that does not exist yet, before setup,
+        or that is not set to start automatically is not waited for. Throws
+        when a service does not run within the timeout.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER TimeoutSeconds
+        Seconds to wait for the services.
+
+    .EXAMPLE
+        Wait-SqlInstallInstanceService -Context $Context -TimeoutSeconds 1800
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [ValidateRange(1, 86400)]
+        [int]
+        $TimeoutSeconds
+    )
+
+    $instance = [string]$Context.Settings['instanceName']
+    $names = if (-not $instance -or $instance -ceq 'MSSQLSERVER') { 'MSSQLSERVER', 'SQLSERVERAGENT' } else { "MSSQL`$$instance", "SQLAgent`$$instance" }
+    $waiting = Invoke-Command -Session $Context.Session -ErrorAction Stop -ArgumentList (, [string[]]$names), $TimeoutSeconds -ScriptBlock {
+        param ([string[]]$Names, [int]$TimeoutSeconds)
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        do {
+            $notRunning = @(Get-Service -Name $Names -ErrorAction SilentlyContinue | Where-Object -FilterScript { $_.StartType -eq 'Automatic' -and $_.Status -ne 'Running' } | ForEach-Object -Process { $_.Name })
+            if ($notRunning.Count -eq 0) {
+                return
+            }
+            Start-Sleep -Seconds 5
+        } while ((Get-Date) -lt $deadline)
+        $notRunning
+    }
+    if (@($waiting).Count -gt 0) {
+        throw "After the restart, $(@($waiting) -join ' and ') did not run on $($Context.ComputerName) within $TimeoutSeconds seconds."
+    }
+    Write-PSFMessage -Level Verbose -Message "[$($Context.ComputerName)] The instance services run after the restart." -Tag $Context.ComputerName, 'Restart'
 }
 
 function Get-SqlInstallCredentialParameter {

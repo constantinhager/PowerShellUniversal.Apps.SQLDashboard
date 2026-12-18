@@ -91,6 +91,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppSqlVersion'   = { param ($Ids) Set-SqlWizardAppSqlVersion -Version '2030' -ExtendedEnd '2040-01-01' -DbatoolsSupported $true -Confirm:$false }
             'Save-SqlWizardAppToolArchive' = { param ($Ids) Save-SqlWizardAppToolArchive -Name 'WhoIsActive' -Path 'TestDrive:\none.zip' -Confirm:$false }
             'Set-SqlWizardAppSsmsVersion'         = { param ($Ids) Set-SqlWizardAppSsmsVersion -Version '22.13.2' -Confirm:$false }
+            'Set-SqlWizardAppSsmsLayout'          = { param ($Ids) Set-SqlWizardAppSsmsLayout -CustomerId $Ids.CustomerId -Path '\\fs\media\SSMS' -Confirm:$false }
+            'Get-SqlWizardAppSsmsLayoutScript'    = { param ($Ids) Get-SqlWizardAppSsmsLayoutScript -CustomerId $Ids.CustomerId }
         }
         # Commands without customer data: they read reference data, the page, a node, AD, the tool archives, or the required SSMS version, never a customer's records.
         $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion'
