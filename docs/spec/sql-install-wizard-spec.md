@@ -730,6 +730,22 @@ flowchart TB
 A policy violation blocks **Generate**. The review step lists each violation
 with the layer that caused it.
 
+Each layer offers the settings that fit it. A site holds what changes with
+the place; an environment holds what changes with Dev, Test, or Prod; the
+baseline can hold every setting as the default of the whole service. A site
+inherits from its environment profile, and an environment from the baseline.
+
+| Layer | Settings it offers |
+| --- | --- |
+| Global baseline | Every setting of the wizard |
+| Environment profile | Edition, product key secret, features, instance name, collation, authentication mode and sa secret, data, log, TempDB, and backup paths, the allocation unit check, TCP port, firewall rule, SPN registration, the tuning values of step 8, optional tools, SSMS |
+| Site profile | Domain, setup media and cumulative update shares, Database Engine and SQL Server Agent accounts, sysadmin groups, TLS certificate |
+
+The profile editor shows one card per wizard step and a row per setting: the
+label, the input, the value the field inherits and from which layer, and a
+one-line explanation. An empty field inherits; a yes-or-no setting offers
+Yes, No, and Inherit.
+
 ## Custom install steps
 
 Environment-specific work, such as antivirus exclusions, CMDB registration,

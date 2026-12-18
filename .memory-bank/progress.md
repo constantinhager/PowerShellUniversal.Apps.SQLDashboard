@@ -410,3 +410,9 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   migrations 0005 and 0006 applied to the lab DB, app log clean; the
   owner's UI check is open. LAB2 approved by the owner; planned at the
   start of WP12, which brings the sample step module it needs.
+- 2026-12-18: branch renamed to phase-2-WP10-slice2. Owner's LAB check of
+  slice 2: customers, Admin group, and the reader view passed; the profile
+  UI was rejected. Plan draft 0.7 adds P32 (editor page per profile with
+  step cards; each layer offers only fitting settings), chosen from
+  mockups. Profile editor built; the old settings table and dialog are
+  removed.

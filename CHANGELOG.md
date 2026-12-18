@@ -21,14 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rename, and change its own customer's profiles. Migration `0006` allows
   the new permission.
 - Customer > Profiles page (phase 2 WP10, plan P29): the environment and
-  site profiles of one customer with their settings next to the baseline
-  values they override. The customer's Admin role and PSU Administrators
-  add and rename profiles, change the media mode, and set settings through
-  an input that fits each setting; Readers and Authors see the profiles
-  only. A user with roles in several customers chooses the customer; a user
-  of one customer sees no selector.
-- Administration > Baseline profile page: the settings that apply to every
-  customer, for PSU Administrators.
+  site profiles of one customer, each with a line of what it sets. The
+  customer's Admin role and PSU Administrators add and rename profiles and
+  change the media mode; Readers and Authors see the profiles only. A user
+  with roles in several customers chooses the customer; a user of one
+  customer sees no selector.
+- Profile editor (plan P32): one page per profile with a card per wizard
+  step. Each row shows the input, the value the field inherits and from
+  which layer, and a one-line explanation; one Save writes the whole
+  profile. A site offers the settings that change with the place, an
+  environment the others.
+- Administration > Baseline profile page: the same editor with every
+  setting, for PSU Administrators.
 - The customers page takes an optional Admin group when a customer is added
   or its groups are edited; it creates the PSU role `<Customer>-Admin`.
 - Menu group **Customer** for the pages of one customer, shown to every

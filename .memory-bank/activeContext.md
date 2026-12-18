@@ -9,6 +9,25 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-18 (WP10 slice 2, redesign): branch renamed to
+`phase-2-WP10-slice2` (ai/phase-2-plan deleted locally and on GitHub). LAB
+check: customers + Admin group OK, reader view OK; owner rejected the
+profile UI (modal label overlap; one dropdown with 30 settings). Mockups
+(scratchpad) approved: plan P32 = one editor page per profile
+(`/profile-settings/:profileKind/:profileId`, baseline page uses the same
+editor) with a card per wizard step, row = label, input, inherited value
+and layer, explanation; empty = inherit; Yes/No/Inherit radios; (none) for
+fixed-choice lists. Layers offer fitting settings only (catalog `Layer`:
+Site = domain, mediaPath, updatePath, engine/agentAccount, sysadminGroups,
+tlsThumbprint; Environment = the other 23; Baseline = all 30). New:
+Get-SqlWizardAppProfileEditor, Get-SqlWizardAppProfileEditorInput,
+Show-SqlWizardAppProfileEditor, Set-SqlWizardAppProfileSetting -Values;
+Get-SqlWizardAppProfile adds SettingCount/SettingSummary; Show-...Setting
+Table/Dialog removed. Pester gotcha: a mock of a real PSU command runs in
+the module scope and its parameters (New-UDCard -Title) shadow the
+caller's variables in child scriptblocks; avoid such names. Next: deploy
+to LAB, owner check, then slice 3.
+
 2026-12-18 (WP10 slice 2): user moved customer pages out of Administration
 (MSP area) into a new menu group Customer (plan P29-P31, draft 0.6). Done:
 Admin permission (migration 0006, CustomerRole rebuilt; Admin counts as
