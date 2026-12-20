@@ -15,7 +15,11 @@ function Get-SqlWizardDraftState {
         caller's permission. ProfileIds holds the chosen profiles (the
         draft's choice, otherwise the latest version's) and Layers the
         baseline and those profiles with their current settings, which the
-        review merges and the next saved version keeps (phase 2 plan P33). A
+        review merges and the next saved version keeps (phase 2 plan P33).
+        What a chosen profile sets wins over the definition: AppliedAnswers
+        holds the answers with those values applied, as the wizard shows and
+        checks them, and ProfileAnswers one record per setting the profiles
+        set, marked Overridden where the definition stores its own value. A
         definition the caller cannot access is reported as not found.
 
     .PARAMETER Context
@@ -109,6 +113,8 @@ function Get-SqlWizardDraftState {
         Answers          = $answers
         ProfileIds       = @($layers.Profiles.ProfileId)
         Layers           = $layers
+        AppliedAnswers   = Join-SqlWizardProfileAnswer -Answers $answers -Layers $layers
+        ProfileAnswers   = @(Join-SqlWizardProfileAnswer -Answers $answers -Layers $layers -Detail)
         ComputedDefaults = $computed
         UpdatedAt        = $updatedAt
     }

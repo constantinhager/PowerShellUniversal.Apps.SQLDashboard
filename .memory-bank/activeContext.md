@@ -9,6 +9,21 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP10 slice 3, owner LAB check): step 3 failed: Prod tcpPort
+5000 and installSsms true did not apply to SQL-LAB-Contoso-01, because the
+definition stored its own tcpPort 1433 and an unticked installSsms=false
+(every wizard step stores every field) and the definition won over
+profiles. Owner decided: profiles always win (merge baseline, definition,
+node, then profiles in layer order) and step 1 offers a cleanup. Built:
+Join-SqlWizardProfileAnswer (answers with profile values applied; -Detail
+lists Name/Label/Step/Value/Origin/Overridden), draft state AppliedAnswers
+and ProfileAnswers, Save-SqlWizardAppDraft skips step values a profile
+sets (read-only fields send the shown value) and validates applied answers,
+Save-SqlWizardDefinitionVersion and the review validate applied answers,
+27 wizard controls disabled via $profileSet, an info box per step lists
+profile-set values, step 1 warning box with "Use the profile values" =
+Remove-SqlWizardAppProfileOverride (own values removed from the draft only
+on that click). 1635 tests; LAB deployed. Next: owner re-checks step 3.
 2026-12-20 (WP10 slice 3): profile removal added first (owner: refuse a
 profile in use and name the definitions; a3a1350). Slice 3: step 1 has one
 select per layer (wizard-profile-<layerId>, value '(none)' = no choice;

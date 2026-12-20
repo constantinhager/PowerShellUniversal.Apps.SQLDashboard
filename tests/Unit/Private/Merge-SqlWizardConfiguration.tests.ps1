@@ -23,11 +23,12 @@ AfterAll {
 
 Describe 'Merge-SqlWizardConfiguration' -Tag 'Unit' {
     It 'Lets the <Winner> layer win when every layer up to it sets the value' -ForEach @(
+        # What a chosen profile sets always wins, over the definition and the node as well (decision 2026-12-20).
         @{ Winner = 'Baseline'; Layers = @('Baseline') }
-        @{ Winner = 'Environment Prod'; Layers = @('Baseline', 'Environment Prod') }
-        @{ Winner = 'Application ERP'; Layers = @('Baseline', 'Environment Prod', 'Application ERP') }
-        @{ Winner = 'Definition'; Layers = @('Baseline', 'Environment Prod', 'Application ERP', 'Definition') }
-        @{ Winner = 'Node'; Layers = @('Baseline', 'Environment Prod', 'Application ERP', 'Definition', 'Node') }
+        @{ Winner = 'Definition'; Layers = @('Baseline', 'Definition') }
+        @{ Winner = 'Node'; Layers = @('Baseline', 'Definition', 'Node') }
+        @{ Winner = 'Environment Prod'; Layers = @('Baseline', 'Definition', 'Node', 'Environment Prod') }
+        @{ Winner = 'Application ERP'; Layers = @('Baseline', 'Definition', 'Node', 'Environment Prod', 'Application ERP') }
     ) {
         $values = @{ Baseline = 5; 'Environment Prod' = 25; 'Application ERP' = 40; Definition = 50; Node = 60 }
         $layer = { param ($Name) if ($Name -in $Layers) { @{ costThreshold = $values[$Name] } } else { @{} } }

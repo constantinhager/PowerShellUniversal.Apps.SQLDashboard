@@ -49,7 +49,7 @@ function Get-SqlWizardReview {
     $state = Get-SqlWizardDraftState -Context $Context -DefinitionId $DefinitionId
     $supportedVersions = [string[]]@((Get-SqlWizardSqlVersion -Context $Context).Version)
 
-    $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.Answers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
+    $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.AppliedAnswers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
 
     $layers = $state.Layers
     $configurations = @(foreach ($node in $state.Nodes) {

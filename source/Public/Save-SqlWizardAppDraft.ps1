@@ -10,8 +10,11 @@ function Save-SqlWizardAppDraft {
         saves the draft with the wizard step to show next, even when the input
         has errors, so nothing typed is lost. Then checks the step with
         Test-SqlWizardDefinition and returns the result: Valid and the list
-        of Errors, each with Step, Field, and Message. Needs the Author
-        permission on the definition's customer.
+        of Errors, each with Step, Field, and Message. A setting that a
+        chosen profile sets is not taken from the input: the wizard shows it
+        read-only, and the profile's value wins (decision 2026-12-20); the
+        check uses the answers with the profiles' values applied. Needs the
+        Author permission on the definition's customer.
 
     .PARAMETER DefinitionId
         ID of the install definition.
@@ -91,7 +94,27 @@ function Save-SqlWizardAppDraft {
         }
     }
     $stepValues = ConvertTo-SqlWizardStepValue -Step $Step -Value $Value
+    $layers = $state.Layers
+    if ($stepValues.Contains('profiles')) {
+        # Keeps only profiles of the customer, one per layer (phase 2 plan P33).
+        $layers = Get-SqlWizardDefinitionLayer -Context $context -CustomerId $state.Definition.CustomerId -ProfileId @($stepValues.profiles)
+        $document.profiles = @($layers.Profiles.ProfileId)
+        if ($layers.Ignored.Count -gt 0) {
+            $profileErrors = @([pscustomobject]@{
+                    PSTypeName = 'SqlWizard.ValidationError'
+                    Step       = 1
+                    Field      = 'Profiles'
+                    Message    = 'A chosen profile no longer exists, or two chosen profiles share a layer. Choose the profiles again.'
+                })
+        }
+    }
+    # A setting a chosen profile sets is read-only in the wizard and wins anyway (decision 2026-12-20):
+    # the field shows the profile's value, which must not become the definition's own value.
+    $lockedNames = @(Join-SqlWizardProfileAnswer -Answers @{} -Layers $layers -Detail | ForEach-Object -Process { $_.Name })
     foreach ($name in $stepValues.Keys) {
+        if ($name -eq 'profiles' -or $lockedNames -ccontains $name) {
+            continue
+        }
         if ($name -eq 'nodes') {
             # Step 1 does not carry volumes: keep them for a node with the same name, otherwise at the same position.
             $oldNodes = @($document.nodes)
@@ -114,19 +137,7 @@ function Save-SqlWizardAppDraft {
         elseif ($name -in 'topology', 'sqlVersion') {
             $document[$name] = $stepValues[$name]
         }
-        elseif ($name -eq 'profiles') {
-            # Keeps only profiles of the customer, one per layer (phase 2 plan P33).
-            $chosenLayers = Get-SqlWizardDefinitionLayer -Context $context -CustomerId $state.Definition.CustomerId -ProfileId @($stepValues.profiles)
-            $document.profiles = @($chosenLayers.Profiles.ProfileId)
-            if ($chosenLayers.Ignored.Count -gt 0) {
-                $profileErrors = @([pscustomobject]@{
-                        PSTypeName = 'SqlWizard.ValidationError'
-                        Step       = 1
-                        Field      = 'Profiles'
-                        Message    = 'A chosen profile no longer exists, or two chosen profiles share a layer. Choose the profiles again.'
-                    })
-            }
-        }
+
         elseif ($null -eq $stepValues[$name]) {
             $document.answers.Remove($name)
         }
@@ -138,7 +149,7 @@ function Save-SqlWizardAppDraft {
     $testParameters = @{
         Topology            = [string]$document.topology
         SqlVersion          = [string]$document.sqlVersion
-        Answers             = $document.answers
+        Answers             = Join-SqlWizardProfileAnswer -Answers $document.answers -Layers $layers
         Node                = @($document.nodes)
         SupportedSqlVersion = @((Get-SqlWizardSqlVersion -Context $context).Version)
         Step                = $Step

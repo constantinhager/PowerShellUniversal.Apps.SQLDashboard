@@ -51,7 +51,20 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 Sync-UDElement -Id 'wizardErrors'
             }
         }
-        $answers = $state.Answers
+        # What a chosen profile sets wins over the definition: the fields show the profile's value read-only (decision 2026-12-20).
+        $answers = $state.AppliedAnswers
+        $profileSet = @{}
+        foreach ($profileAnswer in @($state.ProfileAnswers)) {
+            $profileSet[$profileAnswer.Name] = $profileAnswer
+        }
+        $showValue = {
+            param ($Value)
+            if ($Value -is [bool]) { if ($Value) { 'Yes' } else { 'No' } }
+            elseif ($Value -is [System.Collections.IDictionary]) { @($Value['type'], $Value['name'] | Where-Object -FilterScript { $_ }) -join ' ' }
+            elseif ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) { $items = @($Value | Where-Object -FilterScript { $null -ne $_ }); if ($items.Count) { $items -join ', ' } else { '(none)' } }
+            elseif ($null -eq $Value -or "$Value" -eq '') { '(empty)' }
+            else { [string]$Value }
+        }
         $instanceName = if ($null -ne $answers['instanceName']) { [string]$answers['instanceName'] } else { 'MSSQLSERVER' }
 
         # Columns of the volume table of step 5: the drives of the paths and of the volumes entered so far.
@@ -149,6 +162,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         }
                     }
 
+                    $stepProfileAnswers = @($state.ProfileAnswers | Where-Object -FilterScript { $_.Step -eq $current })
+                    if ($current -le 8 -and $stepProfileAnswers.Count -gt 0) {
+                        New-UDAlert -Severity 'info' -Title 'Set by the chosen profiles (read only here)' -Children {
+                            foreach ($profileAnswer in $stepProfileAnswers) {
+                                New-UDTypography -Text "$($profileAnswer.Label): $(& $showValue $profileAnswer.Value)  $([char]0x00B7)  $($profileAnswer.Origin)" -Variant 'body2'
+                            }
+                        }
+                    }
                     switch ($current) {
                         1 {
                             New-UDTypography -Text '1  Topology and nodes' -Variant 'h6' -GutterBottom
@@ -186,7 +207,29 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     }
                                 } $layerNote
                             }
-                            & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor) } 'DNS domain of the nodes'
+                            $overriddenAnswers = @($state.ProfileAnswers | Where-Object -FilterScript { $_.Overridden })
+                            if ($overriddenAnswers.Count -gt 0) {
+                                New-UDAlert -Severity 'warning' -Title 'Own values of this definition that the chosen profiles override' -Children {
+                                    foreach ($overriddenAnswer in $overriddenAnswers) {
+                                        New-UDTypography -Text "$($overriddenAnswer.Label): $(& $showValue $overriddenAnswer.DefinitionValue) here, $(& $showValue $overriddenAnswer.Value) from $($overriddenAnswer.Origin)" -Variant 'body2'
+                                    }
+                                    New-UDTypography -Text 'The profile values apply. The own values have no effect, but they would come back if the profile were no longer chosen.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                    if ($isAuthor) {
+                                        New-UDButton -Text 'Use the profile values' -Variant 'outlined' -Size 'small' -Style @{ marginTop = '8px' } -OnClick {
+                                            try {
+                                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value (Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds) -CurrentStep 1 -Confirm:$false
+                                                $removedAnswers = @(Remove-SqlWizardAppProfileOverride -DefinitionId $DefinitionId -Confirm:$false)
+                                                Show-UDToast -Message "Removed the own values of $($removedAnswers -join ', '); the profile values apply."
+                                                Sync-UDElement -Id 'wizardBody'
+                                            }
+                                            catch {
+                                                Show-UDToast -Message "The own values were not removed: $($_.Exception.Message)" -Duration 10000
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('domain')) } 'DNS domain of the nodes'
 
                             & $sectionTitle 'Nodes'
                             $largeMemoryNodes = @($nodes | Where-Object -FilterScript { ($_['MemoryGB'] -is [int] -or $_['MemoryGB'] -is [long]) -and $_['MemoryGB'] -ge 1024 })
@@ -277,28 +320,28 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             & $sectionTitle 'Edition and media'
                             & $fieldRow 'Edition' {
-                                New-UDSelect -Id 'wizard-edition' -Variant 'outlined' -DefaultValue $answers['edition'] -FullWidth -Disabled:(-not $isAuthor) -Option {
+                                New-UDSelect -Id 'wizard-edition' -Variant 'outlined' -DefaultValue $answers['edition'] -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('edition')) -Option {
                                     foreach ($edition in 'Developer', 'Express', 'Evaluation', 'Standard', 'Enterprise') {
                                         New-UDSelectOption -Name $edition -Value $edition
                                     }
                                 }
                             }
-                            & $fieldRow 'Setup media' { New-UDTextbox -Id 'wizard-mediaPath' -OnBlur $recheckOnBlur -Value $answers['mediaPath'] -Placeholder '\\fileserver\media\SQL2022' -FullWidth -Disabled:(-not $isAuthor) } 'UNC path of the extracted setup media'
-                            & $fieldRow 'Cumulative update' { New-UDTextbox -Id 'wizard-updatePath' -OnBlur $recheckOnBlur -Value $answers['updatePath'] -Placeholder '\\fileserver\media\SQL2022-CU' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; UNC path of the update folder'
-                            & $fieldRow 'Product key' { New-UDTextbox -Id 'wizard-productKeySecret' -OnBlur $recheckOnBlur -Value $answers['productKeySecret'] -Placeholder 'sql2022-ent-pid' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; name of the secret on the run host'
+                            & $fieldRow 'Setup media' { New-UDTextbox -Id 'wizard-mediaPath' -OnBlur $recheckOnBlur -Value $answers['mediaPath'] -Placeholder '\\fileserver\media\SQL2022' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('mediaPath')) } 'UNC path of the extracted setup media'
+                            & $fieldRow 'Cumulative update' { New-UDTextbox -Id 'wizard-updatePath' -OnBlur $recheckOnBlur -Value $answers['updatePath'] -Placeholder '\\fileserver\media\SQL2022-CU' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('updatePath')) } 'Optional; UNC path of the update folder'
+                            & $fieldRow 'Product key' { New-UDTextbox -Id 'wizard-productKeySecret' -OnBlur $recheckOnBlur -Value $answers['productKeySecret'] -Placeholder 'sql2022-ent-pid' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('productKeySecret')) } 'Optional; name of the secret on the run host'
                         }
                         3 {
                             New-UDTypography -Text '3  Features and instance' -Variant 'h6' -GutterBottom
                             $features = @($answers['features'])
                             & $optionRow 'Features' {
                                 New-UDCheckBox -Id 'wizard-feature-Engine' -Label 'Database Engine (required)' -Checked $true -Disabled
-                                New-UDCheckBox -Id 'wizard-feature-Replication' -Label 'Replication' -Checked ('Replication' -in $features) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-feature-FullText' -Label 'Full-Text Search' -Checked ('FullText' -in $features) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-feature-Replication' -Label 'Replication' -Checked ('Replication' -in $features) -Disabled:(-not $isAuthor -or $profileSet.Contains('features'))
+                                New-UDCheckBox -Id 'wizard-feature-FullText' -Label 'Full-Text Search' -Checked ('FullText' -in $features) -Disabled:(-not $isAuthor -or $profileSet.Contains('features'))
                             }
 
                             $isDefault = $instanceName -eq 'MSSQLSERVER'
                             & $optionRow 'Instance' {
-                                New-UDRadioGroup -Id 'wizard-instanceType' -Value $(if ($isDefault) { 'Default' } else { 'Named' }) -Disabled:(-not $isAuthor) -Children {
+                                New-UDRadioGroup -Id 'wizard-instanceType' -Value $(if ($isDefault) { 'Default' } else { 'Named' }) -Disabled:(-not $isAuthor -or $profileSet.Contains('instanceName')) -Children {
                                     New-UDRadio -Label 'Default instance (MSSQLSERVER)' -Value 'Default'
                                     New-UDRadio -Label 'Named instance' -Value 'Named'
                                 } -OnChange {
@@ -309,11 +352,11 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             if (-not $isDefault) {
-                                & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -OnBlur $recheckOnBlur -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor) } 'Up to 16 letters, digits, or underscores'
+                                & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -OnBlur $recheckOnBlur -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('instanceName')) } 'Up to 16 letters, digits, or underscores'
                             }
 
                             & $sectionTitle 'Collation'
-                            & $fieldRow 'Collation' { New-UDAutocomplete -Id 'wizard-collation' -Options @(Get-SqlWizardAppCollation) -Value $answers['collation'] -FullWidth -Disabled:(-not $isAuthor) } 'Type to search, for example Latin1_General_CI_AS'
+                            & $fieldRow 'Collation' { New-UDAutocomplete -Id 'wizard-collation' -Options @(Get-SqlWizardAppCollation) -Value $answers['collation'] -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('collation')) } 'Type to search, for example Latin1_General_CI_AS'
                             & $infoBox "The same features and collation are applied to all $($nodes.Count) node(s)."
                         }
                         4 {
@@ -322,7 +365,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             $agentAccount = $answers['agentAccount']
                             $accountType = if ($engineAccount -is [System.Collections.IDictionary] -and $engineAccount['type']) { $engineAccount['type'] } else { 'Gmsa' }
                             & $optionRow 'Account type' {
-                                New-UDRadioGroup -Id 'wizard-accountType' -Value $accountType -Disabled:(-not $isAuthor) -Children {
+                                New-UDRadioGroup -Id 'wizard-accountType' -Value $accountType -Disabled:(-not $isAuthor -or $profileSet.Contains('engineAccount')) -Children {
                                     New-UDRadio -Label 'gMSA (default)' -Value 'Gmsa'
                                     New-UDRadio -Label 'Domain user: password from a secret' -Value 'DomainUser'
                                     New-UDRadio -Label 'Virtual accounts (standalone only)' -Value 'Virtual'
@@ -371,9 +414,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         foreach ($row in $rows) {
                                             New-UDElement -Tag 'tr' -Content {
                                                 New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row.Name }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor) }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 if ($accountType -eq 'DomainUser') {
-                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor) }
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 }
                                                 else {
                                                     New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; must exist already' }
@@ -391,7 +434,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             & $infoBox $accountNote '#f5f3ff'
 
                             & $optionRow 'Authentication' {
-                                New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor) -Children {
+                                New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor -or $profileSet.Contains('authenticationMode')) -Children {
                                     New-UDRadio -Label 'Windows authentication' -Value 'Windows'
                                     New-UDRadio -Label 'Mixed mode (Windows and SQL Server logins)' -Value 'Mixed'
                                 } -OnChange {
@@ -402,9 +445,9 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             if ($answers['authenticationMode'] -eq 'Mixed') {
-                                & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -OnBlur $recheckOnBlur -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor) } 'Name of the secret on the run host'
+                                & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -OnBlur $recheckOnBlur -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('saSecretName')) } 'Name of the secret on the run host'
                             }
-                            & $fieldRow 'sysadmin groups' { New-UDTextbox -Id 'wizard-sysadminGroups' -OnBlur $recheckOnBlur -Value (@($answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -Placeholder 'CONTOSO\SQL-Admins' -FullWidth -Disabled:(-not $isAuthor) } 'DOMAIN\group, separated by commas'
+                            & $fieldRow 'sysadmin groups' { New-UDTextbox -Id 'wizard-sysadminGroups' -OnBlur $recheckOnBlur -Value (@($answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -Placeholder 'CONTOSO\SQL-Admins' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('sysadminGroups')) } 'DOMAIN\group, separated by commas'
                         }
                         5 {
                             New-UDTypography -Text '5  Storage layout' -Variant 'h6' -GutterBottom
@@ -432,7 +475,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $pathField.Label }
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
                                                 # A path on another drive saves the step and redraws it: Volume and Check follow the drive, and a new drive adds a column to the volume check.
-                                                New-UDTextbox -Id $pathId -Value $answers[$pathField.Name] -Placeholder $pathField.Example -FullWidth -Disabled:(-not $isAuthor) -OnBlur {
+                                                New-UDTextbox -Id $pathId -Value $answers[$pathField.Name] -Placeholder $pathField.Example -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains($pathField.Name)) -OnBlur {
                                                     if (-not $isAuthor) {
                                                         return
                                                     }
@@ -455,19 +498,19 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             & $optionRow 'Allocation unit' {
-                                New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check 64 KB on the data, log, and TempDB volumes' -Checked $(if ($null -ne $answers['checkAllocationUnit']) { [bool]$answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check 64 KB on the data, log, and TempDB volumes' -Checked $(if ($null -ne $answers['checkAllocationUnit']) { [bool]$answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('checkAllocationUnit'))
                             } 'PreInstall step; warns, never formats'
                             & $infoBox 'Each path must be on a drive every node has. Enter the volume sizes in the volume check per node on the right, or look them up; a node without sizes is not checked.'
                         }
                         6 {
                             New-UDTypography -Text '6  Network' -Variant 'h6' -GutterBottom
-                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor) } 'Static; 1024 to 65535, not 1434, 5985, or 5986'
+                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tcpPort')) } 'Static; 1024 to 65535, not 1434, 5985, or 5986'
                             & $optionRow 'Firewall and SPNs' {
-                                New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('openFirewall'))
+                                New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('registerSpn'))
                             }
                             & $sectionTitle 'TLS certificate'
-                            & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -OnBlur $recheckOnBlur -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor) } 'Certificate in the machine store of every node; empty: none'
+                            & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -OnBlur $recheckOnBlur -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tlsThumbprint')) } 'Certificate in the machine store of every node; empty: none'
 
                             & $sectionTitle 'Service principal names'
                             $port = if ($null -ne $answers['tcpPort']) { $answers['tcpPort'] } else { 1433 }
@@ -556,16 +599,16 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     @{ Name = 'tempDbFileSizeMB'; Label = 'TempDB file size (MB)'; Placeholder = '8 (setup default)'; Note = '8 to 1048576' }
                                     @{ Name = 'errorLogCount'; Label = 'Error log files'; Placeholder = '6 (SQL Server default)'; Note = '6 to 99' }
                                 )) {
-                                & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor) } $field.Note
+                                & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains($field.Name)) } $field.Note
                             }
                             $tools = @($answers['optionalTools'])
                             # Packages carry the tool archives; a chosen tool without one blocks Generate.
                             $missingArchives = @(Get-SqlWizardAppToolArchive | Where-Object -FilterScript { -not $_.Present } | ForEach-Object -Process { $_.Label })
                             $toolNote = if ($missingArchives.Count -gt 0) { "No archive yet for $($missingArchives -join ', '): a package that chooses it is not generated until an administrator adds it on the Software page." } else { 'The package carries the archives, so the run host needs no internet.' }
                             & $optionRow 'Optional tooling' {
-                                New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools'))
+                                New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools'))
+                                New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools'))
                             } $toolNote
                             # SSMS installs from the customer's layout share and the required version, both kept by an administrator on the Software page.
                             $ssms = Get-SqlWizardAppSsmsVersion
@@ -581,7 +624,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 "Installs or updates to SSMS $($ssms.RequiredVersion) from $ssmsShare. Every run reports the SSMS version of each node, also without this option."
                             }
                             & $optionRow 'SSMS' {
-                                New-UDCheckBox -Id 'wizard-installSsms' -Label 'Install SQL Server Management Studio 22' -Checked ([bool]$answers['installSsms']) -Disabled:(-not $isAuthor)
+                                New-UDCheckBox -Id 'wizard-installSsms' -Label 'Install SQL Server Management Studio 22' -Checked ([bool]$answers['installSsms']) -Disabled:(-not $isAuthor -or $profileSet.Contains('installSsms'))
                             } $ssmsNote
                         }
                         10 {

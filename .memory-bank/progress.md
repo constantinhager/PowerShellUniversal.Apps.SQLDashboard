@@ -435,3 +435,7 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   saved versions keep a copy of baseline and profile settings (migration
   0008, DefinitionVersion.Layers), packages use the copy, step 10 lists
   profile changes since the latest version. 1615 tests; LAB migrated.
+- 2026-12-20: owner LAB check of slice 3: profile values did not apply
+  because definition values won. Decision: profiles always win; wizard
+  fields a profile sets are read-only; step 1 cleanup button removes the
+  definition's overridden own values. 1635 tests; LAB deployed.

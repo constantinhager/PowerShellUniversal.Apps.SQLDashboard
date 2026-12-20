@@ -114,6 +114,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Save-SqlWizardAppVersion'   = { param ($Ids) Save-SqlWizardAppVersion -DefinitionId $Ids.DefinitionId -Confirm:$false }
             'New-SqlWizardAppPackage'    = { param ($Ids) New-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -Version 1 -Confirm:$false }
             'Copy-SqlWizardAppDefinition' = { param ($Ids) Copy-SqlWizardAppDefinition -DefinitionId $Ids.DefinitionId -Name 'SQL-CLONED' -Confirm:$false }
+            'Remove-SqlWizardAppProfileOverride' = { param ($Ids) Remove-SqlWizardAppProfileOverride -DefinitionId $Ids.DefinitionId -Confirm:$false }
         }
         $script:adminCommands = [ordered]@{
             'New-SqlWizardAppCustomer'     = { param ($Ids) New-SqlWizardAppCustomer -Name 'Intruder' -ReaderGroup 'BUILTIN\Users' -AuthorGroup 'BUILTIN\Administrators' -Confirm:$false }
@@ -210,7 +211,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             { & $command $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
         }
 
-        It 'Cannot use <_> on Contoso, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition') {
+        It 'Cannot use <_> on Contoso, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition', 'Remove-SqlWizardAppProfileOverride') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:writeCommands[$_]
@@ -238,7 +239,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             @(Get-SqlWizardAppPackage -DefinitionId $script:ids.DefinitionId).Count | Should -Be 1
         }
 
-        It 'Cannot use <_>, gets UnauthorizedAccessException, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition') {
+        It 'Cannot use <_>, gets UnauthorizedAccessException, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition', 'Remove-SqlWizardAppProfileOverride') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $before = & $script:getState

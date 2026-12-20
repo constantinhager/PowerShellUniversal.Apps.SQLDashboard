@@ -36,10 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   included; the editor shows the baseline value under each field. Adding a
   profile asks only for its name.
 - Profile layers (plan P33): a definition uses at most one profile per
-  layer, and the merge runs baseline, the chosen profiles in layer order,
-  definition, node; step 10 names the origin as layer and profile, such as
-  `Environment Prod`. Migration `0007` turns environment profiles into the
-  layer Environment and site profiles into the layer Site, keeps the
+  layer, and the merge runs baseline, definition, node, then the chosen
+  profiles in layer order, so what a profile sets always wins; step 10
+  names the origin as layer and profile, such as `Environment Prod`. The
+  wizard shows a field that a chosen profile sets read-only with the
+  profile's value, and step 1 lists the definition's own values a profile
+  overrides, with **Use the profile values** to remove them. Migration
+  `0007` turns environment profiles into the layer Environment and site
+  profiles into the layer Site, keeps the
   definitions' choices, and moves the CredSSP media mode into the setting
   `mediaMode`. Step 1 chooses one profile per layer, and the definitions
   list shows the chosen profiles.

@@ -4,9 +4,11 @@ function Merge-SqlWizardConfiguration {
         Merges the configuration layers into the effective configuration of one node.
 
     .DESCRIPTION
-        Merges the baseline, the chosen profiles in the order of their layers,
-        the definition, and the node from general to specific: a later layer
-        replaces a setting of an earlier one as a whole (phase 2 plan P33).
+        Merges the baseline, the definition, the node, and the chosen profiles
+        in the order of their layers: a later layer replaces a setting of an
+        earlier one as a whole (phase 2 plan P33). The baseline holds the
+        defaults; what a chosen profile sets always wins, over the definition
+        and the node as well (decision 2026-12-20).
         Max memory, MAXDOP, and the TempDB file count that no layer sets are
         computed from the node's facts (spec rule W1); without the fact they
         stay empty for the orchestrator to compute at run time. The media
@@ -70,11 +72,11 @@ function Merge-SqlWizardConfiguration {
     $origin = [System.Collections.Generic.SortedDictionary[string, string]]::new([System.StringComparer]::Ordinal)
 
     $layers = [ordered]@{ Baseline = $Baseline }
+    $layers['Definition'] = $Definition
+    $layers['Node'] = $Node.Overrides
     foreach ($profileItem in @($ProfileLayer | Where-Object -FilterScript { $null -ne $_ })) {
         $layers[[string]$profileItem.Origin] = $profileItem.Settings
     }
-    $layers['Definition'] = $Definition
-    $layers['Node'] = $Node.Overrides
 
     foreach ($layerName in $layers.Keys) {
         $layer = $layers[$layerName]

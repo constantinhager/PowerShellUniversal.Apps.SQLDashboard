@@ -702,8 +702,11 @@ one at a time.
 ## Configuration layering
 
 Environment differences are solved with layered data, not with branches in
-code. The generator merges layers from general to specific; a later layer wins
-unless an earlier layer locked the value.
+code. The generator merges the layers in a fixed order and a later layer wins
+unless an earlier layer locked the value. The global baseline holds the
+defaults, the install definition and its node overrides come next, and the
+chosen profiles come last: what a chosen profile sets always wins, over the
+definition and the node as well.
 
 Each customer defines its own profile layers in merge order, for example
 Environment (Dev, Test, Prod), Application (ERP, CRM), and Site (a data
@@ -721,7 +724,7 @@ flowchart TB
     node["Node overrides<br/>per-node differences"]
     eff["Effective configuration<br/>per node, written to the package"]
 
-    base --> l1 --> l2 --> ln --> def --> node --> eff
+    base --> def --> node --> l1 --> l2 --> ln --> eff
 
     pol{{"Policies<br/>lock, range, required, forbidden"}}
     pol -. "evaluated on every layer" .-> eff
@@ -742,7 +745,11 @@ Every profile, and the baseline, offers every setting of the wizard, plus
 the setup media access `mediaMode` (copy to the node, the default, or
 CredSSP). The customer's Admin role manages the layers: add one at the end,
 rename it, move it up or down, and remove it while it holds no profiles.
-Step 1 offers one choice per layer, `(none)` included. A saved version
+Step 1 offers one choice per layer, `(none)` included. A field whose setting
+a chosen profile sets is read-only in the wizard and shows the profile's
+value and name. A value the definition stored itself before stays stored but
+has no effect; step 1 lists such values, and **Use the profile values**
+removes them from the draft. A saved version
 keeps a copy of the baseline and of its profiles' settings, so its package
 stays the same when a profile changes later (rule W4); step 10 lists such a
 change, and the next saved version picks it up.

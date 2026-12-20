@@ -95,10 +95,15 @@ function Save-SqlWizardDefinitionVersion {
                 throw [System.Management.Automation.ItemNotFoundException]::new("Install definition '$DefinitionId' was not found.")
             }
 
+            $customerId = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As Scalar -CommandText 'SELECT CustomerId FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $DefinitionId }
+            $layers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $customerId -ProfileId $ProfileId
+            if ($layers.Ignored.Count -gt 0) {
+                throw [System.ArgumentException]::new('A chosen profile no longer exists, or two chosen profiles share a layer. Choose the profiles in step 1 again; the version was not saved.')
+            }
             $validationParameters = @{
                 Topology            = $Topology
                 SqlVersion          = $SqlVersion
-                Answers             = $Answers
+                Answers             = Join-SqlWizardProfileAnswer -Answers $Answers -Layers $layers
                 Node                = $Node
                 SupportedSqlVersion = @((Get-SqlWizardSqlVersion -Context $Context).Version)
             }
@@ -111,11 +116,6 @@ function Save-SqlWizardDefinitionVersion {
                 throw $exception
             }
 
-            $customerId = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As Scalar -CommandText 'SELECT CustomerId FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $DefinitionId }
-            $layers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $customerId -ProfileId $ProfileId
-            if ($layers.Ignored.Count -gt 0) {
-                throw [System.ArgumentException]::new('A chosen profile no longer exists, or two chosen profiles share a layer. Choose the profiles in step 1 again; the version was not saved.')
-            }
 
             $versionRecordParameters = @{
                 Connection   = $connection
