@@ -89,4 +89,31 @@ Describe 'Set-SqlWizardProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
             { Set-SqlWizardProfile -Context $Data.ContosoAuthor -Id $Ids.Dev -Name 'Develop' -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
         }
     }
+
+    It 'Stores policy rules with the settings and keeps a lock in step with its setting' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
+            param ($Data, $Ids)
+            $changed = Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -Settings @{ tcpPort = 5000 } -Policy @(
+                @{ setting = 'tcpPort'; type = 'Lock' }
+                @{ setting = 'maxDop'; type = 'Range'; min = '1'; max = '8'; reason = 'Standard 4.2' }
+            ) -Confirm:$false
+            $changed.Policies.Count | Should -Be 2
+            ($changed.Policies | Where-Object -FilterScript { $_['type'] -eq 'Lock' })['value'] | Should -Be 5000
+            ($changed.Policies | Where-Object -FilterScript { $_['type'] -eq 'Range' })['reason'] | Should -Be 'Standard 4.2'
+
+            $moved = Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -Settings @{ tcpPort = 6000 } -Confirm:$false
+            ($moved.Policies | Where-Object -FilterScript { $_['type'] -eq 'Lock' })['value'] | Should -Be 6000
+
+            $unset = Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -Settings @{} -Confirm:$false
+            @($unset.Policies | ForEach-Object -Process { $_['type'] }) | Should -Be @('Range')
+        }
+    }
+
+    It 'Refuses rules that are not valid and keeps the stored ones' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
+            param ($Data, $Ids)
+            { Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -Policy @(@{ setting = 'collation'; type = 'Lock' }) -Confirm:$false } | Should -Throw -ExceptionType ([System.ArgumentException]) -ExpectedMessage '*set Collation first*'
+            @((Get-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev).Policies).Count | Should -Be 1
+        }
+    }
 }

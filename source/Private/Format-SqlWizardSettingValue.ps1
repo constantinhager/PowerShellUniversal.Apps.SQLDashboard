@@ -53,6 +53,11 @@ function Format-SqlWizardSettingValue {
         return 'computed at run time'
     }
 
+    # A value from the pipeline comes wrapped in a PSObject, which -is [pscustomobject] would take for a dictionary.
+    if ($Value.PSObject.BaseObject -isnot [System.Management.Automation.PSCustomObject]) {
+        $Value = $Value.PSObject.BaseObject
+    }
+
     if ($Value -is [bool]) {
         return $(if ($Value) { 'Yes' } else { 'No' })
     }

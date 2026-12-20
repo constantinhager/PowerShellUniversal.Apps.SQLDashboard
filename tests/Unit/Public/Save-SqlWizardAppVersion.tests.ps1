@@ -72,6 +72,25 @@ Describe 'Save-SqlWizardAppVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
         { Save-SqlWizardAppVersion -DefinitionId $script:version.DefinitionId -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
     }
 
+    It 'Refuses a draft that breaks a policy rule of the baseline' {
+        Set-TestDraft -Context $script:data.ContosoAuthor -Version $script:version -Extra @{ maxDop = 4 }
+        InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{} -Policy @(@{ setting = 'maxDop'; type = 'Range'; max = 2 }) -Confirm:$false
+        }
+        try {
+            $User = 'alice'
+            $Roles = @('SqlWizard-User', 'Contoso-Author')
+            { Save-SqlWizardAppVersion -DefinitionId $script:version.DefinitionId -Confirm:$false } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*breaks * policy rule(s)*'
+        }
+        finally {
+            InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+                param ($Data)
+                $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{} -Policy @() -Confirm:$false
+            }
+        }
+    }
+
     It 'Keeps a copy of the chosen profile, and a later profile change is a change to save' {
         $User = 'alice'
         $Roles = @('SqlWizard-User', 'Contoso-Author')

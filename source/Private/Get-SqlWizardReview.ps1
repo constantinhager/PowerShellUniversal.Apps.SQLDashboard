@@ -18,7 +18,9 @@ function Get-SqlWizardReview {
         LatestSavedAt, the time the latest version was saved). CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
-        customer.
+        customer. Violations lists every broken policy of the baseline and
+        the chosen profiles (Get-SqlWizardPolicyViolation, plan P34); a
+        violation, like an error, keeps CanSave false.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext; its permissions apply.
@@ -85,6 +87,9 @@ function Get-SqlWizardReview {
             }
         })
 
+    # Policies of the baseline and the chosen profiles, always the current ones, on every node after the merge (plan P34).
+    $violations = @(Get-SqlWizardPolicyViolation -Configuration $configurations -Node $state.Nodes -Layers $layers)
+
     $checks = [System.Collections.Generic.List[object]]::new()
     $addCheck = {
         param ([string]$Name, [string]$Result, [string]$Detail)
@@ -94,6 +99,7 @@ function Get-SqlWizardReview {
     if ($draftErrors.Count -eq 0) {
         & $addCheck 'Settings per node after the baseline and the chosen profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
     }
+    & $addCheck 'Policies of the baseline and the chosen profiles' $(if ($violations.Count) { 'Failed' } else { 'Passed' }) $(if ($violations.Count) { "$($violations.Count) violation(s)" })
 
     foreach ($configuration in $configurations) {
         $node = $state.Nodes | Where-Object -FilterScript { $_['ComputerName'] -eq $configuration.ComputerName } | Select-Object -First 1
@@ -159,6 +165,7 @@ function Get-SqlWizardReview {
         Source         = $state.Source
         LatestVersion  = $latestVersion
         Errors         = $errors
+        Violations     = $violations
         Checks         = $checks.ToArray()
         Configurations = $configurations
         Sections       = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
@@ -166,6 +173,6 @@ function Get-SqlWizardReview {
         ChangeDetails  = $changeDetails
         LatestSavedAt  = $(if ($previous) { $previous.CreatedAt })
         HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
-        CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
+        CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and $violations.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
     }
 }

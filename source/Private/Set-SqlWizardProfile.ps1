@@ -4,9 +4,13 @@ function Set-SqlWizardProfile {
         Renames a profile or replaces its settings.
 
     .DESCRIPTION
-        Changes the name of a profile, its settings, or both, and records who
-        changed it and when (phase 2 plan P16, P33). The settings replace the
-        old ones as a whole and must pass Test-SqlWizardProfileSetting. The
+        Changes the name of a profile, its settings, its policy rules, or
+        several of them, and records who changed it and when (phase 2 plan
+        P16, P33, P34). The settings replace the old ones as a whole and must
+        pass Test-SqlWizardProfileSetting; the rules replace the old ones and
+        must pass Test-SqlWizardPolicyRule. A Lock always keeps the value the
+        profile sets: new settings without new rules update the value of each
+        Lock and drop a Lock whose setting is no longer set. The
         name stays unique within the profile's layer. Definitions get the new
         values with their next saved version; saved versions keep what they
         were saved with. Needs the customer's Admin role or the PSU role
@@ -23,6 +27,10 @@ function Set-SqlWizardProfile {
 
     .PARAMETER Settings
         New settings of the profile by answer name; they replace the old ones.
+
+    .PARAMETER Policy
+        New policy rules of the profile (setting, type, and min, max, or
+        values, plus an optional reason); they replace the old ones.
 
     .EXAMPLE
         Set-SqlWizardProfile -Context $context -Id $profile.Id -Settings @{ maxDop = 8 }
@@ -52,7 +60,13 @@ function Set-SqlWizardProfile {
         [Parameter()]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $Settings
+        $Settings,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [AllowNull()]
+        [System.Object[]]
+        $Policy
     )
 
     if ($PSBoundParameters.ContainsKey('Name')) {
@@ -74,7 +88,7 @@ function Set-SqlWizardProfile {
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $row = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT p.Id, p.Name, p.LayerId, l.CustomerId FROM Profile p JOIN ProfileLayer l ON l.Id = p.LayerId WHERE p.Id = $Id;'
+        $row = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT p.Id, p.Name, p.LayerId, p.Settings, p.Policies, l.CustomerId FROM Profile p JOIN ProfileLayer l ON l.Id = p.LayerId WHERE p.Id = $Id;'
         if (-not $row -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $row.CustomerId -Permission Admin)) {
             throw [System.Management.Automation.ItemNotFoundException]::new("Profile '$Id' was not found, or its customer is deactivated.")
         }
@@ -93,6 +107,26 @@ function Set-SqlWizardProfile {
             $assignments.Add('Settings = $Settings')
             $queryParameters['Settings'] = ConvertTo-Json -InputObject $Settings -Depth 32 -Compress
         }
+        if ($PSBoundParameters.ContainsKey('Settings') -or $PSBoundParameters.ContainsKey('Policy')) {
+            # A Lock keeps the value the profile sets, so rules are written again whenever settings change (plan P34).
+            $newSettings = if ($PSBoundParameters.ContainsKey('Settings')) { $Settings } else { ConvertFrom-Json -InputObject $row.Settings -AsHashtable -Depth 32 }
+            if ($null -eq $newSettings) {
+                $newSettings = @{}
+            }
+            if ($PSBoundParameters.ContainsKey('Policy')) {
+                $ruleErrors = @(Test-SqlWizardPolicyRule -Policy $Policy -Settings $newSettings)
+                if ($ruleErrors.Count -gt 0) {
+                    throw [System.ArgumentException]::new("The profile rules are not valid: $(($ruleErrors | ForEach-Object -Process { "$($_.Field): $($_.Message)" }) -join ' ')")
+                }
+                $rules = @(ConvertTo-SqlWizardPolicyRule -Policy $Policy -Settings $newSettings)
+            }
+            else {
+                $stored = @(if ($row.Policies) { ConvertFrom-Json -InputObject $row.Policies -AsHashtable -Depth 32 | Where-Object -FilterScript { $null -ne $_ } })
+                $rules = @(ConvertTo-SqlWizardPolicyRule -Policy $stored -Settings $newSettings -DropUnsetLock)
+            }
+            $assignments.Add('Policies = $Policies')
+            $queryParameters['Policies'] = ConvertTo-Json -InputObject @($rules) -Depth 32 -Compress
+        }
         if ($assignments.Count -gt 0) {
             $assignments.Add('UpdatedAt = $UpdatedAt')
             $assignments.Add('UpdatedBy = $UpdatedBy')
@@ -104,6 +138,6 @@ function Set-SqlWizardProfile {
         $connection.Dispose()
     }
 
-    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings' }); UserName = $Context.UserName }
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings', 'Policy' }); UserName = $Context.UserName }
     Get-SqlWizardProfile -Context $Context -Id $Id
 }

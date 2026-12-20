@@ -63,4 +63,18 @@ Describe 'Get-SqlWizardDefinitionLayer' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $layers.Ignored | Should -Be @($Ids.Prod, 'removed', $Ids.Fabrikam)
         }
     }
+
+    It 'Returns the policies of the baseline and of each chosen profile' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Rules' -Confirm:$false
+            $ruled = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Ruled' -Confirm:$false
+            $null = Set-SqlWizardProfile -Context $Data.Admin -Id $ruled.Id -Policy @(@{ setting = 'tlsThumbprint'; type = 'Required' }) -Confirm:$false
+
+            $layers = Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -ProfileId $ruled.Id
+
+            $layers.BaselinePolicies.Count | Should -Be 0
+            $layers.Profiles[0].Policies[0]['setting'] | Should -Be 'tlsThumbprint'
+        }
+    }
 }

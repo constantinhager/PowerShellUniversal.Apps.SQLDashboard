@@ -27,6 +27,19 @@ Describe 'Set-SqlWizardBaselineProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
+    It 'Stores the baseline rules, which the layers of every definition carry' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $baseline = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{ errorLogCount = 40; checkAllocationUnit = $true } -Policy @(@{ setting = 'checkAllocationUnit'; type = 'Lock' }) -Confirm:$false
+            $baseline.Policies[0]['value'] | Should -BeTrue
+            $kept = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{ errorLogCount = 40 } -Confirm:$false
+            $kept.Policies.Count | Should -Be 0
+            $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{ errorLogCount = 40 } -Policy @(@{ setting = 'memoryLeftMB'; type = 'Range'; min = 4096 }) -Confirm:$false
+            (Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId).BaselinePolicies[0]['min'] | Should -Be 4096
+            { Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{} -Policy @(@{ setting = 'maxDop'; type = 'Forbidden'; values = @('1') }) -Confirm:$false } | Should -Throw -ExpectedMessage 'The baseline rules are not valid:*'
+        }
+    }
+
     It 'Feeds the baseline layer of the configuration merge' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
             param ($Data)

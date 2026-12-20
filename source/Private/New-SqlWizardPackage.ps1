@@ -7,7 +7,10 @@ function New-SqlWizardPackage {
         Builds the package of one definition version (plan WP4, package
         content rules). Needs the Author permission on the version's
         customer. Validates every node's effective configuration against
-        today's supported SQL Server versions, then stages the package:
+        today's supported SQL Server versions and against today's policies
+        of the baseline and of the version's profiles (plan P34; a violation
+        throws an InvalidOperationException whose Data['PolicyViolations']
+        holds them), then stages the package:
         Definition.psd1, one Nodes/<ComputerName>.psd1 per node with
         settings, origins, and facts, RequiredModules.psd1 with the pinned
         modules, README.md, the files of the package template, Tools/<Tool>.zip
@@ -117,6 +120,16 @@ function New-SqlWizardPackage {
         $exception = [System.ArgumentException]::new("Definition version $($version.Version) of '$($definition.Name)' cannot be packaged: $($validationErrors.Count) setting(s) are invalid.")
         $exception.Data['ValidationErrors'] = $validationErrors.ToArray()
         Write-PSFMessage -Level Verbose -Message $exception.Message -Tag 'Package', 'Validation' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName; ErrorCount = $validationErrors.Count }
+        throw $exception
+    }
+
+    # Policies are always the current ones (plan P34): a version saved before a rule changed is checked against today's rules.
+    $policyLayers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $definition.CustomerId -ProfileId @($version.Layers.Profiles | ForEach-Object -Process { [string]$_.ProfileId })
+    $violations = @(Get-SqlWizardPolicyViolation -Configuration $configurations -Node @($version.Nodes) -Layers $policyLayers)
+    if ($violations.Count -gt 0) {
+        $exception = [System.InvalidOperationException]::new("Definition version $($version.Version) of '$($definition.Name)' cannot be packaged: it breaks $($violations.Count) policy rule(s). $(@($violations | Select-Object -First 3 | ForEach-Object -Process { "$($_.ComputerName): $($_.Message)" }) -join ' ')")
+        $exception.Data['PolicyViolations'] = $violations
+        Write-PSFMessage -Level Verbose -Message $exception.Message -Tag 'Package', 'Policy' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName; ViolationCount = $violations.Count }
         throw $exception
     }
 

@@ -9,7 +9,10 @@ function Get-SqlWizardDefinitionLayer {
         the order of the layers (phase 2 plan P33). The result feeds
         Merge-SqlWizardConfiguration for the caller's draft and becomes the
         copy a saved version keeps (Save-SqlWizardDefinitionVersion), so a
-        package never reads profiles that changed later. Each profile carries
+        package never reads profiles that changed later. The policies of the
+        baseline (BaselinePolicies) and of each profile (Policies) come along
+        as stored; they are always the current ones (plan P34) and are not
+        part of a version's copy. Each profile carries
         the label the merge records as the origin of its values, for example
         Environment Prod. A profile ID that is not a profile of the customer
         (one removed since it was chosen), or a second one in the same layer,
@@ -59,14 +62,21 @@ function Get-SqlWizardDefinitionLayer {
         $settings = if ($Json) { ConvertFrom-Json -InputObject $Json -AsHashtable -Depth 32 } else { $null }
         if ($null -eq $settings) { @{} } else { $settings }
     }
+    $readPolicies = {
+        param ($Json)
+        $rules = if ($Json) { ConvertFrom-Json -InputObject $Json -AsHashtable -Depth 32 } else { $null }
+        foreach ($rule in @($rules | Where-Object -FilterScript { $null -ne $_ })) {
+            $rule
+        }
+    }
     $chosen = @($ProfileId | Where-Object -FilterScript { -not [string]::IsNullOrWhiteSpace($_) })
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $baselineJson = Invoke-SqlWizardQuery -Connection $connection -As Scalar -CommandText 'SELECT Settings FROM BaselineProfile WHERE Id = 1;'
+        $baselineRow = Invoke-SqlWizardQuery -Connection $connection -CommandText 'SELECT Settings, Policies FROM BaselineProfile WHERE Id = 1;'
         $profileRows = @(if ($chosen.Count -gt 0) {
                 Invoke-SqlWizardQuery -Connection $connection -Parameter @{ CustomerId = $CustomerId; Chosen = (ConvertTo-Json -InputObject $chosen -Compress) } -CommandText @'
-SELECT l.Id AS LayerId, l.Name AS LayerName, p.Id AS ProfileId, p.Name AS ProfileName, p.Settings
+SELECT l.Id AS LayerId, l.Name AS LayerName, p.Id AS ProfileId, p.Name AS ProfileName, p.Settings, p.Policies
 FROM Profile p
 JOIN ProfileLayer l ON l.Id = p.LayerId
 WHERE l.CustomerId = $CustomerId AND p.Id IN (SELECT value FROM json_each($Chosen))
@@ -95,14 +105,16 @@ ORDER BY l.Position;
                     ProfileName = $row.ProfileName
                     Origin      = "$($row.LayerName) $($row.ProfileName)"
                     Settings    = & $readSettings $row.Settings
+                    Policies    = @(& $readPolicies $row.Policies)
                 }
             }
         })
 
     [pscustomobject]@{
-        PSTypeName = 'SqlWizard.DefinitionLayer'
-        Baseline   = if ($baselineJson) { & $readSettings $baselineJson } else { @{} }
-        Profiles   = $profiles
-        Ignored    = @($chosen | Where-Object -FilterScript { $_ -notin @($usedLayers.Values) })
+        PSTypeName       = 'SqlWizard.DefinitionLayer'
+        Baseline         = if ($baselineRow) { & $readSettings $baselineRow.Settings } else { @{} }
+        BaselinePolicies = @(if ($baselineRow) { & $readPolicies $baselineRow.Policies })
+        Profiles         = $profiles
+        Ignored          = @($chosen | Where-Object -FilterScript { $_ -notin @($usedLayers.Values) })
     }
 }

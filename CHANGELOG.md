@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Policies, engine (phase 2 WP11, plan P34): the baseline and every
+  profile store rules next to their values (migration `0009`): Lock keeps
+  the value the profile sets, Range limits a whole number or the memory
+  left for Windows, Required needs a value, and Forbidden names choices,
+  list items, or account types, each with an optional reason. The review
+  lists every violation per node with the value's and the rule's layer,
+  and saving a version and generating a package refuse a draft or version
+  that breaks today's rules.
+
 - Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.6): work packages
   WP10 to WP20 for profiles, policies, step modules, handoff mode, requests,
   the direct and manual verification channels, node inventory, email, and
@@ -67,6 +76,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Menu group **Customer** for the pages of one customer, shown to every
   user with a customer role; **Administration** keeps what applies to every
   customer (plan P29).
+
+### Fixed
+
+- A setting value that came from a pipeline showed as JSON in readable
+  texts, for example `"Mixed"` instead of the mixed authentication mode.
 
 ## [0.2.0] - 2026-12-18
 

@@ -192,6 +192,30 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $thrown.Data['ValidationErrors'].Field | Should -Contain 'Pkg-N1: sqlVersion'
         }
 
+        It 'Refuses a version that breaks today''s policy of the baseline, with the violations' {
+            InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+                param ($Data)
+                $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{} -Policy @(@{ setting = 'tlsThumbprint'; type = 'Required'; reason = 'Every server uses TLS.' }) -Confirm:$false
+            }
+            $thrown = $null
+            try {
+                Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $script:template
+            }
+            catch {
+                $thrown = $_.Exception
+            }
+            finally {
+                InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+                    param ($Data)
+                    $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{} -Policy @() -Confirm:$false
+                }
+            }
+
+            $thrown | Should -BeOfType ([System.InvalidOperationException])
+            $thrown.Message | Should -BeLike '*breaks 1 policy rule(s)*Every server uses TLS.*'
+            $thrown.Data['PolicyViolations'][0].RuleOrigin | Should -Be 'Baseline'
+        }
+
         It 'Refuses a reader' {
             { Invoke-TestPackage -Context $script:data.ContosoReader -VersionId $script:version.Id -OutputPath $script:failOutput -TemplatePath $script:template } |
                 Should -Throw -ExceptionType ([System.UnauthorizedAccessException])

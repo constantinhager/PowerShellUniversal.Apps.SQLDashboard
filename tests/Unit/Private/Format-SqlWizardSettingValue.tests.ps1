@@ -36,6 +36,12 @@ Describe 'Format-SqlWizardSettingValue' -Tag 'Unit' {
         } | Should -BeExactly $Expected
     }
 
+    It 'Shows a value that comes from the pipeline like the plain value' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            @('Mixed') | ForEach-Object -Process { Format-SqlWizardSettingValue -Name 'authenticationMode' -Value $_ } | Should -Be 'Mixed mode (Windows and SQL Server logins)'
+        }
+    }
+
     It 'Falls back to compact JSON for an unknown object' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
             Format-SqlWizardSettingValue -Name 'custom' -Value @{ a = 1 }

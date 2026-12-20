@@ -11,7 +11,10 @@ function Set-SqlWizardBaselineProfile {
         settings replace the old ones as a whole and must pass
         Test-SqlWizardProfileSetting. Saved definition versions keep the
         configuration they were saved with; the next version merges the new
-        baseline.
+        baseline. Policy rules (plan P34) given with -Policy replace the old
+        ones and must pass Test-SqlWizardPolicyRule; without -Policy the
+        stored rules stay, each Lock takes the new value of its setting, and
+        a Lock whose setting is no longer set is dropped.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext. Must hold the PSU role
@@ -21,6 +24,10 @@ function Set-SqlWizardBaselineProfile {
         Wizard answers of the baseline, for example
         @{ checkAllocationUnit = $true; errorLogCount = 30 }; an empty
         dictionary removes every setting.
+
+    .PARAMETER Policy
+        Policy rules of the baseline (setting, type, and min, max, or values,
+        plus an optional reason); they apply to every customer.
 
     .EXAMPLE
         Set-SqlWizardBaselineProfile -Context $context -Settings @{ errorLogCount = 30 }
@@ -41,7 +48,13 @@ function Set-SqlWizardBaselineProfile {
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $Settings
+        $Settings,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [AllowNull()]
+        [System.Object[]]
+        $Policy
     )
 
     if (-not $Context.IsAdministrator) {
@@ -51,13 +64,29 @@ function Set-SqlWizardBaselineProfile {
     if ($settingErrors.Count -gt 0) {
         throw [System.ArgumentException]::new("The baseline settings are not valid: $(($settingErrors | ForEach-Object -Process { "$($_.Field): $($_.Message)" }) -join ' ')")
     }
+    if ($PSBoundParameters.ContainsKey('Policy')) {
+        $ruleErrors = @(Test-SqlWizardPolicyRule -Policy $Policy -Settings $Settings)
+        if ($ruleErrors.Count -gt 0) {
+            throw [System.ArgumentException]::new("The baseline rules are not valid: $(($ruleErrors | ForEach-Object -Process { "$($_.Field): $($_.Message)" }) -join ' ')")
+        }
+    }
     if (-not $PSCmdlet.ShouldProcess('Baseline profile', 'Replace the settings')) {
         return
     }
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'UPDATE BaselineProfile SET Settings = $Settings, UpdatedAt = $UpdatedAt, UpdatedBy = $UpdatedBy WHERE Id = 1;' -Parameter @{
+        # A Lock keeps the value the baseline sets, so rules are written again with every save (plan P34).
+        $rules = if ($PSBoundParameters.ContainsKey('Policy')) {
+            @(ConvertTo-SqlWizardPolicyRule -Policy $Policy -Settings $Settings)
+        }
+        else {
+            $storedJson = Invoke-SqlWizardQuery -Connection $connection -As Scalar -CommandText 'SELECT Policies FROM BaselineProfile WHERE Id = 1;'
+            $stored = @(if ($storedJson) { ConvertFrom-Json -InputObject $storedJson -AsHashtable -Depth 32 | Where-Object -FilterScript { $null -ne $_ } })
+            @(ConvertTo-SqlWizardPolicyRule -Policy $stored -Settings $Settings -DropUnsetLock)
+        }
+        $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'UPDATE BaselineProfile SET Settings = $Settings, Policies = $Policies, UpdatedAt = $UpdatedAt, UpdatedBy = $UpdatedBy WHERE Id = 1;' -Parameter @{
+            Policies  = ConvertTo-Json -InputObject @($rules) -Depth 32 -Compress
             Settings  = ConvertTo-Json -InputObject $Settings -Depth 32 -Compress
             UpdatedAt = [datetime]::UtcNow.ToString('o')
             UpdatedBy = $Context.UserName

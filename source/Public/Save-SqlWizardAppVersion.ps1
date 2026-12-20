@@ -9,7 +9,7 @@ function Save-SqlWizardAppVersion {
         whole definition again, keeps a copy of the chosen profiles' current
         settings with the version, and removes the draft. Refuses to save when
         nothing changed since the latest version, so no empty versions are
-        created. An invalid definition throws an ArgumentException whose
+        created, and when the draft breaks a policy rule (plan P34). An invalid definition throws an ArgumentException whose
         Data['ValidationErrors'] holds the errors. Uses the signed-in PSU user
         and roles. Needs the Author permission on the definition's customer;
         a reader gets an UnauthorizedAccessException.
@@ -38,6 +38,9 @@ function Save-SqlWizardAppVersion {
     $review = Get-SqlWizardReview -Context $context -DefinitionId $DefinitionId
     if ($review.Permission -ne 'Author') {
         throw [System.UnauthorizedAccessException]::new("Saving a version of '$($review.Definition.Name)' needs the Author permission.")
+    }
+    if (@($review.Violations).Count -gt 0) {
+        throw [System.InvalidOperationException]::new("The draft of '$($review.Definition.Name)' breaks $(@($review.Violations).Count) policy rule(s); step 10 lists them. No version was saved.")
     }
     if (-not $review.HasChanges) {
         throw [System.InvalidOperationException]::new("Nothing changed since version $($review.LatestVersion); no new version was saved.")

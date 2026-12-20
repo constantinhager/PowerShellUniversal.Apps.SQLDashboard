@@ -9,6 +9,28 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP11 slice 1, after WP10 was accepted on LAB by the owner):
+policies per plan P34. Rules live in a JSON column Policies on
+BaselineProfile and Profile (migration 0009), shape {setting, type
+Lock|Range|Required|Forbidden, value (Lock = profile's own value), min,
+max, values, reason}. Get-SqlWizardPolicyCatalog (types per setting kind,
+virtual memoryLeftMB = MemoryGB*1024 - maxMemoryMB, Range only),
+Test-SqlWizardPolicyRule (validation), ConvertTo-SqlWizardPolicyRule
+(normalized, sorted; -DropUnsetLock), Get-SqlWizardPolicyViolation
+(per node; RuleOrigin/ValueOrigin, Message = reason or sentence). Set-
+SqlWizardProfile and Set-SqlWizardBaselineProfile take -Policy; saving
+settings alone refreshes Lock values and drops locks whose setting is
+gone. Get-SqlWizardDefinitionLayer returns BaselinePolicies and profile
+Policies (always live, never in a version's Layers copy). Review adds
+Violations, a check row, and CanSave false; Save-SqlWizardAppVersion and
+New-SqlWizardPackage (Data['PolicyViolations']) refuse. Fixed: Format-
+SqlWizardSettingValue treated a pipeline-wrapped string as pscustomobject
+(JSON). ConvertTo-Json -InputObject @(x) already gives an array; adding
+-AsArray nests it. 1740 tests. Next: slice 2 UI (step 10 violations
+table + Generate disabled, editor Locked switch and "+ Rule" box, wizard
+hints, baseline locks read-only), deploy, owner LAB check (Prod forbids
+Mixed, spec criterion 4).
+
 2026-12-20 (WP10 look): owner chose from six HTML mockups (scratchpad
 mock2, rendered with headless Edge): profile values look A (lock tag with
 the profile name next to each field via fieldRow/optionRow -Setting and

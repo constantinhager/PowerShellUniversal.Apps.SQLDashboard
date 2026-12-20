@@ -749,6 +749,21 @@ flowchart TB
 A policy violation blocks **Generate**. The review step lists each violation
 with the layer that caused it.
 
+The baseline and every profile store their own rules next to their values
+(decision 2026-12-20). **Lock** is a switch on a value the profile sets
+itself and keeps exactly that value. **Range** sets a minimum, a maximum,
+or both on a whole-number setting; the rule *Memory left for Windows* is a
+range on the node's memory minus max server memory. **Required** needs a
+value. **Forbidden** names choices, list items, or account types, for
+example the mixed authentication mode or the virtual account. A rule may
+carry a reason, which the review step shows instead of the message the app
+writes. Policies always apply as they are today: the review, saving a
+version, and **Generate** check the current rules of the baseline and of the
+chosen profiles, also for a version saved before a rule changed. A violation
+blocks saving a version and **Generate**; a draft can always be saved. Rules
+on the AG replicas and on the support dates of SQL Server versions come
+later.
+
 Every profile, and the baseline, offers every setting of the wizard, plus
 the setup media access `mediaMode` (copy to the node, the default, or
 CredSSP). The customer's Admin role manages the layers: add one at the end,
@@ -1334,7 +1349,7 @@ erDiagram
     PROFILE_LAYER ||--o{ PROFILE : holds
     BASELINE_PROFILE ||--o{ PROFILE : "refined by"
     INSTALL_DEFINITION ||--o{ DEFINITION_DRAFT : "edited as"
-    PROFILE ||--o{ POLICY : defines
+    PROFILE ||--o{ POLICY : "defines (stored with the profile)"
     INSTALL_DEFINITION ||--o{ DEFINITION_PROFILE : "chooses one per layer"
     DEFINITION_PROFILE }o--|| PROFILE : uses
     INSTALL_DEFINITION ||--|{ DEFINITION_VERSION : has

@@ -443,3 +443,11 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   (side by side changes in step 10); built with Compare -Detail records.
 - 2026-12-20: step 10 changes: cleaned-up own values (no effect on the
   server) moved from red rows into one grey note (owner feedback).
+- 2026-12-20: owner accepted WP10 on LAB ("Everything passes"); plan
+  draft 0.9 records it.
+- 2026-12-20: WP11 design from mockups of every rule: Lock as a switch on
+  the profile's own value, inline rule box, Memory left for Windows as a
+  minimum, greyed-out forbidden choices, optional reason (plan P34).
+- 2026-12-20: WP11 slice 1: migration 0009 (Policies columns), catalog,
+  rule check and normalizer, violation engine, review Violations and
+  CanSave, version save and package refuse violations. 1740 tests.

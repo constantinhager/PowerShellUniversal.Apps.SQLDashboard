@@ -9,7 +9,8 @@ function Get-SqlWizardBaselineProfile {
         (spec Configuration layering). There is exactly one baseline row,
         seeded with no settings. It holds no customer data, so every caller
         of the app may read it; only an Administrator changes it with
-        Set-SqlWizardBaselineProfile. Settings come back as a hashtable.
+        Set-SqlWizardBaselineProfile. Settings come back as a hashtable, the
+        policy rules (Policies, plan P34) as a list of hashtables.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext.
@@ -33,7 +34,7 @@ function Get-SqlWizardBaselineProfile {
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $row = Invoke-SqlWizardQuery -Connection $connection -CommandText 'SELECT Settings, UpdatedAt, UpdatedBy FROM BaselineProfile WHERE Id = 1;'
+        $row = Invoke-SqlWizardQuery -Connection $connection -CommandText 'SELECT Settings, Policies, UpdatedAt, UpdatedBy FROM BaselineProfile WHERE Id = 1;'
     }
     finally {
         $connection.Dispose()
@@ -43,6 +44,7 @@ function Get-SqlWizardBaselineProfile {
     [pscustomobject]@{
         PSTypeName = 'SqlWizard.BaselineProfile'
         Settings   = if ($null -eq $settings) { @{} } else { $settings }
+        Policies   = @(if ($row -and $row.Policies) { ConvertFrom-Json -InputObject $row.Policies -AsHashtable -Depth 32 | Where-Object -FilterScript { $null -ne $_ } })
         UpdatedAt  = $row.UpdatedAt
         UpdatedBy  = $row.UpdatedBy
     }

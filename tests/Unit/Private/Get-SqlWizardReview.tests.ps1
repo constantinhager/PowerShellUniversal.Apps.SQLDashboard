@@ -56,6 +56,32 @@ Describe 'Get-SqlWizardReview' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $readerReview.CanSave | Should -BeFalse
     }
 
+    It 'Lists a broken rule of a chosen profile and does not offer to save' {
+        $policyVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'RevPol'
+        $definitionId = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data; Version = $policyVersion } -ScriptBlock {
+            param ($Data, $Version)
+            $version = $Version
+            $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Prod' -Confirm:$false
+            $null = Set-SqlWizardProfile -Context $Data.Admin -Id $prod.Id -Policy @(@{ setting = 'authenticationMode'; type = 'Forbidden'; values = @('Mixed') }) -Confirm:$false
+            $answers = @{} + $version.Answers
+            $answers['authenticationMode'] = 'Mixed'
+            $answers['saSecretName'] = 'sql-sa'
+            $document = @{ topology = $version.Topology; sqlVersion = $version.SqlVersion; answers = $answers; profiles = @($prod.Id); nodes = @($version.Nodes | ForEach-Object -Process { @{ ComputerName = $_.ComputerName; MemoryGB = $_.MemoryGB; LogicalCores = $_.LogicalCores; Volumes = @($_.Volumes) } }) }
+            Set-SqlWizardDefinitionDraft -Context $Data.ContosoAuthor -DefinitionId $version.DefinitionId -CurrentStep 10 -Answers $document -Confirm:$false
+            $version.DefinitionId
+        }
+
+        $review = Invoke-TestReview -Context $script:data.ContosoAuthor -DefinitionId $definitionId
+
+        $review.Violations.Count | Should -BeGreaterThan 0
+        $review.Violations[0].Setting | Should -Be 'authenticationMode'
+        $review.Violations[0].RuleOrigin | Should -Be 'Environment Prod'
+        $review.Violations[0].ValueOrigin | Should -Be 'Definition'
+        ($review.Checks | Where-Object -Property Check -EQ 'Policies of the baseline and the chosen profiles').Result | Should -Be 'Failed'
+        $review.CanSave | Should -BeFalse
+    }
+
     It 'Reports a node whose memory leaves too little for Windows as a warning' {
         InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $script:data.ContosoAuthor; Version = $script:version } -ScriptBlock {
             param ($Context, $Version)

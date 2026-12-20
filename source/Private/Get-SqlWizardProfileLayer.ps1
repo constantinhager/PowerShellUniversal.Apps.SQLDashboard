@@ -6,7 +6,8 @@ function Get-SqlWizardProfileLayer {
     .DESCRIPTION
         Returns the layers each customer defined, such as Environment,
         Application, or Site, in merge order, each with its profiles (phase 2
-        plan P33). A profile carries its settings, the number of definitions
+        plan P33). A profile carries its settings, its policy rules (plan P34),
+        the number of definitions
         that chose it, and who changed it last. Only customers the caller has
         a role for are read, so nobody sees another customer's layers.
 
@@ -57,6 +58,14 @@ function Get-SqlWizardProfileLayer {
         if ($null -eq $settings) { @{} } else { $settings }
     }
 
+    $readPolicies = {
+        param ($Json)
+        $rules = if ($Json) { ConvertFrom-Json -InputObject $Json -AsHashtable -Depth 32 } else { $null }
+        foreach ($rule in @($rules | Where-Object -FilterScript { $null -ne $_ })) {
+            $rule
+        }
+    }
+
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
         $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection
@@ -83,7 +92,7 @@ ORDER BY c.Name, l.Position;
             return
         }
         $profileRows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter @{ LayerIds = ConvertTo-Json -InputObject @($layerRows.Id) -Compress } -CommandText @'
-SELECT p.Id, p.LayerId, p.Name, p.Settings, p.UpdatedAt, p.UpdatedBy,
+SELECT p.Id, p.LayerId, p.Name, p.Settings, p.Policies, p.UpdatedAt, p.UpdatedBy,
        (SELECT COUNT(*) FROM DefinitionProfile dp WHERE dp.ProfileId = p.Id) AS DefinitionCount
 FROM Profile p
 WHERE p.LayerId IN (SELECT value FROM json_each($LayerIds))
@@ -112,6 +121,7 @@ ORDER BY p.Name;
                         CustomerName    = $layerRow.CustomerName
                         Name            = $profileRow.Name
                         Settings        = & $readSettings $profileRow.Settings
+                        Policies        = @(& $readPolicies $profileRow.Policies)
                         DefinitionCount = [int]$profileRow.DefinitionCount
                         UpdatedAt       = $profileRow.UpdatedAt
                         UpdatedBy       = $profileRow.UpdatedBy
