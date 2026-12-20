@@ -460,3 +460,8 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   "Locked by <layer>" with the reason. 1773 tests.
 - 2026-12-20: owner feedback: lock reason in the switch row; step 1 hides
   own values that only repeat the profile value (SameValue). 1786 tests.
+- 2026-12-20: lock reason layout: grid max-content | 1fr (New-UDSwitch's
+  label control takes all free width in a flex row). Step 1 box still shown
+  on Contoso-01 was correct: Prod collation "Test" differs from the
+  definition's Latin1_General_CI_AS; five equal copies were hidden.
+

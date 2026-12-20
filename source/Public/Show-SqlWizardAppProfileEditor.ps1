@@ -222,7 +222,8 @@ function Show-SqlWizardAppProfileEditor {
                             $lockReasonBoxId = "$fieldId-lock-reason-box"
                             $lockReasonId = "$fieldId-lock-reason"
                             $lockReason = if ($isLocked) { [string]$fieldRules['Lock']['reason'] } else { '' }
-                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexWrap = 'nowrap'; alignItems = 'center'; gap = '8px'; marginTop = '6px' } } -Content {
+                            # Two columns: the switch as wide as it needs, the reason left-aligned in the rest of the row (owner, 2026-12-20).
+                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'grid'; gridTemplateColumns = 'max-content minmax(0, 1fr)'; alignItems = 'center'; columnGap = '12px'; marginTop = '6px' } } -Content {
                                 New-UDSwitch -Id "$fieldId-lock" -Label 'Locked' -Size 'small' -Checked $isLocked -Disabled:(-not $canEdit) -OnChange {
                                     $lockOn = [string]$EventData -eq 'True'
                                     Set-UDElement -Id $lockReasonBoxId -Content {
@@ -231,7 +232,7 @@ function Show-SqlWizardAppProfileEditor {
                                         }
                                     }
                                 }
-                                New-UDElement -Tag 'div' -Id $lockReasonBoxId -Attributes @{ style = @{ flex = '1 1 auto'; minWidth = '0' } } -Content {
+                                New-UDElement -Tag 'div' -Id $lockReasonBoxId -Attributes @{ style = @{ minWidth = '0' } } -Content {
                                     if ($isLocked) {
                                         New-UDTextbox -Id $lockReasonId -Variant 'outlined' -Disabled:(-not $canEdit) -FullWidth -Placeholder 'Reason for the lock (optional)' -Value $lockReason
                                     }
