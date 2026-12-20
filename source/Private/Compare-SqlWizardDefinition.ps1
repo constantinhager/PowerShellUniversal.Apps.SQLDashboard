@@ -19,10 +19,13 @@ function Compare-SqlWizardDefinition {
         for the side by side table of step 10: Kind (Added, Changed, or
         Removed), Name, Label, Before, After (readable text, empty when not
         set), From (where the new value comes from: Definition, Baseline, or
-        a profile such as Environment Prod), and Note. Answers are compared
-        after the chosen profiles are applied, so a value a profile sets shows
-        with that profile. An own value a profile overrides in both states
-        shows as "(own value)" with a note that names the profile that wins.
+        a profile such as Environment Prod), Note, NoEffect, and Winner. Answers
+        are compared after the chosen profiles are applied, so a value a
+        profile sets shows with that profile. A change that does not reach the
+        server has NoEffect set and Winner naming the profile whose value
+        applies: OwnValue for an own value a profile overrides in both states
+        (for example removed by Use the profile values), LaterProfile for a
+        profile setting a later layer overrides. NoEffect is empty otherwise.
         Every text line has at least one record, so both are empty together.
 
     .PARAMETER Previous
@@ -87,7 +90,7 @@ function Compare-SqlWizardDefinition {
             Format-SqlWizardSettingValue -Name $Name -Value $Value
         }
         $record = {
-            param ([string]$Name, [string]$Label, [string]$Before, [string]$After, [string]$From, [string]$Note)
+            param ([string]$Name, [string]$Label, [string]$Before, [string]$After, [string]$From, [string]$Note, [string]$NoEffect, [string]$Winner)
             [pscustomobject]@{
                 PSTypeName = 'SqlWizard.Change'
                 Kind       = if ($Before.Length -eq 0) { 'Added' } elseif ($After.Length -eq 0) { 'Removed' } else { 'Changed' }
@@ -97,6 +100,8 @@ function Compare-SqlWizardDefinition {
                 After      = $After
                 From       = if ($After.Length -gt 0) { $From } else { '' }
                 Note       = $Note
+                NoEffect   = $NoEffect
+                Winner     = $Winner
             }
         }
         $labelOf = {
@@ -152,7 +157,7 @@ function Compare-SqlWizardDefinition {
             elseif ((& $key $old.Own[$name]) -cne (& $key $new.Own[$name])) {
                 # A profile overrides the own value in both states, so the value that applies did not change.
                 $winner = if ($new.Origins.ContainsKey($name)) { $new.Origins[$name] } else { $old.Origins[$name] }
-                $change = & $record $name "$(& $labelOf $name) (own value)" (& $text $name $old.Own[$name]) (& $text $name $new.Own[$name]) 'Definition' "$winner sets the value that applies."
+                $change = & $record $name (& $labelOf $name) (& $text $name $old.Own[$name]) (& $text $name $new.Own[$name]) 'Definition' "$winner sets the value that applies." 'OwnValue' $winner
                 $change.From = $winner
                 $change
             }
@@ -211,8 +216,12 @@ function Compare-SqlWizardDefinition {
                             continue
                         }
                         $winner = if ($new.Origins.ContainsKey($name)) { $new.Origins[$name] } else { '' }
-                        $note = if ($winner -and $winner -cne $origin) { "$winner sets the value that applies." } else { '' }
-                        & $record "$origin $name" "$(& $labelOf $name) ($origin)" (& $text $name $oldSettings[$name]) (& $text $name $newSettings[$name]) $origin $note
+                        if ($winner -and $winner -cne $origin) {
+                            & $record "$origin $name" (& $labelOf $name) (& $text $name $oldSettings[$name]) (& $text $name $newSettings[$name]) $origin "$winner sets the value that applies." 'LaterProfile' $winner
+                        }
+                        else {
+                            & $record "$origin $name" "$(& $labelOf $name) ($origin)" (& $text $name $oldSettings[$name]) (& $text $name $newSettings[$name]) $origin '' '' ''
+                        }
                     }
                 }
                 else {

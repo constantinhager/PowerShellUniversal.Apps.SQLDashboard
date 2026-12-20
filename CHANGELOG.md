@@ -57,7 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an overridden own value crossed out next to the profile value. Step 10
   shows the changes since the latest version as counts and a side by side
   table with readable labels and values and the source of each new value,
-  instead of a list of text lines.
+  instead of a list of text lines. Own values removed by **Use the profile
+  values**, which do not change the server, follow in one grey note instead
+  of red rows.
 - Administration > Baseline profile page: the same editor with every
   setting, for PSU Administrators.
 - The customers page takes an optional Admin group when a customer is added

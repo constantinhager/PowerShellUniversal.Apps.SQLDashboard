@@ -129,6 +129,7 @@ Describe 'Compare-SqlWizardDefinition' -Tag 'Unit' {
             $port.Before | Should -Be '1433'
             $port.After | Should -Be '5000'
             $port.From | Should -Be 'Environment Prod'
+            $port.NoEffect | Should -Be ''
             ($changes | Where-Object -Property Name -EQ 'installSsms').After | Should -Be 'Yes'
             $choice = $changes | Where-Object -Property Name -EQ 'profile Environment'
             $choice.Kind | Should -Be 'Added'
@@ -145,7 +146,9 @@ Describe 'Compare-SqlWizardDefinition' -Tag 'Unit' {
 
             $changes.Count | Should -Be 1
             $changes[0].Kind | Should -Be 'Removed'
-            $changes[0].Label | Should -Be 'TCP port (own value)'
+            $changes[0].Label | Should -Be 'TCP port'
+            $changes[0].NoEffect | Should -Be 'OwnValue'
+            $changes[0].Winner | Should -Be 'Environment Prod'
             $changes[0].Before | Should -Be '1433'
             $changes[0].After | Should -Be ''
             $changes[0].From | Should -Be 'Environment Prod'
@@ -183,9 +186,14 @@ Describe 'Compare-SqlWizardDefinition' -Tag 'Unit' {
             $media.Before | Should -Be 'Copy to each node'
             $media.From | Should -Be 'Environment Prod'
             $media.Note | Should -Be ''
+            $media.Label | Should -Be 'Setup media access (Environment Prod)'
+            $media.NoEffect | Should -Be ''
             $hidden = $changes | Where-Object -Property Name -EQ 'Environment Prod costThreshold'
             $hidden.After | Should -Be '75'
             $hidden.Note | Should -Be 'Site Berlin sets the value that applies.'
+            $hidden.Label | Should -Be 'Cost threshold for parallelism'
+            $hidden.NoEffect | Should -Be 'LaterProfile'
+            $hidden.Winner | Should -Be 'Site Berlin'
             @($changes | Where-Object -Property Name -EQ 'costThreshold').Count | Should -Be 0
         }
     }

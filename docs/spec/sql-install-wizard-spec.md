@@ -471,8 +471,10 @@ counts (changed, added, removed) and a table with the saved version and the
 draft side by side: one row per setting with a readable label, the changed
 cells coloured, and a tag for where the new value comes from (Definition,
 Baseline, or a profile such as Environment Prod). A value a chosen profile
-sets is compared after the profile applies; an own value that a profile
-overrides in both shows as an own value with a note. The effective settings
+sets is compared after the profile applies. The table and the counts hold
+only changes that reach the server; a change without effect, such as an own
+value that **Use the profile values** removed while the profile's value
+still applies, follows in one grey note below the table. The effective settings
 after the profile merge are grouped by wizard step, one card per step with a
 link back to it. Values read as words (for example "Virtual account", "Yes",
 "2048 MB"), not as JSON; each node gets a column, a value shared by all nodes

@@ -441,3 +441,5 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   definition's overridden own values. 1635 tests; LAB deployed.
 - 2026-12-20: WP10 look: owner picked mockups A (lock tag per field) and C
   (side by side changes in step 10); built with Compare -Detail records.
+- 2026-12-20: step 10 changes: cleaned-up own values (no effect on the
+  server) moved from red rows into one grey note (owner feedback).

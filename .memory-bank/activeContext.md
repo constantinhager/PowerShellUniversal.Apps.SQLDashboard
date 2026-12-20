@@ -17,7 +17,12 @@ as old crossed out -> new + tag) and review look C (counts + side by side
 table). Compare-SqlWizardDefinition -Detail returns SqlWizard.Change
 records (Kind, Name, Label, Before, After, From, Note) comparing answers
 after profiles; review adds ChangeDetails and LatestSavedAt; text lines
-(Changes) still drive HasChanges/CanSave.
+(Changes) still drive HasChanges/CanSave. Owner LAB feedback: red
+"removed" rows for cleaned-up own values (Features: Database Engine ->
+removed) read as if features went away. Fix: records carry NoEffect
+(OwnValue or LaterProfile) and Winner; table and counts show only rows
+without NoEffect, the rest become sentences in a grey note "Also cleaned
+up, no effect on the server".
 2026-12-20 (WP10 slice 3, owner LAB check): step 3 failed: Prod tcpPort
 5000 and installSsms true did not apply to SQL-LAB-Contoso-01, because the
 definition stored its own tcpPort 1433 and an unticked installSsms=false

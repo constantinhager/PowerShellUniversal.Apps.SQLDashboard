@@ -742,11 +742,22 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDTypography -Text "No changes: the draft matches version $($review.LatestVersion)." -Variant 'body2'
                             }
                             else {
-                                $changeDetails = @($review.ChangeDetails)
+                                # Only changes that reach the server go into the table; own values a profile overrides and profile values a later
+                                # layer overrides follow as one grey note (owner, 2026-12-20).
+                                $allDetails = @($review.ChangeDetails)
+                                $changeDetails = @($allDetails | Where-Object -FilterScript { -not $_.NoEffect })
+                                $quietDetails = @($allDetails | Where-Object -FilterScript { $_.NoEffect })
+                                $joinNames = {
+                                    param ([string[]]$Name)
+                                    if ($Name.Count -le 1) { $Name -join '' } else { "$(($Name | Select-Object -SkipLast 1) -join ', ') and $($Name[-1])" }
+                                }
                                 $kindStyle = @{
                                     Changed = @{ Cell = '#fffbeb'; Back = '#e8eef6'; Text = '#1f3a5f'; Word = 'changed' }
                                     Added   = @{ Cell = '#ecfdf3'; Back = '#ecfdf3'; Text = '#15803d'; Word = 'added' }
                                     Removed = @{ Cell = '#fef2f2'; Back = '#fef2f2'; Text = '#b91c1c'; Word = 'removed' }
+                                }
+                                if ($changeDetails.Count -eq 0) {
+                                    New-UDTypography -Text 'Nothing that changes the server; the draft only cleans up stored values.' -Variant 'body2' -Sx @{ mb = 1 }
                                 }
                                 New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; gap = '10px'; marginBottom = '12px' } } -Content {
                                     foreach ($kind in 'Changed', 'Added', 'Removed') {
@@ -761,41 +772,68 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                                 $savedText = try { " (saved $(([datetime]$review.LatestSavedAt).ToString('yyyy-MM-dd HH:mm')))" } catch { '' }
                                 $changeHead = @{ style = @{ textAlign = 'left'; padding = '6px 10px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #e5e7eb' } }
-                                New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px'; marginBottom = '8px' } } -Content {
-                                    New-UDElement -Tag 'thead' -Content {
-                                        New-UDElement -Tag 'tr' -Content {
-                                            foreach ($header in 'Setting', "Version $($review.LatestVersion)$savedText", 'This draft', 'From') {
-                                                New-UDElement -Tag 'th' -Attributes $changeHead -Content { $header }
+                                if ($changeDetails.Count -gt 0) {
+                                    New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px'; marginBottom = '8px' } } -Content {
+                                        New-UDElement -Tag 'thead' -Content {
+                                            New-UDElement -Tag 'tr' -Content {
+                                                foreach ($header in 'Setting', "Version $($review.LatestVersion)$savedText", 'This draft', 'From') {
+                                                    New-UDElement -Tag 'th' -Attributes $changeHead -Content { $header }
+                                                }
+                                            }
+                                        }
+                                        New-UDElement -Tag 'tbody' -Content {
+                                            foreach ($change in $changeDetails) {
+                                                $changeCell = { param ($Width) @{ style = @{ width = $Width; padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; wordBreak = 'break-word'; backgroundColor = $kindStyle[$change.Kind].Cell } } }
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    New-UDElement -Tag 'td' -Attributes @{ style = @{ width = '26%'; padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } } -Content {
+                                                        New-UDElement -Tag 'div' -Content { $change.Label }
+                                                        if ($change.Note) {
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '12px'; color = '#6b7280' } } -Content { $change.Note }
+                                                        }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes (& $changeCell '26%') -Content {
+                                                        if ($change.Before) { $change.Before } else { New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af' } } -Content { 'none' } }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes (& $changeCell '26%') -Content {
+                                                        if ($change.After) { New-UDElement -Tag 'b' -Content { $change.After } } else { New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af' } } -Content { 'removed' } }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } } -Content {
+                                                        if ($change.From) {
+                                                            $fromStyle = switch ($change.From) {
+                                                                'Definition' { @{ backgroundColor = '#eef0f3'; color = '#374151' } }
+                                                                'Baseline' { @{ backgroundColor = '#fef3c7'; color = '#92400e' } }
+                                                                default { @{ backgroundColor = '#e8eef6'; color = '#1f3a5f' } }
+                                                            }
+                                                            New-UDElement -Tag 'span' -Attributes @{ style = $fromStyle + @{ borderRadius = '10px'; padding = '2px 9px'; fontSize = '12px'; whiteSpace = 'nowrap' } } -Content { $change.From }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
-                                    New-UDElement -Tag 'tbody' -Content {
-                                        foreach ($change in $changeDetails) {
-                                            $changeCell = { param ($Width) @{ style = @{ width = $Width; padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; wordBreak = 'break-word'; backgroundColor = $kindStyle[$change.Kind].Cell } } }
-                                            New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes @{ style = @{ width = '26%'; padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } } -Content {
-                                                    New-UDElement -Tag 'div' -Content { $change.Label }
-                                                    if ($change.Note) {
-                                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '12px'; color = '#6b7280' } } -Content { $change.Note }
-                                                    }
-                                                }
-                                                New-UDElement -Tag 'td' -Attributes (& $changeCell '26%') -Content {
-                                                    if ($change.Before) { $change.Before } else { New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af' } } -Content { 'none' } }
-                                                }
-                                                New-UDElement -Tag 'td' -Attributes (& $changeCell '26%') -Content {
-                                                    if ($change.After) { New-UDElement -Tag 'b' -Content { $change.After } } else { New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af' } } -Content { 'removed' } }
-                                                }
-                                                New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } } -Content {
-                                                    if ($change.From) {
-                                                        $fromStyle = switch ($change.From) {
-                                                            'Definition' { @{ backgroundColor = '#eef0f3'; color = '#374151' } }
-                                                            'Baseline' { @{ backgroundColor = '#fef3c7'; color = '#92400e' } }
-                                                            default { @{ backgroundColor = '#e8eef6'; color = '#1f3a5f' } }
-                                                        }
-                                                        New-UDElement -Tag 'span' -Attributes @{ style = $fromStyle + @{ borderRadius = '10px'; padding = '2px 9px'; fontSize = '12px'; whiteSpace = 'nowrap' } } -Content { $change.From }
-                                                    }
-                                                }
+                                }
+                                if ($quietDetails.Count -gt 0) {
+                                    $kindWord = @{ Removed = 'removed'; Added = 'stored'; Changed = 'changed' }
+                                    $quietSentences = @(
+                                        foreach ($group in @($quietDetails | Where-Object -Property NoEffect -EQ 'OwnValue' | Group-Object -Property Winner, Kind)) {
+                                            $groupWinner = $group.Group[0].Winner
+                                            $groupKind = $group.Group[0].Kind
+                                            $groupNames = [string[]]@($group.Group.Label)
+                                            if ($groupNames.Count -eq 1) {
+                                                "The own value of $($groupNames[0]) was $($kindWord[$groupKind]), because $groupWinner sets it."
                                             }
+                                            else {
+                                                "The own values of $(& $joinNames $groupNames) were $($kindWord[$groupKind]), because $groupWinner sets them."
+                                            }
+                                        }
+                                        foreach ($quietDetail in @($quietDetails | Where-Object -Property NoEffect -EQ 'LaterProfile')) {
+                                            "$($quietDetail.From) changed $($quietDetail.Label), but $($quietDetail.Winner) sets the value that applies."
+                                        }
+                                    )
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f8fafc'; border = '1px solid #e5e7eb'; borderRadius = '6px'; padding = '8px 12px'; marginBottom = '8px'; fontSize = '13px'; color = '#4b5563' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600'; marginBottom = '2px' } } -Content { 'Also cleaned up, no effect on the server' }
+                                        foreach ($quietSentence in $quietSentences) {
+                                            New-UDElement -Tag 'div' -Content { $quietSentence }
                                         }
                                     }
                                 }
