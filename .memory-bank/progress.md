@@ -455,3 +455,6 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   memory left for Windows, step 10 violations table, Generate blocked,
   wizard hints and greyed-out forbidden choices, baseline locks applied
   like profile values. 1762 tests.
+- 2026-12-20: owner feedback on the rule editor: rebuilt as one box per
+  rule with Remove (mockup), lock reason beside the switch, wizard shows
+  "Locked by <layer>" with the reason. 1773 tests.

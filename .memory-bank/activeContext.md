@@ -9,6 +9,17 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP11 owner feedback): the rule box with a check box per type
+and a "Reason for the lock" row confused the owner (two reasons, no way to
+delete, lock reason never visible). Rebuilt to the approved mockup:
+Show-SqlWizardAppPolicyRule draws one box per rule (hidden marker textbox
+profileSetting-<name>-rule-<Type> = on, inputs, reason, Remove which
+empties profileSetting-<name>-rule-<Type>-row); Show-SqlWizardAppPolicyRuleAdder
+draws + Rule / the type buttons in profileSetting-<name>-rule-add. The
+lock reason textbox (profileSetting-<name>-lock-reason) appears beside
+the switch while it is on (switch OnChange). Wizard lock tag reads
+"Locked by <layer>" with the reason as a caption ($lockRules). 1773 tests.
+
 2026-12-20 (WP11 slice 2, UI): editor fields carry PolicyTypes,
 PolicyChoices, Rules (by type); a pseudo field memoryLeftMB (Kind
 Computed) closes step 8. Show-SqlWizardAppProfileEditor draws the Locked

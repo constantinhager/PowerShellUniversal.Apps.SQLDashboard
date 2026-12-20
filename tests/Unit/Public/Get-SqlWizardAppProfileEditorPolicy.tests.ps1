@@ -36,21 +36,22 @@ Describe 'Get-SqlWizardAppProfileEditorPolicy' -Tag 'Unit' {
         }
     }
 
-    It 'Returns no rules when no switch or check box is on' {
+    It 'Returns no rules when no switch is on and no rule box is on the page' {
         @(Get-SqlWizardAppProfileEditorPolicy).Count | Should -Be 0
     }
 
     It 'Reads a lock, a range, a requirement, and a forbidden choice with their reasons' {
         $global:SqlWizardTestFields = @{
             'profileSetting-collation-lock'                     = @{ checked = $true }
-            'profileSetting-collation-rule-Lock-reason'         = @{ value = ' Company standard ' }
-            'profileSetting-maxDop-rule-Range'                  = @{ checked = $true }
+            'profileSetting-collation-lock-reason'              = @{ value = ' Company standard ' }
+            'profileSetting-maxDop-rule-Range'                  = @{ value = 'on' }
             'profileSetting-maxDop-rule-Range-min'              = @{ value = '1' }
             'profileSetting-maxDop-rule-Range-max'              = @{ value = '' }
-            'profileSetting-tlsThumbprint-rule-Required'        = @{ checked = $true }
-            'profileSetting-authenticationMode-rule-Forbidden'  = @{ checked = $true }
+            'profileSetting-tlsThumbprint-rule-Required'        = @{ value = 'on' }
+            'profileSetting-authenticationMode-rule-Forbidden'  = @{ value = 'on' }
             'profileSetting-authenticationMode-rule-Forbidden-values' = @{ value = @('Mixed') }
-            'profileSetting-tcpPort-rule-Required'              = @{ checked = $false }
+            'profileSetting-tcpPort-lock'                       = @{ checked = $false }
+            'profileSetting-tcpPort-lock-reason'                = @{ value = 'left over' }
         }
 
         $rules = @(Get-SqlWizardAppProfileEditorPolicy)
@@ -67,9 +68,9 @@ Describe 'Get-SqlWizardAppProfileEditorPolicy' -Tag 'Unit' {
 
     It 'Splits forbidden text values by line and reads the memory left for Windows' {
         $global:SqlWizardTestFields = @{
-            'profileSetting-collation-rule-Forbidden'        = @{ checked = $true }
+            'profileSetting-collation-rule-Forbidden'        = @{ value = 'on' }
             'profileSetting-collation-rule-Forbidden-values' = @{ value = "A`r`n`r`n B " }
-            'profileSetting-memoryLeftMB-rule-Range'         = @{ checked = $true }
+            'profileSetting-memoryLeftMB-rule-Range'         = @{ value = 'on' }
             'profileSetting-memoryLeftMB-rule-Range-min'     = @{ value = '4096' }
         }
 

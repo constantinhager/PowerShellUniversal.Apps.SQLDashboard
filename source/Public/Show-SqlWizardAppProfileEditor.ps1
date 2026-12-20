@@ -11,9 +11,10 @@ function Show-SqlWizardAppProfileEditor {
         the setting to the other layers; a yes-or-no setting offers Yes, No,
         and Inherit; a list of fixed choices offers (none) to set an empty
         list. Next to a value sits the Locked switch, which keeps the value
-        the profile sets; + Rule opens the rule box of the setting
-        (Show-SqlWizardAppPolicyRuleBox), and a setting with rules shows it
-        from the start. Step 8 ends with the computed memory left for Windows,
+        the profile sets; while it is on, a box beside it takes the reason of
+        the lock. Every other rule is its own box with Remove
+        (Show-SqlWizardAppPolicyRule), and + Rule adds one
+        (Show-SqlWizardAppPolicyRuleAdder). Step 8 ends with the computed memory left for Windows,
         which takes only a minimum (plan P34). Save reads every field with
         Get-SqlWizardAppProfileEditorInput and every rule with
         Get-SqlWizardAppProfileEditorPolicy and writes them in one step with
@@ -212,27 +213,41 @@ function Show-SqlWizardAppProfileEditor {
                             New-UDTypography -Text "$($field.InheritedFrom): $($field.Inherited)" -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '4px' }
                         }
 
-                        # Rules of the setting (plan P34): Lock as a switch next to the value, the others in the rule box.
+                        # Rules of the setting (plan P34, mockups chosen 2026-12-20): Lock as a switch next to the value, with its reason
+                        # beside it while it is on; every other rule as its own box with Remove; + Rule adds one.
                         $fieldRules = if ($field.Rules -is [System.Collections.IDictionary]) { $field.Rules } else { @{} }
                         $isLocked = $fieldRules.Contains('Lock')
-                        if ('Lock' -in @($field.PolicyTypes) -and ($canEdit -or $isLocked)) {
-                            New-UDSwitch -Id "$fieldId-lock" -Label 'Locked: later layers and definitions keep this value' -Size 'small' -Checked $isLocked -Disabled:(-not $canEdit)
-                        }
-                        $hasBox = @($fieldRules.Keys | Where-Object -FilterScript { $_ -ne 'Lock' }).Count -gt 0 -or ($isLocked -and $fieldRules['Lock']['reason'])
                         $ruleField = $field
-                        $ruleBoxId = "$fieldId-rules"
-                        New-UDElement -Tag 'div' -Id $ruleBoxId -Content {
-                            if (@($ruleField.PolicyTypes | Where-Object -FilterScript { $_ }).Count -eq 0) {
-                                return
-                            }
-                            if ($hasBox) {
-                                Show-SqlWizardAppPolicyRuleBox -Field $ruleField -Disabled:(-not $canEdit)
-                            }
-                            elseif ($canEdit) {
-                                New-UDButton -Text '+ Rule' -Variant 'text' -Size 'small' -OnClick {
-                                    Set-UDElement -Id $ruleBoxId -Content { Show-SqlWizardAppPolicyRuleBox -Field $ruleField }
+                        if ('Lock' -in @($field.PolicyTypes) -and ($canEdit -or $isLocked)) {
+                            $lockReasonBoxId = "$fieldId-lock-reason-box"
+                            $lockReasonId = "$fieldId-lock-reason"
+                            $lockReason = if ($isLocked) { [string]$fieldRules['Lock']['reason'] } else { '' }
+                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexWrap = 'wrap'; alignItems = 'center'; gap = '8px'; marginTop = '6px' } } -Content {
+                                New-UDSwitch -Id "$fieldId-lock" -Label 'Locked' -Size 'small' -Checked $isLocked -Disabled:(-not $canEdit) -OnChange {
+                                    $lockOn = [string]$EventData -eq 'True'
+                                    Set-UDElement -Id $lockReasonBoxId -Content {
+                                        if ($lockOn) {
+                                            New-UDTextbox -Id $lockReasonId -Variant 'outlined' -Placeholder 'Reason for the lock (optional)' -Value $lockReason -Sx @{ minWidth = '240px' }
+                                        }
+                                    }
+                                }
+                                New-UDElement -Tag 'div' -Id $lockReasonBoxId -Attributes @{ style = @{ flexGrow = '1' } } -Content {
+                                    if ($isLocked) {
+                                        New-UDTextbox -Id $lockReasonId -Variant 'outlined' -Disabled:(-not $canEdit) -Placeholder 'Reason for the lock (optional)' -Value $lockReason -Sx @{ minWidth = '240px' }
+                                    }
                                 }
                             }
+                        }
+                        $ruleTypes = @($field.PolicyTypes | Where-Object -FilterScript { $_ -and $_ -ne 'Lock' })
+                        foreach ($ruleType in $ruleTypes) {
+                            New-UDElement -Tag 'div' -Id "$fieldId-rule-$ruleType-row" -Content {
+                                if ($fieldRules.Contains($ruleType)) {
+                                    Show-SqlWizardAppPolicyRule -Field $ruleField -Type $ruleType -Disabled:(-not $canEdit)
+                                }
+                            }
+                        }
+                        if ($ruleTypes.Count -gt 0 -and $canEdit) {
+                            New-UDElement -Tag 'div' -Id "$fieldId-rule-add" -Content { Show-SqlWizardAppPolicyRuleAdder -Field $ruleField }
                         }
                     }
                     New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {

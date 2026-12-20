@@ -16,13 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and saving a version and generating a package refuse a draft or version
   that breaks today's rules.
 - Policies, pages (phase 2 WP11): the profile and baseline editors show a
-  Locked switch next to each value and a rule box per setting, opened with
+  Locked switch next to each value, with the reason of the lock beside it,
+  and each other rule as a box with its reason and Remove, added with
   + Rule, plus the minimum memory left for Windows on card 8. Step 10
   lists every violation with the nodes, the value and its layer, and the
   rule with its layer and reason; Generate stays disabled while the
   latest version breaks a rule. The wizard shows a baseline lock as a
-  read-only field with the tag Baseline, the other rules as hints next to
-  the fields, and greys out forbidden choices.
+  read-only field, a locked field's tag as "Locked by" the layer with the
+  reason of the lock, the other rules as hints next to the fields, and
+  greys out forbidden choices.
 
 - Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.6): work packages
   WP10 to WP20 for profiles, policies, step modules, handoff mode, requests,

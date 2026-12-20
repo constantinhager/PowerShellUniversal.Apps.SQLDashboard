@@ -4,12 +4,12 @@ function Get-SqlWizardAppProfileEditorPolicy {
         Reads the policy rules of the profile editor's fields.
 
     .DESCRIPTION
-        Reads the Lock switch next to each value and the rule boxes of the
-        profile editor that Show-SqlWizardAppProfileEditor and
-        Show-SqlWizardAppPolicyRuleBox draw, and returns one rule per switch
-        or check box that is on: setting, type, the minimum and maximum of a
+        Reads the Lock switch next to each value, with the reason beside it,
+        and the rule boxes of the profile editor that
+        Show-SqlWizardAppProfileEditor and Show-SqlWizardAppPolicyRule draw,
+        and returns one rule per switch that is on and per box on the page: setting, type, the minimum and maximum of a
         range, the forbidden values, and the reason when one is typed (phase 2
-        plan P34). A rule box the page has not drawn adds no rules. Set-
+        plan P34). A box the user removed, or the page never drew, adds no rule. Set-
         SqlWizardAppProfileSetting -Policy checks and stores them.
 
     .EXAMPLE
@@ -40,7 +40,8 @@ function Get-SqlWizardAppProfileEditorPolicy {
     foreach ($entry in Get-SqlWizardPolicyCatalog) {
         $fieldId = "profileSetting-$($entry.Name)"
         foreach ($type in $entry.Types) {
-            $on = if ($type -eq 'Lock') { & $isOn "$fieldId-lock" } else { & $isOn "$fieldId-rule-$type" }
+            # A rule box carries a hidden marker with the value on; Remove takes it off the page with the box.
+            $on = if ($type -eq 'Lock') { & $isOn "$fieldId-lock" } else { [string](& $read "$fieldId-rule-$type") -eq 'on' }
             if (-not $on) {
                 continue
             }
@@ -60,7 +61,7 @@ function Get-SqlWizardAppProfileEditorPolicy {
                     $rule['values'] = @($items | ForEach-Object -Process { ([string]$_).Trim() } | Where-Object -FilterScript { $_ })
                 }
             }
-            $reason = [string](& $read "$fieldId-rule-$type-reason")
+            $reason = [string](& $read $(if ($type -eq 'Lock') { "$fieldId-lock-reason" } else { "$fieldId-rule-$type-reason" }))
             if (-not [string]::IsNullOrWhiteSpace($reason)) {
                 $rule['reason'] = $reason.Trim()
             }

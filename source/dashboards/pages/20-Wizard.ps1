@@ -62,6 +62,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         # Windows shows at max server memory, which decides it.
         $ruleHints = @{}
         $forbiddenBy = @{}
+        $lockRules = @{}
         $ruleSources = @(
             foreach ($rule in @($state.Layers.BaselinePolicies | Where-Object -FilterScript { $null -ne $_ })) { @{ Rule = $rule; Origin = 'Baseline' } }
             foreach ($chosenProfile in @($state.Layers.Profiles | Where-Object -FilterScript { $null -ne $_ })) {
@@ -71,6 +72,10 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         foreach ($ruleSource in $ruleSources) {
             $rule = $ruleSource.Rule
             $ruleSetting = [string]$rule['setting']
+            if ([string]$rule['type'] -eq 'Lock') {
+                if (-not $lockRules.ContainsKey($ruleSetting)) { $lockRules[$ruleSetting] = [System.Collections.Generic.List[object]]::new() }
+                $lockRules[$ruleSetting].Add(@{ Origin = $ruleSource.Origin; Reason = [string]$rule['reason'] })
+            }
             $hintText = switch ([string]$rule['type']) {
                 'Range' {
                     $bounds = if ($null -ne $rule['min'] -and $null -ne $rule['max']) { "$($rule['min']) to $($rule['max'])" } elseif ($null -ne $rule['min']) { "at least $($rule['min'])" } else { "at most $($rule['max'])" }
@@ -112,14 +117,21 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
 
         # Layout helpers; they run while the page renders, so loop variables keep their current values.
         # A field a chosen profile sets carries a lock and the profile's name next to it (look A, chosen 2026-12-20).
+        # A layer that also locks the setting reads "Locked by <layer>", with the reason of the lock beside the tag (plan P34).
         $lockTag = {
-            param ([string[]]$Origin)
+            param ([string[]]$Origin, [string[]]$Setting)
+            $locks = @($Setting | Where-Object -FilterScript { $_ -and $lockRules.ContainsKey($_) } | ForEach-Object -Process { $lockRules[$_] } | Where-Object -FilterScript { $_.Origin -in $Origin })
             New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; flexWrap = 'wrap'; gap = '6px'; alignItems = 'center' } } -Content {
                 foreach ($tagOrigin in $Origin) {
+                    $lockedHere = @($locks | Where-Object -FilterScript { $_.Origin -eq $tagOrigin }).Count -gt 0
+                    if ($lockedHere) { $tagOrigin = "Locked by $tagOrigin" }
                     New-UDElement -Tag 'span' -Attributes @{ title = 'Set by this layer; change it on the Profiles page or, for the baseline, on the Baseline profile page.'; style = @{ display = 'inline-flex'; alignItems = 'center'; gap = '5px'; backgroundColor = '#e8eef6'; color = '#1f3a5f'; borderRadius = '10px'; padding = '2px 9px'; fontSize = '12px'; whiteSpace = 'nowrap' } } -Content {
                         New-UDIcon -Icon 'Lock' -Size 'xs'
                         $tagOrigin
                     }
+                }
+                foreach ($lockReason in @($locks | Where-Object -FilterScript { $_.Reason } | ForEach-Object -Process { $_.Reason } | Select-Object -Unique)) {
+                    New-UDTypography -Text $lockReason -Variant 'caption' -Sx @{ color = 'text.secondary' }
                 }
             }
         }
@@ -142,7 +154,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 New-UDTypography -Text $Label -Variant 'body2' -Style @{ width = '200px'; flexShrink = '0'; fontWeight = '600' }
                 New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '340px'; flexShrink = '0' } } -Content $Control
                 if ($lockedOrigins.Count -gt 0) {
-                    & $lockTag $lockedOrigins
+                    & $lockTag $lockedOrigins $Setting
                 }
                 else {
                     New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; flexWrap = 'wrap'; alignItems = 'center'; gap = '4px' } } -Content {
@@ -167,7 +179,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 New-UDTypography -Text $Label -Variant 'body2' -Style @{ width = '200px'; flexShrink = '0'; fontWeight = '600'; paddingTop = '9px' }
                 New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexDirection = 'column'; alignItems = 'flex-start'; paddingLeft = '5px' } } -Content $Boxes
                 if ($lockedOrigins.Count -gt 0) {
-                    New-UDElement -Tag 'div' -Attributes @{ style = @{ paddingTop = '9px' } } -Content { & $lockTag $lockedOrigins }
+                    New-UDElement -Tag 'div' -Attributes @{ style = @{ paddingTop = '9px' } } -Content { & $lockTag $lockedOrigins $Setting }
                 }
                 else {
                     New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexWrap = 'wrap'; alignItems = 'center'; gap = '4px'; paddingTop = '9px' } } -Content {
@@ -296,7 +308,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                             New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af'; textDecoration = 'line-through' } } -Content { & $showValue $overriddenAnswer.DefinitionValue }
                                             New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#6b7280' } } -Content { [string][char]0x2192 }
                                             New-UDElement -Tag 'span' -Attributes @{ style = @{ fontWeight = '600' } } -Content { & $showValue $overriddenAnswer.Value }
-                                            & $lockTag @($overriddenAnswer.Origin)
+                                            & $lockTag @($overriddenAnswer.Origin) @($overriddenAnswer.Name)
                                         }
                                     }
                                     New-UDTypography -Text 'The chosen profiles override them. They would come back if the profile were no longer chosen.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
@@ -502,7 +514,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                 New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
                                                     New-UDElement -Tag 'div' -Content { $row.Name }
                                                     $accountOrigins = & $lockedBy "$($row.Prefix)Account"
-                                                    if ($accountOrigins.Count -gt 0) { & $lockTag $accountOrigins }
+                                                    if ($accountOrigins.Count -gt 0) { & $lockTag $accountOrigins @('engineAccount', 'agentAccount') }
                                                 }
                                                 New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 if ($accountType -eq 'DomainUser') {
@@ -565,7 +577,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
                                                 New-UDElement -Tag 'div' -Content { $pathField.Label }
                                                 $pathOrigins = & $lockedBy $pathField.Name
-                                                if ($pathOrigins.Count -gt 0) { & $lockTag $pathOrigins }
+                                                if ($pathOrigins.Count -gt 0) { & $lockTag $pathOrigins @($pathField.Name) }
                                             }
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
                                                 # A path on another drive saves the step and redraws it: Volume and Check follow the drive, and a new drive adds a column to the volume check.
