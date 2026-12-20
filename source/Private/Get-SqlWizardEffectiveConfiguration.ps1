@@ -44,15 +44,13 @@ function Get-SqlWizardEffectiveConfiguration {
         return
     }
 
-    $layers = Get-SqlWizardProfileLayer -Context $Context -DefinitionId $version.DefinitionId
+    $layers = Get-SqlWizardDefinitionLayer -Context $Context -DefinitionId $version.DefinitionId
     foreach ($node in $version.Nodes) {
         $mergeParameters = @{
-            Baseline    = $layers.Baseline
-            Environment = $layers.Environment
-            Site        = $layers.Site
-            Definition  = $version.Answers
-            Node        = $node
-            MediaMode   = $layers.MediaMode
+            Baseline     = $layers.Baseline
+            ProfileLayer = $layers.Profiles
+            Definition   = $version.Answers
+            Node         = $node
         }
         Merge-SqlWizardConfiguration @mergeParameters
     }

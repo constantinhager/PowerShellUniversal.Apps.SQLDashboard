@@ -23,9 +23,10 @@ function New-SqlWizardDefinition {
     .PARAMETER Owner
         Person or team responsible for the definition, shown in the definition list.
 
-    .PARAMETER SiteProfileId
-        ID of the site profile whose defaults the definition uses. The profile
-        must belong to the same customer.
+    .PARAMETER ProfileId
+        IDs of the profiles whose defaults the definition uses, at most one
+        per profile layer (phase 2 plan P33). Every profile must belong to the
+        same customer.
 
     .EXAMPLE
         New-SqlWizardDefinition -Context $context -CustomerId $customer.Id -Name 'SQL-Dev-01' -Owner 'DBA team'
@@ -59,8 +60,9 @@ function New-SqlWizardDefinition {
         $Owner,
 
         [Parameter()]
-        [string]
-        $SiteProfileId
+        [AllowEmptyCollection()]
+        [string[]]
+        $ProfileId = @()
     )
 
     if (-not $PSCmdlet.ShouldProcess($Name, 'Create install definition')) {
@@ -74,21 +76,39 @@ function New-SqlWizardDefinition {
             throw [System.Management.Automation.ItemNotFoundException]::new("Customer '$CustomerId' was not found.")
         }
 
-        if ($SiteProfileId) {
-            $siteCustomerId = Invoke-SqlWizardQuery -Connection $connection -As Scalar -CommandText 'SELECT e.CustomerId FROM SiteProfile s JOIN EnvironmentProfile e ON e.Id = s.EnvironmentProfileId WHERE s.Id = $Id;' -Parameter @{ Id = $SiteProfileId }
-            if ($siteCustomerId -ne $CustomerId) {
-                throw [System.Management.Automation.ItemNotFoundException]::new("Site profile '$SiteProfileId' was not found.")
+        $chosen = @{}
+        foreach ($chosenProfileId in @($ProfileId | Where-Object -FilterScript { $_ })) {
+            $profileRow = Invoke-SqlWizardQuery -Connection $connection -CommandText 'SELECT p.LayerId, l.CustomerId FROM Profile p JOIN ProfileLayer l ON l.Id = p.LayerId WHERE p.Id = $Id;' -Parameter @{ Id = $chosenProfileId }
+            if (-not $profileRow -or $profileRow.CustomerId -ne $CustomerId) {
+                throw [System.Management.Automation.ItemNotFoundException]::new("Profile '$chosenProfileId' was not found.")
             }
+            if ($chosen.ContainsKey($profileRow.LayerId)) {
+                throw [System.ArgumentException]::new('A definition uses at most one profile per layer.')
+            }
+            $chosen[$profileRow.LayerId] = $chosenProfileId
         }
 
-        $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO InstallDefinition (Id, CustomerId, SiteProfileId, Name, Owner, CreatedAt, CreatedBy) VALUES ($Id, $CustomerId, $SiteProfileId, $Name, $Owner, $CreatedAt, $CreatedBy);' -Parameter @{
-            Id            = $definitionId
-            CustomerId    = $CustomerId
-            SiteProfileId = if ($SiteProfileId) { $SiteProfileId } else { $null }
-            Name          = $Name
-            Owner         = $Owner
-            CreatedAt     = [datetime]::UtcNow.ToString('o')
-            CreatedBy     = $Context.UserName
+        $transaction = $connection.BeginTransaction()
+        try {
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO InstallDefinition (Id, CustomerId, Name, Owner, CreatedAt, CreatedBy) VALUES ($Id, $CustomerId, $Name, $Owner, $CreatedAt, $CreatedBy);' -Parameter @{
+                Id         = $definitionId
+                CustomerId = $CustomerId
+                Name       = $Name
+                Owner      = $Owner
+                CreatedAt  = [datetime]::UtcNow.ToString('o')
+                CreatedBy  = $Context.UserName
+            }
+            foreach ($layerId in $chosen.Keys) {
+                $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO DefinitionProfile (DefinitionId, LayerId, ProfileId) VALUES ($DefinitionId, $LayerId, $ProfileId);' -Parameter @{ DefinitionId = $definitionId; LayerId = $layerId; ProfileId = $chosen[$layerId] }
+            }
+            $transaction.Commit()
+        }
+        catch {
+            $transaction.Rollback()
+            throw
+        }
+        finally {
+            $transaction.Dispose()
         }
     }
     finally {

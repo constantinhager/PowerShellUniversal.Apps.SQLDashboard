@@ -12,7 +12,8 @@ function Test-SqlWizardProfileSetting {
         only the problems of fields the profile sets, so a profile is never
         refused for an answer it leaves to the definition. Returns one
         validation error per problem, or nothing when the settings are
-        valid (phase 2 plan P16).
+        valid (phase 2 plan P16). Besides the answers a profile may set
+        mediaMode, how setup reads the media: Copy or CredSsp (plan P33).
 
     .PARAMETER Settings
         Profile settings as a dictionary of answer names and values, for
@@ -44,7 +45,17 @@ function Test-SqlWizardProfileSetting {
     $settingNames = @($Settings.Keys | ForEach-Object -Process { [string]$_ })
 
     foreach ($settingName in $settingNames) {
-        if ($settingName -cnotin $knownAnswers) {
+        if ($settingName -ceq 'mediaMode') {
+            if ([string]$Settings[$settingName] -cnotin 'Copy', 'CredSsp') {
+                [pscustomobject]@{
+                    PSTypeName = 'SqlWizard.ValidationError'
+                    Step       = 2
+                    Field      = $settingName
+                    Message    = 'Setup media access is Copy or CredSsp.'
+                }
+            }
+        }
+        elseif ($settingName -cnotin $knownAnswers) {
             [pscustomobject]@{
                 PSTypeName = 'SqlWizard.ValidationError'
                 Step       = 0

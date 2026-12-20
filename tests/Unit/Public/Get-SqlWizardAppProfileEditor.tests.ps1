@@ -31,25 +31,27 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
             param ($Data)
             $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.ContosoId -RoleName 'Contoso-Admin' -Permission Admin -IdentityGroup 'LAB\Contoso-Admins'
             $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{ tcpPort = 1433; engineAccount = @{ type = 'Gmsa'; name = 'LAB\sqlsvc$' } } -Confirm:$false
-            $environmentProfile = New-SqlWizardProfile -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Prod' -Settings @{ maxDop = 4; engineAccount = @{ type = 'Gmsa'; name = 'LAB\prodsvc$' } } -Confirm:$false
-            $site = New-SqlWizardProfile -Context $Data.Admin -EnvironmentProfileId $environmentProfile.Id -Name 'Frankfurt' -Settings @{ domain = 'fra.lab.local' } -Confirm:$false
-            @{ Prod = $environmentProfile.Id; Frankfurt = $site.Id }
+            $environment = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $site = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Site' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Prod' -Settings @{ maxDop = 4; engineAccount = @{ type = 'Gmsa'; name = 'LAB\prodsvc$' } } -Confirm:$false
+            $frankfurt = New-SqlWizardProfile -Context $Data.Admin -LayerId $site.Id -Name 'Frankfurt' -Settings @{ domain = 'fra.lab.local' } -Confirm:$false
+            @{ Prod = $prod.Id; Frankfurt = $frankfurt.Id }
         }
     }
 
-    It 'Shows an environment profile with its settings and what it inherits from the baseline' {
+    It 'Shows a profile with every setting and the value of the baseline' {
         $User = 'erin'
         $Roles = @('SqlWizard-User', 'Contoso-Admin')
 
-        $editor = Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:ids.Prod
+        $editor = Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.Prod
 
         $editor.Name | Should -Be 'Prod'
-        $editor.Path | Should -Be 'Profiles > Contoso > Prod'
+        $editor.LayerName | Should -Be 'Environment'
+        $editor.Path | Should -Be 'Profiles > Contoso > Environment > Prod'
         $editor.CanEdit | Should -BeTrue
         $editor.CustomerId | Should -Be $script:data.ContosoId
-        $editor.MediaMode | Should -Be 'Copy'
-        $editor.Fields.Count | Should -Be 23
-        $editor.SetCount | Should -Be 1
+        $editor.Fields.Count | Should -Be 31
+        $editor.SetCount | Should -Be 2
         $maxDop = $editor.Fields | Where-Object -Property Name -EQ 'maxDop'
         $maxDop.IsSet | Should -BeTrue
         $maxDop.Value | Should -Be 4
@@ -59,19 +61,18 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $tcpPort.InheritedFrom | Should -Be 'baseline'
     }
 
-    It 'Shows a site profile with what it inherits from its environment before the baseline' {
+    It 'Shows the baseline, not another layer, as what a profile inherits' {
         $User = 'erin'
         $Roles = @('SqlWizard-User', 'Contoso-Admin')
 
-        $editor = Get-SqlWizardAppProfileEditor -Kind Site -Id $script:ids.Frankfurt
+        $editor = Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.Frankfurt
 
-        $editor.Path | Should -Be 'Profiles > Contoso > Prod > Frankfurt'
-        $editor.MediaMode | Should -BeNullOrEmpty
-        @($editor.Fields).Name | Should -Be @('domain', 'mediaPath', 'updatePath', 'engineAccount', 'agentAccount', 'sysadminGroups', 'tlsThumbprint')
+        $editor.Path | Should -Be 'Profiles > Contoso > Site > Frankfurt'
         ($editor.Fields | Where-Object -Property Name -EQ 'domain').Value | Should -Be 'fra.lab.local'
         $engine = $editor.Fields | Where-Object -Property Name -EQ 'engineAccount'
-        $engine.InheritedFrom | Should -Be 'Prod'
-        $engine.Inherited | Should -BeLike '*LAB\prodsvc$*'
+        $engine.InheritedFrom | Should -Be 'baseline'
+        $engine.Inherited | Should -BeLike '*LAB\sqlsvc$*'
+        ($editor.Fields | Where-Object -Property Name -EQ 'mediaMode').IsSet | Should -BeFalse
     }
 
     It 'Shows every setting of the baseline, editable by an administrator only' -ForEach @(
@@ -80,7 +81,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
     ) {
         $editor = Get-SqlWizardAppProfileEditor -Kind Baseline
 
-        $editor.Fields.Count | Should -Be 30
+        $editor.Fields.Count | Should -Be 31
         $editor.SetCount | Should -Be 2
         $editor.CanEdit | Should -Be $CanEdit
         @($editor.Fields | Where-Object -Property Inherited) | Should -BeNullOrEmpty
@@ -90,16 +91,16 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
         @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
     ) {
-        (Get-SqlWizardAppProfileEditor -Kind Site -Id $script:ids.Frankfurt).CanEdit | Should -BeFalse
+        (Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.Frankfurt).CanEdit | Should -BeFalse
     }
 
     It 'Refuses <Case>' -ForEach @(
-        @{ Case = 'a profile of another customer'; User = 'carol'; Roles = @('SqlWizard-User', 'Fabrikam-Author'); Kind = 'Environment'; Key = 'Prod'; Exception = [System.Management.Automation.ItemNotFoundException] }
-        @{ Case = 'a site ID as an environment'; User = 'admin'; Roles = @('Administrator'); Kind = 'Environment'; Key = 'Frankfurt'; Exception = [System.Management.Automation.ItemNotFoundException] }
-        @{ Case = 'a missing ID'; User = 'admin'; Roles = @('Administrator'); Kind = 'Site'; Key = ''; Exception = [System.ArgumentException] }
+        @{ Case = 'a profile of another customer'; User = 'carol'; Roles = @('SqlWizard-User', 'Fabrikam-Author'); Key = 'Prod'; Exception = [System.Management.Automation.ItemNotFoundException] }
+        @{ Case = 'an unknown ID'; User = 'admin'; Roles = @('Administrator'); Key = 'Unknown'; Exception = [System.Management.Automation.ItemNotFoundException] }
+        @{ Case = 'a missing ID'; User = 'admin'; Roles = @('Administrator'); Key = ''; Exception = [System.ArgumentException] }
     ) {
-        $id = if ($Key) { $script:ids[$Key] } else { '' }
+        $id = if ($Key -eq 'Unknown') { [guid]::NewGuid().ToString() } elseif ($Key) { $script:ids[$Key] } else { '' }
 
-        { Get-SqlWizardAppProfileEditor -Kind $Kind -Id $id } | Should -Throw -ExceptionType $Exception
+        { Get-SqlWizardAppProfileEditor -Kind Profile -Id $id } | Should -Throw -ExceptionType $Exception
     }
 }

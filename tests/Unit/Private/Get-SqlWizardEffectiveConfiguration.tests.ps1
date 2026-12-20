@@ -18,19 +18,19 @@ Describe 'Get-SqlWizardEffectiveConfiguration' -Tag 'Unit' -Skip:(-not $IsWindow
         $script:answers = New-SqlWizardTestAnswers
         $script:versions = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Answers = $script:answers } -ScriptBlock {
             param ($Data, $Answers)
-            $environmentId = [guid]::NewGuid().ToString()
-            $siteId = [guid]::NewGuid().ToString()
             $connection = Open-SqlWizardConnection -DatabasePath $Data.DatabasePath
             try {
                 $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'UPDATE BaselineProfile SET Settings = $Settings;' -Parameter @{ Settings = '{"costThreshold":50,"errorLogCount":30,"maxDop":6}' }
-                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO EnvironmentProfile (Id, CustomerId, Name, Settings, MediaMode) VALUES ($Id, $CustomerId, ''Prod'', $Settings, ''CredSsp'');' -Parameter @{ Id = $environmentId; CustomerId = $Data.ContosoId; Settings = '{"errorLogCount":60}' }
-                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO SiteProfile (Id, EnvironmentProfileId, Name, Settings) VALUES ($Id, $EnvironmentId, ''Berlin'', $Settings);' -Parameter @{ Id = $siteId; EnvironmentId = $environmentId; Settings = '{"tempDbFileSizeMB":2048}' }
             }
             finally {
                 $connection.Dispose()
             }
+            $environmentLayer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $siteLayer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Site' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $environmentLayer.Id -Name 'Prod' -Settings @{ errorLogCount = 60; mediaMode = 'CredSsp' } -Confirm:$false
+            $berlin = New-SqlWizardProfile -Context $Data.Admin -LayerId $siteLayer.Id -Name 'Berlin' -Settings @{ tempDbFileSizeMB = 2048 } -Confirm:$false
 
-            $withSite = New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Berlin' -Owner 'x' -SiteProfileId $siteId
+            $withSite = New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Berlin' -Owner 'x' -ProfileId $prod.Id, $berlin.Id
             $nodes = @(
                 @{ ComputerName = 'SQLBER1'; MemoryGB = 32; LogicalCores = 16; Overrides = @{ maxDop = 4 } }
                 @{ ComputerName = 'SQLBER2' }
@@ -42,7 +42,7 @@ Describe 'Get-SqlWizardEffectiveConfiguration' -Tag 'Unit' -Skip:(-not $IsWindow
         $script:versions.WithoutSite = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'SQL-NoSite'
     }
 
-    It 'Merges baseline, environment, site, definition, and node into each node''s settings' {
+    It 'Merges baseline, the chosen profiles, definition, and node into each node''s settings' {
         $nodes = @(InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:versions.WithSite.Id } -ScriptBlock {
                 param ($Data, $Id)
                 Get-SqlWizardEffectiveConfiguration -Context $Data.ContosoReader -DefinitionVersionId $Id
@@ -52,8 +52,8 @@ Describe 'Get-SqlWizardEffectiveConfiguration' -Tag 'Unit' -Skip:(-not $IsWindow
         $first = $nodes[0]
         $first.Origin['costThreshold'] | Should -Be 'Baseline'
         $first.Settings['errorLogCount'] | Should -Be 60
-        $first.Origin['errorLogCount'] | Should -Be 'Environment'
-        $first.Origin['tempDbFileSizeMB'] | Should -Be 'Site'
+        $first.Origin['errorLogCount'] | Should -Be 'Environment Prod'
+        $first.Origin['tempDbFileSizeMB'] | Should -Be 'Site Berlin'
         $first.Origin['collation'] | Should -Be 'Definition'
         $first.Settings['maxDop'] | Should -Be 4
         $first.Origin['maxDop'] | Should -Be 'Node'

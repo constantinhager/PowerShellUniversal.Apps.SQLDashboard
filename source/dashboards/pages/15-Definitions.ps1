@@ -52,7 +52,7 @@ New-UDPage -Name 'Definitions' -Url '/definitions/:customerId' -Content {
                         LatestVersion = $_.LatestVersion
                         Owner       = $_.Owner
                         Topology    = if ($_.Topology) { $_.Topology } else { '-' }
-                        Environment = if ($_.EnvironmentName) { $_.EnvironmentName } else { '-' }
+                        Profiles    = if ($_.ProfileSummary) { $_.ProfileSummary } else { '-' }
                         Version     = if ($_.LatestVersion -gt 0) { "v$($_.LatestVersion)" } else { '-' }
                         Status      = $_.Status
                         LastPackage = if ($_.LastPackageAt) { '{0}  v{1}' -f ([datetime]::Parse($_.LastPackageAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().ToString('yyyy-MM-dd'), $_.LastPackageVersion } else { '-' }
@@ -71,7 +71,7 @@ New-UDPage -Name 'Definitions' -Url '/definitions/:customerId' -Content {
                     New-UDLink -Text $EventData.Name -OnClick { Invoke-UDRedirect -Url "/wizard/$definitionId" }
                 }
                 New-UDTableColumn -Property 'Topology' -Title 'Topology' -ShowFilter -FilterType 'select'
-                New-UDTableColumn -Property 'Environment' -Title 'Environment' -ShowFilter -FilterType 'select'
+                New-UDTableColumn -Property 'Profiles' -Title 'Profiles' -ShowFilter
                 New-UDTableColumn -Property 'Version' -Title 'Version'
                 New-UDTableColumn -Property 'Status' -Title 'Status' -OnRender {
                     New-UDChip -Label $EventData.Status -Size 'small' -Color (@{ Draft = 'info'; Saved = 'default'; Generated = 'success' })[$EventData.Status]

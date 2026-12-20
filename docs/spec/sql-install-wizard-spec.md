@@ -130,7 +130,8 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | AG | Always On availability group: databases replicated across replicas |
 | Replica | One SQL instance that hosts a copy of an AG |
 | Listener | The virtual network name clients use to reach the AG primary |
-| Environment profile | Defaults and policies for an environment, such as Prod |
+| Profile layer | A level of defaults a customer defines, such as Environment, Application, or Site; layers merge in the customer's order |
+| Profile | Defaults of one layer, such as Prod in the layer Environment; a definition picks at most one per layer |
 | Policy | A rule that locks, limits, requires, or forbids a value |
 | Install step | One unit of work in the generated script |
 | Built-in step | An install step shipped with the app |
@@ -200,7 +201,7 @@ flowchart LR
 | Reader | View definitions and generated packages | `<Customer>-Reader` |
 | Author | Run the wizard, save, generate, download | `<Customer>-Author` |
 | Publisher | Author rights plus publish pull requests | `<Customer>-Publisher` |
-| Customer admin | Author rights plus change the customer's environment and site profiles and their policies, and its software settings when the customer manages its software; optional per customer (decision 2026-12-18) | `<Customer>-Admin` |
+| Customer admin | Author rights plus change the customer's profile layers, profiles, and their policies, and its software settings when the customer manages its software; optional per customer (decision 2026-12-18) | `<Customer>-Admin` |
 | Step maintainer | Import, enable, and retire step versions | `<Customer>-StepMaintainer` |
 | Owner team member | See and fulfil the prerequisite requests of the own team, mark them done | `<Customer>-OwnerTeam-<Team>` |
 | Administrator | Manage customers, the baseline profile and its policies, every customer's profiles, version lifecycle, publish targets, ticket connectors | `Administrator` |
@@ -704,16 +705,23 @@ Environment differences are solved with layered data, not with branches in
 code. The generator merges layers from general to specific; a later layer wins
 unless an earlier layer locked the value.
 
+Each customer defines its own profile layers in merge order, for example
+Environment (Dev, Test, Prod), Application (ERP, CRM), and Site (a data
+center or a domain). A definition picks at most one profile per layer, so
+Prod with ERP and Dev with ERP are two definitions that share the ERP
+profile. A customer that works with environments only defines one layer.
+
 ```mermaid
 flowchart TB
     base["Global baseline<br/>company standards"]
-    env["Environment profile<br/>Dev, Test, Prod"]
-    site["Site or domain profile<br/>datacenter, AD domain, network"]
+    l1["Layer 1 of the customer<br/>for example Environment: Prod"]
+    l2["Layer 2 of the customer<br/>for example Application: ERP"]
+    ln["Further layers<br/>for example Site: Frankfurt"]
     def["Install definition<br/>topology and shared answers"]
     node["Node overrides<br/>per-node differences"]
     eff["Effective configuration<br/>per node, written to the package"]
 
-    base --> env --> site --> def --> node --> eff
+    base --> l1 --> l2 --> ln --> def --> node --> eff
 
     pol{{"Policies<br/>lock, range, required, forbidden"}}
     pol -. "evaluated on every layer" .-> eff
@@ -730,21 +738,18 @@ flowchart TB
 A policy violation blocks **Generate**. The review step lists each violation
 with the layer that caused it.
 
-Each layer offers the settings that fit it. A site holds what changes with
-the place; an environment holds what changes with Dev, Test, or Prod; the
-baseline can hold every setting as the default of the whole service. A site
-inherits from its environment profile, and an environment from the baseline.
-
-| Layer | Settings it offers |
-| --- | --- |
-| Global baseline | Every setting of the wizard |
-| Environment profile | Edition, product key secret, features, instance name, collation, authentication mode and sa secret, data, log, TempDB, and backup paths, the allocation unit check, TCP port, firewall rule, SPN registration, the tuning values of step 8, optional tools, SSMS |
-| Site profile | Domain, setup media and cumulative update shares, Database Engine and SQL Server Agent accounts, sysadmin groups, TLS certificate |
+Every profile, and the baseline, offers every setting of the wizard, plus
+the setup media access `mediaMode` (copy to the node, the default, or
+CredSSP). The customer's Admin role manages the layers: add one at the end,
+rename it, move it up or down, and remove it while it holds no profiles.
+Moving a layer changes which profile wins from the next saved version on.
+Step 10 names the origin of each value, for example `Environment Prod`.
 
 The profile editor shows one card per wizard step and a row per setting: the
-label, the input, the value the field inherits and from which layer, and a
-one-line explanation. An empty field inherits; a yes-or-no setting offers
-Yes, No, and Inherit.
+label, the input, the value of the baseline, and a one-line explanation.
+What the other layers add depends on the profiles a definition chooses, so
+the editor does not show it. An empty field leaves the setting to the other
+layers; a yes-or-no setting offers Yes, No, and Inherit.
 
 ## Custom install steps
 
@@ -1299,14 +1304,15 @@ Design rules:
 
 ```mermaid
 erDiagram
-    CUSTOMER ||--o{ ENVIRONMENT_PROFILE : owns
+    CUSTOMER ||--o{ PROFILE_LAYER : "defines in order"
     CUSTOMER ||--o{ INSTALL_DEFINITION : owns
     CUSTOMER ||--|{ CUSTOMER_ROLE : "grants access through"
-    BASELINE_PROFILE ||--o{ ENVIRONMENT_PROFILE : "refined by"
+    PROFILE_LAYER ||--o{ PROFILE : holds
+    BASELINE_PROFILE ||--o{ PROFILE : "refined by"
     INSTALL_DEFINITION ||--o{ DEFINITION_DRAFT : "edited as"
-    ENVIRONMENT_PROFILE ||--o{ POLICY : defines
-    SITE_PROFILE }o--|| ENVIRONMENT_PROFILE : refines
-    INSTALL_DEFINITION }o--|| SITE_PROFILE : uses
+    PROFILE ||--o{ POLICY : defines
+    INSTALL_DEFINITION ||--o{ DEFINITION_PROFILE : "chooses one per layer"
+    DEFINITION_PROFILE }o--|| PROFILE : uses
     INSTALL_DEFINITION ||--|{ DEFINITION_VERSION : has
     DEFINITION_VERSION ||--|{ NODE : contains
     DEFINITION_VERSION ||--o| CLUSTER : "may define"
@@ -1319,7 +1325,7 @@ erDiagram
     STEP_SELECTION ||--o| PREREQUISITE_REQUEST : "hands off"
     PREREQUISITE_REQUEST }o--|| OWNER_TEAM : "assigned to"
     OWNER_TEAM }o--o| TICKET_CONNECTOR : uses
-    SITE_PROFILE ||--o| VERIFICATION_CHANNEL : "verified through"
+    PROFILE ||--o| VERIFICATION_CHANNEL : "verified through"
     PREREQUISITE_REQUEST ||--o{ CHECK_RESULT : "proven by"
     VERIFICATION_CHANNEL ||--o{ CHECK_RESULT : delivers
     PREREQUISITE_REQUEST ||--o{ REQUEST_EVENT : logs

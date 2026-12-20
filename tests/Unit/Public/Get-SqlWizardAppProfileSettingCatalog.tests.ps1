@@ -17,7 +17,7 @@ Describe 'Get-SqlWizardAppProfileSettingCatalog' -Tag 'Unit' {
 
         $catalog = @(Get-SqlWizardAppProfileSettingCatalog)
 
-        $catalog.Count | Should -Be 30
+        $catalog.Count | Should -Be 31
         ($catalog | Where-Object -Property Name -EQ 'tcpPort').Kind | Should -Be 'Integer'
     }
 }

@@ -1,55 +1,38 @@
 function New-SqlWizardProfile {
     <#
     .SYNOPSIS
-        Adds an environment profile to a customer, or a site profile to an environment profile.
+        Adds a profile to a profile layer of a customer.
 
     .DESCRIPTION
-        Profiles hold the layered defaults between the baseline and the
-        install definition: an environment profile such as Dev or Prod, and
-        under it site profiles for a datacenter, domain, or network (spec
-        Configuration layering). Only the customer's Admin role or the PSU
-        role Administrator may add profiles (phase 2 plan P16, P30). The
-        settings must
-        pass Test-SqlWizardProfileSetting, the name must be unique within
-        the customer for an environment and within the environment for a
-        site, and a deactivated customer gets no new profiles.
+        Adds a profile, such as Prod in the layer Environment or ERP in the
+        layer Application (phase 2 plan P33). The name follows the rule for
+        profile names and is unique within its layer. The settings must pass
+        Test-SqlWizardProfileSetting, the wizard's check of the answers of the
+        same name; every layer offers every setting. Needs the customer's
+        Admin role or the PSU role Administrator (plan P30); for a layer the
+        caller cannot administer the error is the same as for an unknown one.
 
     .PARAMETER Context
-        Caller context from New-SqlWizardDataContext. Must hold the
-        customer's Admin role or the PSU role Administrator.
+        Caller context from New-SqlWizardDataContext.
 
-    .PARAMETER CustomerId
-        Customer that receives the new environment profile.
-
-    .PARAMETER EnvironmentProfileId
-        Environment profile that receives the new site profile.
+    .PARAMETER LayerId
+        ID of the layer that gets the profile.
 
     .PARAMETER Name
-        Profile name of 1 to 32 letters, digits, or hyphens, for example
-        Prod or Frankfurt.
+        Name of the profile, for example Prod.
 
     .PARAMETER Settings
-        Wizard answers the profile sets, for example
-        @{ authenticationMode = 'Windows' }. Defaults to no settings.
-
-    .PARAMETER MediaMode
-        How the run host gives the nodes the install media, for an
-        environment profile only: Copy (default) or CredSsp.
+        Settings of the profile by answer name. Empty by default.
 
     .EXAMPLE
-        New-SqlWizardProfile -Context $context -CustomerId $customer.Id -Name 'Prod' -Settings @{ authenticationMode = 'Windows' }
+        New-SqlWizardProfile -Context $context -LayerId $layer.Id -Name 'Prod' -Settings @{ tcpPort = 1500 }
 
-        Adds the environment profile Prod to the customer.
-
-    .EXAMPLE
-        New-SqlWizardProfile -Context $context -EnvironmentProfileId $prod.Id -Name 'Frankfurt'
-
-        Adds the site profile Frankfurt under Prod.
+        Adds the profile Prod with a TCP port.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
     #>
-    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Environment')]
+    [CmdletBinding(SupportsShouldProcess)]
     [OutputType([System.Management.Automation.PSCustomObject])]
     param (
         [Parameter(Mandatory)]
@@ -57,15 +40,10 @@ function New-SqlWizardProfile {
         [System.Object]
         $Context,
 
-        [Parameter(Mandatory, ParameterSetName = 'Environment')]
+        [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
         [string]
-        $CustomerId,
-
-        [Parameter(Mandatory, ParameterSetName = 'Site')]
-        [ValidateNotNullOrEmpty()]
-        [string]
-        $EnvironmentProfileId,
+        $LayerId,
 
         [Parameter(Mandatory)]
         [string]
@@ -74,14 +52,10 @@ function New-SqlWizardProfile {
         [Parameter()]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $Settings = @{},
-
-        [Parameter(ParameterSetName = 'Environment')]
-        [ValidateSet('Copy', 'CredSsp')]
-        [string]
-        $MediaMode = 'Copy'
+        $Settings = @{}
     )
 
+    $Name = $Name.Trim()
     $nameError = Test-SqlWizardValue -Kind ProfileName -Value $Name
     if ($nameError) {
         throw [System.ArgumentException]::new("Profile name: $nameError")
@@ -90,71 +64,33 @@ function New-SqlWizardProfile {
     if ($settingErrors.Count -gt 0) {
         throw [System.ArgumentException]::new("The profile settings are not valid: $(($settingErrors | ForEach-Object -Process { "$($_.Field): $($_.Message)" }) -join ' ')")
     }
-
-    $isSite = $PSCmdlet.ParameterSetName -eq 'Site'
-    $kind = if ($isSite) { 'site' } else { 'environment' }
-    if (-not $PSCmdlet.ShouldProcess($Name, "Add $kind profile")) {
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Add profile')) {
         return
     }
 
     $profileId = [guid]::NewGuid().ToString()
-    $settingsJson = ConvertTo-Json -InputObject $Settings -Depth 32 -Compress
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $ownerCustomerId = $CustomerId
-        if ($isSite) {
-            $ownerCustomerId = Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ Id = $EnvironmentProfileId } -CommandText 'SELECT CustomerId FROM EnvironmentProfile WHERE Id = $Id;'
-            if (-not $ownerCustomerId) {
-                throw [System.Management.Automation.ItemNotFoundException]::new("Environment profile '$EnvironmentProfileId' was not found.")
-            }
+        $layer = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $LayerId } -CommandText 'SELECT Id, CustomerId, Name FROM ProfileLayer WHERE Id = $Id;'
+        if (-not $layer -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $layer.CustomerId -Permission Admin)) {
+            throw [System.Management.Automation.ItemNotFoundException]::new("Profile layer '$LayerId' was not found, or its customer is deactivated.")
         }
-        if (-not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $ownerCustomerId -Permission Admin)) {
-            throw [System.Management.Automation.ItemNotFoundException]::new("Customer '$ownerCustomerId' was not found, or it is deactivated.")
+        if ([int](Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ LayerId = $LayerId; Name = $Name } -CommandText 'SELECT COUNT(*) FROM Profile WHERE LayerId = $LayerId AND Name = $Name;') -gt 0) {
+            throw [System.InvalidOperationException]::new("The layer $($layer.Name) has a profile named $Name already. Choose another name.")
         }
-
-        $duplicateQuery = if ($isSite) {
-            'SELECT COUNT(*) FROM SiteProfile WHERE EnvironmentProfileId = $ParentId AND Name = $Name;'
-        }
-        else {
-            'SELECT COUNT(*) FROM EnvironmentProfile WHERE CustomerId = $ParentId AND Name = $Name;'
-        }
-        $parentId = if ($isSite) { $EnvironmentProfileId } else { $ownerCustomerId }
-        if ([int](Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ ParentId = $parentId; Name = $Name } -CommandText $duplicateQuery) -gt 0) {
-            throw [System.InvalidOperationException]::new("A $kind profile named $Name exists already. Choose another name.")
-        }
-
-        $now = [datetime]::UtcNow.ToString('o')
-        if ($isSite) {
-            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO SiteProfile (Id, EnvironmentProfileId, Name, Settings, UpdatedAt, UpdatedBy) VALUES ($Id, $ParentId, $Name, $Settings, $UpdatedAt, $UpdatedBy);' -Parameter @{
-                Id        = $profileId
-                ParentId  = $EnvironmentProfileId
-                Name      = $Name
-                Settings  = $settingsJson
-                UpdatedAt = $now
-                UpdatedBy = $Context.UserName
-            }
-        }
-        else {
-            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO EnvironmentProfile (Id, CustomerId, Name, Settings, MediaMode, UpdatedAt, UpdatedBy) VALUES ($Id, $CustomerId, $Name, $Settings, $MediaMode, $UpdatedAt, $UpdatedBy);' -Parameter @{
-                Id         = $profileId
-                CustomerId = $ownerCustomerId
-                Name       = $Name
-                Settings   = $settingsJson
-                MediaMode  = $MediaMode
-                UpdatedAt  = $now
-                UpdatedBy  = $Context.UserName
-            }
+        $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO Profile (Id, LayerId, Name, Settings, UpdatedAt, UpdatedBy) VALUES ($Id, $LayerId, $Name, $Settings, $UpdatedAt, $UpdatedBy);' -Parameter @{
+            Id        = $profileId
+            LayerId   = $LayerId
+            Name      = $Name
+            Settings  = ConvertTo-Json -InputObject $Settings -Depth 32 -Compress
+            UpdatedAt = [datetime]::UtcNow.ToString('o')
+            UpdatedBy = $Context.UserName
         }
     }
     finally {
         $connection.Dispose()
     }
 
-    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) added the $kind profile $Name for customer $ownerCustomerId." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $profileId; CustomerId = $ownerCustomerId; UserName = $Context.UserName }
-    if ($isSite) {
-        (Get-SqlWizardProfile -Context $Context -EnvironmentProfileId $EnvironmentProfileId).Sites | Where-Object -FilterScript { $_.Id -eq $profileId }
-    }
-    else {
-        Get-SqlWizardProfile -Context $Context -EnvironmentProfileId $profileId
-    }
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) added the profile $Name to the layer $($layer.Name) of customer $($layer.CustomerId)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $profileId; LayerId = $LayerId; CustomerId = $layer.CustomerId; UserName = $Context.UserName }
+    Get-SqlWizardProfile -Context $Context -Id $profileId
 }

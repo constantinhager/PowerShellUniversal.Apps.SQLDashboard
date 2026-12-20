@@ -43,7 +43,7 @@ BeforeAll {
     }
 
     function New-TestEditor {
-        param ([bool]$CanEdit, [string]$MediaMode = '', [System.Collections.IDictionary]$Account)
+        param ([bool]$CanEdit, [System.Collections.IDictionary]$Account)
         $field = {
             param ($Step, $Name, $Kind, $IsSet, $Value, $Inherited, $Choices)
             [pscustomobject]@{
@@ -53,13 +53,13 @@ BeforeAll {
         }
         [pscustomobject]@{
             PSTypeName = 'SqlWizard.ProfileEditor'
-            Kind       = 'Environment'
+            Kind       = 'Profile'
             Id         = 'p1'
             Name       = 'Prod'
+            LayerName  = 'Environment'
             CustomerId = 'c1'
-            Path       = 'Profiles > Contoso > Prod'
+            Path       = 'Profiles > Contoso > Environment > Prod'
             CanEdit    = $CanEdit
-            MediaMode  = $MediaMode
             SetCount   = 3
             Fields     = @(
                 & $field 2 'edition' 'Choice' $false $null 'Standard' @('Standard', 'Enterprise')
@@ -125,17 +125,10 @@ Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
         @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Chip').Text | Should -Contain '3 of 5 set'
     }
 
-    It 'Shows the setup media access of an environment in the step 2 card only' {
-        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true -MediaMode 'CredSsp') -BackUrl '/profiles'
-
-        $ids = @($global:SqlWizardTestControls | Where-Object -Property Id).Id
-        $ids[0..1] | Should -Be @('profileSetting-edition', 'profileMediaMode')
-        ($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileMediaMode').Value | Should -Be 'CredSsp'
-    }
-
-    It 'Has no setup media access without a media mode' {
+    It 'Names the layer of the profile and has no separate media row' {
         Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
 
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Chip').Text | Should -Contain 'Layer Environment'
         @($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileMediaMode') | Should -BeNullOrEmpty
     }
 

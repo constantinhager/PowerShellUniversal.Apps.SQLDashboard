@@ -1,27 +1,27 @@
 function Set-SqlWizardAppProfileSetting {
     <#
     .SYNOPSIS
-        Sets or removes settings of the baseline, an environment, or a site profile.
+        Sets or removes settings of the baseline or of a profile.
 
     .DESCRIPTION
         Called from the profile editor; the user comes from the app's $User
         and $Roles, never from a parameter. Converts each input with
         ConvertTo-SqlWizardProfileSettingValue, so it is stored as the wizard
         stores the answer of the same name, and writes the profile's settings
-        in one step. Empty input removes a setting, so the layer above
-        applies again. With -Values the editor saves all of its fields at
-        once: each must be a setting the layer offers
-        (Get-SqlWizardProfileSettingCatalog -Kind), and settings the editor
-        does not show stay as they are. The values must pass the wizard's
-        check of those answers. The baseline needs the PSU role
-        Administrator; an environment or site profile the customer's Admin
-        role or the PSU role Administrator (plan P30).
+        in one step. Empty input removes a setting, so the layers before it
+        apply again. With -Values the editor saves all of its fields at
+        once: each must be a setting of Get-SqlWizardProfileSettingCatalog,
+        which every profile offers (phase 2 plan P33). The values must pass
+        the wizard's check of those answers. The baseline needs the PSU role
+        Administrator; a customer's profile the customer's Admin role or the
+        PSU role Administrator (plan P30).
 
     .PARAMETER Kind
-        Kind of the profile: Baseline, Environment, or Site.
+        Baseline for the baseline of the service, Profile for a profile of a
+        customer's layer.
 
     .PARAMETER Id
-        ID of the environment or site profile. Not used for the baseline.
+        ID of the profile. Not used for the baseline.
 
     .PARAMETER Name
         Name of the one setting to change, one of the wizard's answers, such
@@ -38,14 +38,14 @@ function Set-SqlWizardAppProfileSetting {
         removes its setting.
 
     .EXAMPLE
-        Set-SqlWizardAppProfileSetting -Kind Environment -Id $profile.Id -Name 'maxDop' -Value '8'
+        Set-SqlWizardAppProfileSetting -Kind Profile -Id $profile.Id -Name 'maxDop' -Value '8'
 
-        Sets max degree of parallelism 8 in the environment profile.
+        Sets max degree of parallelism 8 in the profile.
 
     .EXAMPLE
-        Set-SqlWizardAppProfileSetting -Kind Site -Id $site.Id -Values (Get-SqlWizardAppProfileEditorInput -Kind Site)
+        Set-SqlWizardAppProfileSetting -Kind Profile -Id $profile.Id -Values (Get-SqlWizardAppProfileEditorInput)
 
-        Saves every field of the site profile's editor.
+        Saves every field of the profile's editor.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -54,7 +54,7 @@ function Set-SqlWizardAppProfileSetting {
     [OutputType([System.Management.Automation.PSCustomObject])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet('Baseline', 'Environment', 'Site')]
+        [ValidateSet('Baseline', 'Profile')]
         [string]
         $Kind,
 
@@ -84,10 +84,10 @@ function Set-SqlWizardAppProfileSetting {
         $changes[$Name] = ConvertTo-SqlWizardProfileSettingValue -Name $Name -Value $Value
     }
     else {
-        $offered = @(Get-SqlWizardProfileSettingCatalog -Kind $Kind).Name
+        $offered = @(Get-SqlWizardProfileSettingCatalog).Name
         foreach ($settingName in @($Values.Keys)) {
             if ([string]$settingName -cnotin $offered) {
-                throw [System.ArgumentException]::new("A $($Kind.ToLowerInvariant()) profile does not offer the setting '$settingName'.")
+                throw [System.ArgumentException]::new("A profile does not offer the setting '$settingName'.")
             }
             $changes[[string]$settingName] = ConvertTo-SqlWizardProfileSettingValue -Name $settingName -Value $Values[$settingName]
         }
@@ -98,17 +98,11 @@ function Set-SqlWizardAppProfileSetting {
     }
     else {
         if ([string]::IsNullOrWhiteSpace($Id)) {
-            throw [System.ArgumentException]::new("Name the $Kind profile whose settings change.")
+            throw [System.ArgumentException]::new('Name the profile whose settings change.')
         }
-        $environmentProfiles = @(Get-SqlWizardProfile -Context $context)
-        $target = if ($Kind -eq 'Environment') {
-            $environmentProfiles | Where-Object -Property Id -EQ $Id
-        }
-        else {
-            $environmentProfiles.Sites | Where-Object -FilterScript { $null -ne $_ -and $_.Id -eq $Id }
-        }
+        $target = Get-SqlWizardProfile -Context $context -Id $Id
         if (-not $target) {
-            throw [System.Management.Automation.ItemNotFoundException]::new("$Kind profile '$Id' was not found.")
+            throw [System.Management.Automation.ItemNotFoundException]::new("Profile '$Id' was not found.")
         }
         $settings = $target.Settings
     }
@@ -135,13 +129,14 @@ function Set-SqlWizardAppProfileSetting {
     else {
         "Set $Name"
     }
-    if (-not $PSCmdlet.ShouldProcess("$Kind profile $Id", $action)) {
+    $targetName = if ($Kind -eq 'Baseline') { 'Baseline profile' } else { "Profile $Id" }
+    if (-not $PSCmdlet.ShouldProcess($targetName, $action)) {
         return
     }
     if ($Kind -eq 'Baseline') {
         Set-SqlWizardBaselineProfile -Context $context -Settings $updated -Confirm:$false
     }
     else {
-        Set-SqlWizardProfile -Context $context -Kind $Kind -Id $Id -Settings $updated -Confirm:$false
+        Set-SqlWizardProfile -Context $context -Id $Id -Settings $updated -Confirm:$false
     }
 }

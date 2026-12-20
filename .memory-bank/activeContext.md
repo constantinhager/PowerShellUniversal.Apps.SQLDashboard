@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-18
+last-verified: 2026-12-20
 owner: active-agent
 source: repository evidence
 ---
@@ -9,6 +9,30 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP10 slice 2, plan P33 "layers you combine", owner chose
+option A over a nested tree): each customer defines ordered layers
+(ProfileLayer: Name, Position) with profiles (Profile: LayerId, Name,
+Settings); a definition picks at most one profile per layer
+(DefinitionProfile). Migration 0007 moves EnvironmentProfile to layer
+Environment and SiteProfile to layer Site (Ids kept; a site name used under
+two environments gets "-<Environment>"; CredSsp becomes setting
+mediaMode); old tables and InstallDefinition.SiteProfileId stay unused
+(SQLite FK). Every profile offers every catalog setting (31: the 30
+answers plus mediaMode, a Choice in step 2); catalog -Kind and Layer gone.
+Merge-SqlWizardConfiguration -ProfileLayer (list of Origin + Settings,
+origin label "Environment Prod"; not -Profile, which collides with
+$PROFILE). Get-SqlWizardDefinitionLayer (renamed from the old
+Get-SqlWizardProfileLayer) feeds the merge; Get-SqlWizardProfileLayer now
+lists a customer's layers. New: New-/Set- (Name, -Move Up|Down)
+/Remove-SqlWizardProfileLayer (empty only) and the App wrappers;
+Get-SqlWizardAppProfile renamed Get-SqlWizardAppProfileLayer; editor
+-Kind Baseline|Profile, route /profile-settings/:profileId, inherited hint
+= baseline only. Definitions list column Profiles, step 1 row Profiles.
+Build green (1585 tests); deployed to LAB, lab DB migrated (Contoso:
+Environment/Prod, Site/Frankfurt). Gotcha: git-bash `sed -i` turns CRLF
+.ps1 files into LF; normalize afterwards. Next: owner check of the layers
+page, then slice 3 (step 1 picks one profile per layer, mockup 7). Open:
+which layer carries WP14 execution modes and WP16 channel/signing keys.
 2026-12-18 (WP10 slice 2, redesign): branch renamed to
 `phase-2-WP10-slice2` (ai/phase-2-plan deleted locally and on GitHub). LAB
 check: customers + Admin group OK, reader view OK; owner rejected the

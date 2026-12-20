@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-17
+last-verified: 2026-12-20
 owner: active-agent
 source: repository evidence
 ---
@@ -416,3 +416,13 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   step cards; each layer offers only fitting settings), chosen from
   mockups. Profile editor built; the old settings table and dialog are
   removed.
+- 2026-12-18/20: owner asked for more general profiles (environment-only
+  customers need accounts; Prod+ERP and Dev+ERP). Mockups 6-8; owner chose
+  "layers you combine" (plan P33, draft 0.8). Implemented on
+  phase-2-WP10-slice2: migration 0007 (ProfileLayer, Profile,
+  DefinitionProfile; old rows moved, IDs kept), every profile offers every
+  setting incl. mediaMode, layer add/rename/move/remove, editor per profile,
+  merge in layer order with origin "Layer Profile". Spec layering section,
+  ER diagram, glossary, and CHANGELOG updated. 1585 tests; deployed to LAB
+  and the lab DB migrated. Next: owner check, then slice 3 (step 1 picks a
+  profile per layer).

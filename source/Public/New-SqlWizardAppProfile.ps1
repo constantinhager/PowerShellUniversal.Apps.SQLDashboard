@@ -1,69 +1,45 @@
 function New-SqlWizardAppProfile {
     <#
     .SYNOPSIS
-        Adds an environment or site profile, for the profiles page.
+        Adds a profile to a profile layer, for the profiles page.
 
     .DESCRIPTION
         Called from Customer > Profiles; the user comes from the app's $User
-        and $Roles, never from a parameter. Adds an environment profile to a
-        customer, or a site profile to an environment profile, without
-        settings; the page sets them one at a time afterwards. Needs the
+        and $Roles, never from a parameter. Adds a profile without settings,
+        such as Prod in the layer Environment or ERP in the layer Application
+        (phase 2 plan P33); the page opens its editor afterwards. Needs the
         customer's Admin role or the PSU role Administrator (plan P30).
 
-    .PARAMETER CustomerId
-        ID of the customer that gets the environment profile.
-
-    .PARAMETER EnvironmentProfileId
-        ID of the environment profile that gets the site profile.
+    .PARAMETER LayerId
+        ID of the profile layer that gets the profile.
 
     .PARAMETER Name
         Name of the profile: 1 to 32 letters, digits, or hyphens, for example
-        Prod or Frankfurt.
-
-    .PARAMETER MediaMode
-        How an environment's packages reach the setup media: Copy (the
-        default) copies them to the node, CredSsp reads them from the share
-        with delegated credentials.
+        Prod or ERP.
 
     .EXAMPLE
-        New-SqlWizardAppProfile -CustomerId $customer.Id -Name 'Prod'
+        New-SqlWizardAppProfile -LayerId $layer.Id -Name 'Prod'
 
-        Adds the environment profile Prod to the customer.
+        Adds the profile Prod to the layer.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
     #>
-    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Environment')]
+    [CmdletBinding(SupportsShouldProcess)]
     [OutputType([System.Management.Automation.PSCustomObject])]
     param (
-        [Parameter(Mandatory, ParameterSetName = 'Environment')]
+        [Parameter(Mandatory)]
         [string]
-        $CustomerId,
-
-        [Parameter(Mandatory, ParameterSetName = 'Site')]
-        [string]
-        $EnvironmentProfileId,
+        $LayerId,
 
         [Parameter(Mandatory)]
         [string]
-        $Name,
-
-        [Parameter(ParameterSetName = 'Environment')]
-        [ValidateSet('Copy', 'CredSsp')]
-        [string]
-        $MediaMode = 'Copy'
+        $Name
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
-    $kind = $PSCmdlet.ParameterSetName
-    if (-not $PSCmdlet.ShouldProcess($Name.Trim(), "Add $kind profile")) {
+    if (-not $PSCmdlet.ShouldProcess($Name.Trim(), 'Add profile')) {
         return
     }
-
-    if ($kind -eq 'Site') {
-        New-SqlWizardProfile -Context $context -EnvironmentProfileId $EnvironmentProfileId -Name $Name.Trim() -Confirm:$false
-    }
-    else {
-        New-SqlWizardProfile -Context $context -CustomerId $CustomerId -Name $Name.Trim() -MediaMode $MediaMode -Confirm:$false
-    }
+    New-SqlWizardProfile -Context $context -LayerId $LayerId -Name $Name.Trim() -Confirm:$false
 }

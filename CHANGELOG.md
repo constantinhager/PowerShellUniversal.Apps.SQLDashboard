@@ -20,18 +20,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   permission Admin, which includes every Author right and lets the role add,
   rename, and change its own customer's profiles. Migration `0006` allows
   the new permission.
-- Customer > Profiles page (phase 2 WP10, plan P29): the environment and
-  site profiles of one customer, each with a line of what it sets. The
-  customer's Admin role and PSU Administrators add and rename profiles;
-  Readers and Authors see the profiles only. A user
+- Customer > Profiles page (phase 2 WP10, plan P29, P33): the profile
+  layers of one customer in merge order, such as Environment, Application,
+  and Site, and the profiles of each layer, each with a line of what it
+  sets. The customer's Admin role and PSU Administrators add, rename, move,
+  and remove layers (only empty ones) and add and rename profiles; Readers
+  and Authors see them only. A user
   with roles in several customers chooses the customer; a user of one
   customer sees no selector.
 - Profile editor (plan P32): one page per profile with a card per wizard
   step. Each row shows the input, the value the field inherits and from
   which layer, and a one-line explanation; one Save writes the whole
-  profile. A site offers the settings that change with the place, an
-  environment the others. Adding a profile asks only for its name; an
-  environment's setup media access is set in the editor.
+  profile. Every profile offers every setting, the setup media access
+  included; the editor shows the baseline value under each field. Adding a
+  profile asks only for its name.
+- Profile layers (plan P33): a definition uses at most one profile per
+  layer, and the merge runs baseline, the chosen profiles in layer order,
+  definition, node; step 10 names the origin as layer and profile, such as
+  `Environment Prod`. Migration `0007` turns environment profiles into the
+  layer Environment and site profiles into the layer Site, keeps the
+  definitions' choices, and moves the CredSSP media mode into the setting
+  `mediaMode`. The definitions list and step 1 show the chosen profiles.
 - Administration > Baseline profile page: the same editor with every
   setting, for PSU Administrators.
 - The customers page takes an optional Admin group when a customer is added

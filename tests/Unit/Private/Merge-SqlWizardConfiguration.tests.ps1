@@ -24,19 +24,21 @@ AfterAll {
 Describe 'Merge-SqlWizardConfiguration' -Tag 'Unit' {
     It 'Lets the <Winner> layer win when every layer up to it sets the value' -ForEach @(
         @{ Winner = 'Baseline'; Layers = @('Baseline') }
-        @{ Winner = 'Environment'; Layers = @('Baseline', 'Environment') }
-        @{ Winner = 'Site'; Layers = @('Baseline', 'Environment', 'Site') }
-        @{ Winner = 'Definition'; Layers = @('Baseline', 'Environment', 'Site', 'Definition') }
-        @{ Winner = 'Node'; Layers = @('Baseline', 'Environment', 'Site', 'Definition', 'Node') }
+        @{ Winner = 'Environment Prod'; Layers = @('Baseline', 'Environment Prod') }
+        @{ Winner = 'Application ERP'; Layers = @('Baseline', 'Environment Prod', 'Application ERP') }
+        @{ Winner = 'Definition'; Layers = @('Baseline', 'Environment Prod', 'Application ERP', 'Definition') }
+        @{ Winner = 'Node'; Layers = @('Baseline', 'Environment Prod', 'Application ERP', 'Definition', 'Node') }
     ) {
-        $values = @{ Baseline = 5; Environment = 25; Site = 40; Definition = 50; Node = 60 }
+        $values = @{ Baseline = 5; 'Environment Prod' = 25; 'Application ERP' = 40; Definition = 50; Node = 60 }
         $layer = { param ($Name) if ($Name -in $Layers) { @{ costThreshold = $values[$Name] } } else { @{} } }
         $parameters = @{
-            Baseline    = & $layer 'Baseline'
-            Environment = & $layer 'Environment'
-            Site        = & $layer 'Site'
-            Definition  = & $layer 'Definition'
-            Node        = @{ ComputerName = 'SQL1'; Overrides = (& $layer 'Node') }
+            Baseline     = & $layer 'Baseline'
+            ProfileLayer = @(
+                [pscustomobject]@{ Origin = 'Environment Prod'; Settings = (& $layer 'Environment Prod') }
+                [pscustomobject]@{ Origin = 'Application ERP'; Settings = (& $layer 'Application ERP') }
+            )
+            Definition   = & $layer 'Definition'
+            Node         = @{ ComputerName = 'SQL1'; Overrides = (& $layer 'Node') }
         }
 
         $result = Invoke-TestMerge -Parameters $parameters
@@ -83,8 +85,10 @@ Describe 'Merge-SqlWizardConfiguration' -Tag 'Unit' {
         $result.Origin['maxMemoryMB'] | Should -Be 'RunTime'
     }
 
-    It 'Takes the media mode from the environment and defaults to Copy' {
-        (Invoke-TestMerge -Parameters @{ Definition = @{}; Node = @{ ComputerName = 'SQL1' }; MediaMode = 'CredSsp' }).Origin['mediaMode'] | Should -Be 'Environment'
+    It 'Takes the media mode from the profile that sets it and defaults to Copy' {
+        $credSsp = Invoke-TestMerge -Parameters @{ ProfileLayer = @([pscustomobject]@{ Origin = 'Environment Prod'; Settings = @{ mediaMode = 'CredSsp' } }); Definition = @{}; Node = @{ ComputerName = 'SQL1' } }
+        $credSsp.Settings['mediaMode'] | Should -Be 'CredSsp'
+        $credSsp.Origin['mediaMode'] | Should -Be 'Environment Prod'
 
         $default = Invoke-TestMerge -Parameters @{ Definition = @{}; Node = @{ ComputerName = 'SQL1' } }
         $default.Settings['mediaMode'] | Should -Be 'Copy'
@@ -92,7 +96,7 @@ Describe 'Merge-SqlWizardConfiguration' -Tag 'Unit' {
     }
 
     It 'Refuses a layer that sets an unknown setting' {
-        { Invoke-TestMerge -Parameters @{ Environment = @{ startupScript = 'x' }; Definition = @{}; Node = @{ ComputerName = 'SQL1' } } } | Should -Throw '*Environment layer sets the unknown setting*startupScript*'
+        { Invoke-TestMerge -Parameters @{ ProfileLayer = @([pscustomobject]@{ Origin = 'Environment Prod'; Settings = @{ startupScript = 'x' } }); Definition = @{}; Node = @{ ComputerName = 'SQL1' } } } | Should -Throw '*Environment Prod layer sets the unknown setting*startupScript*'
     }
 
     It 'Returns the settings in ordinal key order' {

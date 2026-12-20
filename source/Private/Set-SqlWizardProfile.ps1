@@ -1,42 +1,33 @@
 function Set-SqlWizardProfile {
     <#
     .SYNOPSIS
-        Renames an environment or site profile, or changes its settings or media mode.
+        Renames a profile or replaces its settings.
 
     .DESCRIPTION
-        Changes only what the call names: the name, the settings (replaced
-        as a whole), and for an environment profile the media mode. Only the
-        customer's Admin role or the PSU role Administrator may change
-        profiles (phase 2 plan P16, P30). The settings must pass Test-SqlWizardProfileSetting, a new
-        name must be unique within the customer or environment, and the
-        profiles of a deactivated customer stay unchanged. Definitions that
-        use the profile merge the new settings into their next version;
-        saved versions keep the configuration they were saved with.
+        Changes the name of a profile, its settings, or both, and records who
+        changed it and when (phase 2 plan P16, P33). The settings replace the
+        old ones as a whole and must pass Test-SqlWizardProfileSetting. The
+        name stays unique within the profile's layer. Definitions get the new
+        values with their next saved version; saved versions keep what they
+        were saved with. Needs the customer's Admin role or the PSU role
+        Administrator (plan P30).
 
     .PARAMETER Context
-        Caller context from New-SqlWizardDataContext. Must hold the
-        customer's Admin role or the PSU role Administrator.
-
-    .PARAMETER Kind
-        Kind of profile to change: Environment or Site.
+        Caller context from New-SqlWizardDataContext.
 
     .PARAMETER Id
-        Id of the environment or site profile to change.
+        ID of the profile to rename or to change.
 
     .PARAMETER Name
-        New profile name of 1 to 32 letters, digits, or hyphens.
+        New name of the profile.
 
     .PARAMETER Settings
-        New wizard answers of the profile; they replace the old settings as
-        a whole, and an empty dictionary removes every setting.
-
-    .PARAMETER MediaMode
-        New media mode of an environment profile: Copy or CredSsp.
+        New settings of the profile by answer name; they replace the old ones.
 
     .EXAMPLE
-        Set-SqlWizardProfile -Context $context -Kind Environment -Id $prod.Id -Settings @{ authenticationMode = 'Windows'; maxDop = 8 }
+        Set-SqlWizardProfile -Context $context -Id $profile.Id -Settings @{ maxDop = 8 }
 
-        Replaces the settings of the environment profile.
+        Replaces the profile's settings.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -50,11 +41,6 @@ function Set-SqlWizardProfile {
         $Context,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Environment', 'Site')]
-        [string]
-        $Kind,
-
-        [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
         [string]
         $Id,
@@ -66,18 +52,11 @@ function Set-SqlWizardProfile {
         [Parameter()]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $Settings,
-
-        [Parameter()]
-        [ValidateSet('Copy', 'CredSsp')]
-        [string]
-        $MediaMode
+        $Settings
     )
 
-    if ($PSBoundParameters.ContainsKey('MediaMode') -and $Kind -ne 'Environment') {
-        throw [System.ArgumentException]::new('Only an environment profile has a media mode.')
-    }
     if ($PSBoundParameters.ContainsKey('Name')) {
+        $Name = $Name.Trim()
         $nameError = Test-SqlWizardValue -Kind ProfileName -Value $Name
         if ($nameError) {
             throw [System.ArgumentException]::new("Profile name: $nameError")
@@ -89,31 +68,23 @@ function Set-SqlWizardProfile {
             throw [System.ArgumentException]::new("The profile settings are not valid: $(($settingErrors | ForEach-Object -Process { "$($_.Field): $($_.Message)" }) -join ' ')")
         }
     }
-
-    $table = "$($Kind)Profile"
-    if (-not $PSCmdlet.ShouldProcess($Id, "Change $($Kind.ToLowerInvariant()) profile")) {
+    if (-not $PSCmdlet.ShouldProcess($Id, 'Change profile')) {
         return
     }
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $row = if ($Kind -eq 'Site') {
-            Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT s.Id, s.Name, s.EnvironmentProfileId AS ParentId, e.CustomerId FROM SiteProfile s JOIN EnvironmentProfile e ON e.Id = s.EnvironmentProfileId WHERE s.Id = $Id;'
-        }
-        else {
-            Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT Id, Name, CustomerId AS ParentId, CustomerId FROM EnvironmentProfile WHERE Id = $Id;'
-        }
+        $row = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT p.Id, p.Name, p.LayerId, l.CustomerId FROM Profile p JOIN ProfileLayer l ON l.Id = p.LayerId WHERE p.Id = $Id;'
         if (-not $row -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $row.CustomerId -Permission Admin)) {
-            throw [System.Management.Automation.ItemNotFoundException]::new("$Kind profile '$Id' was not found, or its customer is deactivated.")
+            throw [System.Management.Automation.ItemNotFoundException]::new("Profile '$Id' was not found, or its customer is deactivated.")
         }
 
         $assignments = [System.Collections.Generic.List[string]]::new()
         $queryParameters = @{ Id = $Id; UpdatedAt = [datetime]::UtcNow.ToString('o'); UpdatedBy = $Context.UserName }
         if ($PSBoundParameters.ContainsKey('Name')) {
-            $parentColumn = if ($Kind -eq 'Site') { 'EnvironmentProfileId' } else { 'CustomerId' }
-            $duplicates = Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ ParentId = $row.ParentId; Name = $Name; Id = $Id } -CommandText "SELECT COUNT(*) FROM $table WHERE $parentColumn = `$ParentId AND Name = `$Name AND Id <> `$Id;"
+            $duplicates = Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ LayerId = $row.LayerId; Name = $Name; Id = $Id } -CommandText 'SELECT COUNT(*) FROM Profile WHERE LayerId = $LayerId AND Name = $Name AND Id <> $Id;'
             if ([int]$duplicates -gt 0) {
-                throw [System.InvalidOperationException]::new("A $($Kind.ToLowerInvariant()) profile named $Name exists already. Choose another name.")
+                throw [System.InvalidOperationException]::new("The layer has a profile named $Name already. Choose another name.")
             }
             $assignments.Add('Name = $Name')
             $queryParameters['Name'] = $Name
@@ -122,26 +93,17 @@ function Set-SqlWizardProfile {
             $assignments.Add('Settings = $Settings')
             $queryParameters['Settings'] = ConvertTo-Json -InputObject $Settings -Depth 32 -Compress
         }
-        if ($PSBoundParameters.ContainsKey('MediaMode')) {
-            $assignments.Add('MediaMode = $MediaMode')
-            $queryParameters['MediaMode'] = $MediaMode
-        }
         if ($assignments.Count -gt 0) {
             $assignments.Add('UpdatedAt = $UpdatedAt')
             $assignments.Add('UpdatedBy = $UpdatedBy')
             # Column names come from this function only; every value is a parameter.
-            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter $queryParameters -CommandText "UPDATE $table SET $($assignments -join ', ') WHERE Id = `$Id;"
+            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter $queryParameters -CommandText "UPDATE Profile SET $($assignments -join ', ') WHERE Id = `$Id;"
         }
     }
     finally {
         $connection.Dispose()
     }
 
-    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the $($Kind.ToLowerInvariant()) profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings', 'MediaMode' }); UserName = $Context.UserName }
-    if ($Kind -eq 'Site') {
-        (Get-SqlWizardProfile -Context $Context -EnvironmentProfileId $row.ParentId).Sites | Where-Object -FilterScript { $_.Id -eq $Id }
-    }
-    else {
-        Get-SqlWizardProfile -Context $Context -EnvironmentProfileId $Id
-    }
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings' }); UserName = $Context.UserName }
+    Get-SqlWizardProfile -Context $Context -Id $Id
 }

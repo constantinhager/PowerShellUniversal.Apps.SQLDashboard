@@ -159,7 +159,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             & $fieldRow 'Definition name' { New-UDTypography -Text $state.Definition.Name -Variant 'body2' }
-                            & $fieldRow 'Environment' { New-UDTypography -Text $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'none (profiles follow later)' }) -Variant 'body2' }
+                            & $fieldRow 'Profiles' { New-UDTypography -Text $(if ($state.Definition.ProfileSummary) { $state.Definition.ProfileSummary } else { 'none' }) -Variant 'body2' }
                             & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor) } 'DNS domain of the nodes'
 
                             & $sectionTitle 'Nodes'
@@ -640,7 +640,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
 
                             $nodeNames = @($review.Configurations | ForEach-Object -Process { [string]$_.ComputerName })
                             & $sectionTitle 'Settings by wizard step'
-                            $settingsIntro = 'Your answers merged with the baseline, environment, and site profiles. The tag after a value names where it comes from.'
+                            $settingsIntro = 'Your answers merged with the baseline and the profiles of the definition. The tag after a value names where it comes from.'
                             if ($nodeNames.Count -eq 1) {
                                 $settingsIntro = "Settings for $($nodeNames[0]). $settingsIntro"
                             }
@@ -651,12 +651,11 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 Default     = @{ backgroundColor = '#f3f4f6'; color = '#4b5563' }
                                 Node        = @{ backgroundColor = '#e0f2fe'; color = '#075985' }
                                 Baseline    = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
-                                Environment = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
-                                Site        = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
                             }
                             $valueCell = {
                                 param ([string]$Text, [string]$Origin, [int]$Span = 1)
-                                $tagStyle = if ($originStyle.ContainsKey($Origin)) { $originStyle[$Origin] } else { $originStyle['Default'] }
+                                # Any other origin names a profile, such as Environment Prod (plan P33).
+                                $tagStyle = if ($originStyle.ContainsKey($Origin)) { $originStyle[$Origin] } else { $originStyle['Baseline'] }
                                 New-UDElement -Tag 'td' -Attributes @{ colSpan = $Span; style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; wordBreak = 'break-word' } } -Content {
                                     New-UDElement -Tag 'span' -Attributes @{ style = @{ marginRight = '8px' } } -Content { $Text }
                                     if ($Origin) {
@@ -847,12 +846,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         1 {
                             New-UDCard -Content {
                                 New-UDTypography -Text 'Profile layers applied' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
-                                foreach ($layer in @(
-                                        @{ Name = 'Global baseline'; Note = 'company standards' }
-                                        @{ Name = $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'No environment' }); Note = 'environment profile' }
-                                        @{ Name = 'No site'; Note = 'site and domain profile' }
-                                        @{ Name = $state.Definition.Name; Note = 'this definition' }
-                                    )) {
+                                $appliedLayers = @(
+                                    @{ Name = 'Global baseline'; Note = 'company standards' }
+                                    foreach ($chosenProfile in @($state.Definition.Profiles)) {
+                                        @{ Name = $chosenProfile.ProfileName; Note = "profile of the layer $($chosenProfile.LayerName)" }
+                                    }
+                                    @{ Name = $state.Definition.Name; Note = 'this definition' }
+                                )
+                                foreach ($layer in $appliedLayers) {
                                     New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; marginBottom = '8px' } } -Content {
                                         New-UDTypography -Text $layer.Name -Variant 'body2' -Style @{ fontWeight = '600' }
                                         New-UDTypography -Text $layer.Note -Variant 'caption' -Sx @{ color = 'text.secondary' }

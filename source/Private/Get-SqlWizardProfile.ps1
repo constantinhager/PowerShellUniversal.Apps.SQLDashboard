@@ -1,33 +1,29 @@
 function Get-SqlWizardProfile {
     <#
     .SYNOPSIS
-        Returns the environment profiles of the caller's customers with their site profiles.
+        Returns the profiles of the caller's customers.
 
     .DESCRIPTION
-        Returns one object per environment profile of every customer the
-        caller may access, ordered by customer and name, each with its site
-        profiles in Sites. Settings come back as hashtables. Each profile
-        also counts the install definitions that use it, so the profiles
-        page can tell which profiles are in use. Any permission on a
-        customer is enough to read, because the wizard offers the sites of
-        a customer to its Authors; only an Administrator changes profiles
-        (phase 2 plan P16). Customer access comes from
-        Get-SqlWizardCustomerAccess, so the customer check lives in one place.
+        Returns every profile of every layer of the customers the caller has a
+        role for (phase 2 plan P33), each with its layer, its customer, its
+        settings as a hashtable, and the number of definitions that chose it.
+        Nobody sees another customer's profiles. Get-SqlWizardProfileLayer
+        returns the same profiles grouped by layer.
 
     .PARAMETER Context
-        Caller context from New-SqlWizardDataContext, with the user's PSU roles.
+        Caller context from New-SqlWizardDataContext.
 
     .PARAMETER CustomerId
         Returns only the profiles of this customer.
 
-    .PARAMETER EnvironmentProfileId
-        Returns only this environment profile.
+    .PARAMETER Id
+        Returns only this profile.
 
     .EXAMPLE
-        Get-SqlWizardProfile -Context $context -CustomerId $customer.Id
+        Get-SqlWizardProfile -Context $context -Id $profileId
 
-        Returns the customer's environment profiles, for example Dev and
-        Prod, each with its sites.
+        Returns the profile, or nothing when it does not exist or belongs to a
+        customer the caller has no role for.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -46,78 +42,21 @@ function Get-SqlWizardProfile {
 
         [Parameter()]
         [string]
-        $EnvironmentProfileId
+        $Id
     )
 
-    $readSettings = {
-        param ($Json)
-        $settings = if ($Json) { ConvertFrom-Json -InputObject $Json -AsHashtable -Depth 32 } else { $null }
-        if ($null -eq $settings) { @{} } else { $settings }
+    $query = @{ Context = $Context }
+    if ($CustomerId) {
+        $query['CustomerId'] = $CustomerId
     }
-
-    $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
-    try {
-        $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection
-        if ($access.Count -eq 0) {
-            return
-        }
-
-        $queryParameters = @{
-            Allowed       = ConvertTo-Json -InputObject @($access.Keys) -Compress
-            CustomerId    = if ($PSBoundParameters.ContainsKey('CustomerId')) { $CustomerId } else { $null }
-            EnvironmentId = if ($PSBoundParameters.ContainsKey('EnvironmentProfileId')) { $EnvironmentProfileId } else { $null }
-        }
-        $environmentRows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters -CommandText @'
-SELECT e.Id, e.CustomerId, c.Name AS CustomerName, e.Name, e.Settings, e.MediaMode, e.UpdatedAt, e.UpdatedBy
-FROM EnvironmentProfile e
-JOIN Customer c ON c.Id = e.CustomerId
-WHERE e.CustomerId IN (SELECT value FROM json_each($Allowed))
-  AND ($CustomerId IS NULL OR e.CustomerId = $CustomerId)
-  AND ($EnvironmentId IS NULL OR e.Id = $EnvironmentId)
-ORDER BY c.Name, e.Name;
-'@)
-        if ($environmentRows.Count -eq 0) {
-            return
-        }
-
-        $siteParameters = @{ EnvironmentIds = ConvertTo-Json -InputObject @($environmentRows.Id) -Compress }
-        $siteRows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter $siteParameters -CommandText @'
-SELECT s.Id, s.EnvironmentProfileId, s.Name, s.Settings, s.UpdatedAt, s.UpdatedBy,
-       (SELECT COUNT(*) FROM InstallDefinition d WHERE d.SiteProfileId = s.Id) AS DefinitionCount
-FROM SiteProfile s
-WHERE s.EnvironmentProfileId IN (SELECT value FROM json_each($EnvironmentIds))
-ORDER BY s.Name;
-'@)
+    if ($Id) {
+        $query['ProfileId'] = $Id
     }
-    finally {
-        $connection.Dispose()
-    }
-
-    foreach ($environmentRow in $environmentRows) {
-        $sites = @(foreach ($siteRow in $siteRows | Where-Object -FilterScript { $_.EnvironmentProfileId -eq $environmentRow.Id }) {
-                [pscustomobject]@{
-                    PSTypeName           = 'SqlWizard.SiteProfile'
-                    Id                   = $siteRow.Id
-                    EnvironmentProfileId = $siteRow.EnvironmentProfileId
-                    Name                 = $siteRow.Name
-                    Settings             = & $readSettings $siteRow.Settings
-                    DefinitionCount      = [int]$siteRow.DefinitionCount
-                    UpdatedAt            = $siteRow.UpdatedAt
-                    UpdatedBy            = $siteRow.UpdatedBy
-                }
-            })
-        [pscustomobject]@{
-            PSTypeName      = 'SqlWizard.EnvironmentProfile'
-            Id              = $environmentRow.Id
-            CustomerId      = $environmentRow.CustomerId
-            CustomerName    = $environmentRow.CustomerName
-            Name            = $environmentRow.Name
-            Settings        = & $readSettings $environmentRow.Settings
-            MediaMode       = $environmentRow.MediaMode
-            DefinitionCount = [int](($sites | Measure-Object -Property DefinitionCount -Sum).Sum)
-            UpdatedAt       = $environmentRow.UpdatedAt
-            UpdatedBy       = $environmentRow.UpdatedBy
-            Sites           = $sites
+    foreach ($layer in Get-SqlWizardProfileLayer @query) {
+        foreach ($profileItem in $layer.Profiles) {
+            if (-not $Id -or $profileItem.Id -eq $Id) {
+                $profileItem
+            }
         }
     }
 }

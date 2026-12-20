@@ -83,8 +83,8 @@ function Copy-SqlWizardAppDefinition {
         Owner      = $Owner
         Confirm    = $false
     }
-    if ($source.SiteProfileId) {
-        $definitionParameters['SiteProfileId'] = $source.SiteProfileId
+    if (@($source.Profiles).Count -gt 0) {
+        $definitionParameters['ProfileId'] = [string[]]@($source.Profiles.ProfileId)
     }
     $definition = New-SqlWizardDefinition @definitionParameters
 

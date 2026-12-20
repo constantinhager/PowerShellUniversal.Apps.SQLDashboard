@@ -70,17 +70,18 @@ function Copy-SqlWizardDefinition {
                 throw [System.Management.Automation.ItemNotFoundException]::new("Definition version '$DefinitionVersionId' was not found.")
             }
 
-            $sourceDefinition = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -CommandText 'SELECT CustomerId, SiteProfileId, Owner FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $source.DefinitionId }
+            $sourceDefinition = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -CommandText 'SELECT CustomerId, Owner FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $source.DefinitionId }
 
-            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO InstallDefinition (Id, CustomerId, SiteProfileId, Name, Owner, CreatedAt, CreatedBy) VALUES ($Id, $CustomerId, $SiteProfileId, $Name, $Owner, $CreatedAt, $CreatedBy);' -Parameter @{
-                Id            = $newDefinitionId
-                CustomerId    = $sourceDefinition.CustomerId
-                SiteProfileId = $sourceDefinition.SiteProfileId
-                Name          = $Name
-                Owner         = if ($Owner) { $Owner } else { $sourceDefinition.Owner }
-                CreatedAt     = [datetime]::UtcNow.ToString('o')
-                CreatedBy     = $Context.UserName
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO InstallDefinition (Id, CustomerId, Name, Owner, CreatedAt, CreatedBy) VALUES ($Id, $CustomerId, $Name, $Owner, $CreatedAt, $CreatedBy);' -Parameter @{
+                Id         = $newDefinitionId
+                CustomerId = $sourceDefinition.CustomerId
+                Name       = $Name
+                Owner      = if ($Owner) { $Owner } else { $sourceDefinition.Owner }
+                CreatedAt  = [datetime]::UtcNow.ToString('o')
+                CreatedBy  = $Context.UserName
             }
+            # The copy uses the same profiles as its source (phase 2 plan P33).
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO DefinitionProfile (DefinitionId, LayerId, ProfileId) SELECT $NewId, LayerId, ProfileId FROM DefinitionProfile WHERE DefinitionId = $SourceId;' -Parameter @{ NewId = $newDefinitionId; SourceId = $source.DefinitionId }
 
             $versionRecordParameters = @{
                 Connection   = $connection

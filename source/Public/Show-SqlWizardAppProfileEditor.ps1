@@ -6,12 +6,11 @@ function Show-SqlWizardAppProfileEditor {
     .DESCRIPTION
         Draws a header card with the profile's path, name, and the number of
         settings it sets, then one card per wizard step with a row for each
-        setting the layer offers: the label, the input, the value the field
-        inherits, and a one-line explanation (phase 2 plan P16). An empty
-        field inherits; a yes-or-no setting offers Yes, No, and Inherit; a
-        list of fixed choices offers (none) to set an empty list. An
-        environment profile shows its setup media access in the step 2 card,
-        and Save writes it with Set-SqlWizardAppProfile. Save reads
+        setting: the label, the input, the value of the baseline, and a
+        one-line explanation (phase 2 plan P16, P33). An empty field leaves
+        the setting to the other layers; a yes-or-no setting offers Yes, No,
+        and Inherit; a list of fixed choices offers (none) to set an empty
+        list. Save reads
         every field with Get-SqlWizardAppProfileEditorInput and writes them
         in one step with Set-SqlWizardAppProfileSetting -Values, which checks
         the values as the wizard does. A caller who may not edit sees the
@@ -31,9 +30,9 @@ function Show-SqlWizardAppProfileEditor {
         the page, so the header shows the new number of settings.
 
     .EXAMPLE
-        Show-SqlWizardAppProfileEditor -Editor (Get-SqlWizardAppProfileEditor -Kind Site -Id $siteId) -BackUrl '/profiles'
+        Show-SqlWizardAppProfileEditor -Editor (Get-SqlWizardAppProfileEditor -Kind Profile -Id $profileId) -BackUrl '/profiles'
 
-        Draws the editor of a site profile with Cancel and Save.
+        Draws the editor of a profile with Cancel and Save.
 
     .OUTPUTS
         System.Object
@@ -62,18 +61,14 @@ function Show-SqlWizardAppProfileEditor {
     $editorName = $Editor.Name
     $canEdit = [bool]$Editor.CanEdit
     $fields = @($Editor.Fields)
-    $mediaMode = [string]$Editor.MediaMode
-    $kindLabel = switch ($editorKind) {
-        'Baseline' { 'Baseline profile' }
-        'Environment' { 'Environment profile' }
-        default { 'Site profile' }
+    $kindLabel = if ($editorKind -eq 'Baseline') { 'Baseline profile' } else { "Layer $($Editor.LayerName)" }
+    $introduction = if ($editorKind -eq 'Baseline') {
+        "The defaults of the whole service, for every customer. The customers' profiles override them, and an install definition overrides them all."
     }
-    $introduction = switch ($editorKind) {
-        'Baseline' { 'The defaults of the whole service, for every customer. Environment and site profiles override them, and an install definition overrides them all.' }
-        'Environment' { 'What changes with Dev, Test, or Prod. An empty field inherits the value shown below it; domain, media, accounts, and groups are set on the sites.' }
-        default { 'What changes with the place: domain, media shares, accounts, groups, and the certificate. An empty field inherits the value shown below it.' }
+    else {
+        'Set only what this profile decides; an empty field leaves the setting to the baseline, shown below the field, or to the other profiles a definition chooses. A later layer wins over an earlier one, and the definition over all of them.'
     }
-    $editorTitle = if ($editorKind -eq 'Baseline') { 'Baseline profile' } elseif ($editorKind -eq 'Site') { "Settings of site $editorName" } else { "Settings of $editorName" }
+    $editorTitle = if ($editorKind -eq 'Baseline') { 'Baseline profile' } else { "Settings of $editorName" }
 
     New-UDCard -Content {
         New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'flex-start' -Children {
@@ -96,14 +91,8 @@ function Show-SqlWizardAppProfileEditor {
                 if ($canEdit) {
                     New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
                         try {
-                            $values = Get-SqlWizardAppProfileEditorInput -Kind $editorKind
+                            $values = Get-SqlWizardAppProfileEditorInput
                             $null = Set-SqlWizardAppProfileSetting -Kind $editorKind -Id $editorId -Values $values -Confirm:$false
-                            if ($mediaMode) {
-                                $newMediaMode = [string](Get-UDElement -Id 'profileMediaMode').value
-                                if ($newMediaMode -and $newMediaMode -ne $mediaMode) {
-                                    $null = Set-SqlWizardAppProfile -Kind Environment -Id $editorId -MediaMode $newMediaMode -Confirm:$false
-                                }
-                            }
                             Show-UDToast -Message "Saved the settings of $editorName."
                             if ($BackUrl) {
                                 Invoke-UDRedirect -Url $BackUrl
@@ -213,22 +202,6 @@ function Show-SqlWizardAppProfileEditor {
                     }
                     New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {
                         New-UDTypography -Text $field.Help -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
-                    }
-                }
-            }
-            if ($mediaMode -and $step.Name -eq '2') {
-                New-UDGrid -Container -Spacing 2 -AlignItems 'flex-start' -Style @{ marginTop = '4px'; paddingTop = '8px'; borderTop = '1px solid #eef0f3' } -Children {
-                    New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 3 -Children {
-                        New-UDTypography -Text 'Setup media access' -Variant 'subtitle2' -Sx @{ paddingTop = '8px' }
-                    }
-                    New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
-                        New-UDRadioGroup -Id 'profileMediaMode' -Value $mediaMode -Disabled:(-not $canEdit) -Children {
-                            New-UDRadio -Label 'Copy the media to the node' -Value 'Copy'
-                            New-UDRadio -Label 'Read the media from the share (CredSSP)' -Value 'CredSsp'
-                        }
-                    }
-                    New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {
-                        New-UDTypography -Text 'Copy is the safe default: the package copies the setup media to each node first. CredSSP reads it from the share and sends the run credential to the node; choose it only where copying is not possible.' -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
                     }
                 }
             }

@@ -1,26 +1,24 @@
-function Get-SqlWizardAppProfile {
+function Get-SqlWizardAppProfileLayer {
     <#
     .SYNOPSIS
-        Returns the environment and site profiles the signed-in user may see, for the profiles page.
+        Returns the profile layers of a customer with their profiles, for the profiles page.
 
     .DESCRIPTION
         Called from Customer > Profiles; the user comes from the app's $User
-        and $Roles, never from a parameter. Returns the environment profiles
-        of the user's customers, each with its site profiles and CanEdit:
-        whether the user may change it, which needs the customer's Admin
-        role or the PSU role Administrator (plan P30). Readers and Authors
-        see the profiles of their customers; nobody sees another customer's.
-        Every environment and site profile also carries SettingCount and
-        SettingSummary, one line with the label and value of each setting it
-        sets, for the overview.
+        and $Roles, never from a parameter. Returns the layers each customer
+        the caller has a role for defined, such as Environment, Application,
+        or Site, in merge order (phase 2 plan P33). Each layer says whether
+        the caller can change it (CanEdit: the customer's Admin role or the
+        PSU role Administrator, plan P30); each profile adds SettingCount and
+        SettingSummary, what it sets in one line in wizard step order.
 
     .PARAMETER CustomerId
-        Returns only the profiles of this customer.
+        Returns only the layers of this customer.
 
     .EXAMPLE
-        Get-SqlWizardAppProfile -CustomerId $customer.Id
+        Get-SqlWizardAppProfileLayer -CustomerId $customer.Id
 
-        Returns the environment profiles of the customer with their sites.
+        Returns the customer's layers in merge order with their profiles.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -43,10 +41,10 @@ function Get-SqlWizardAppProfile {
     if ($CustomerId) {
         $query['CustomerId'] = $CustomerId
     }
-    # The overview shows what each profile sets in one line, in wizard step order.
+    # The page shows what each profile sets in one line, in wizard step order.
     $catalog = @(Get-SqlWizardProfileSettingCatalog)
-    foreach ($environmentProfile in Get-SqlWizardProfile @query) {
-        foreach ($profileItem in @($environmentProfile) + @($environmentProfile.Sites | Where-Object -FilterScript { $null -ne $_ })) {
+    foreach ($layer in Get-SqlWizardProfileLayer @query) {
+        foreach ($profileItem in $layer.Profiles) {
             $summary = foreach ($setting in $catalog) {
                 if ($profileItem.Settings.Contains($setting.Name)) {
                     "$($setting.Label): $(Format-SqlWizardProfileSettingValue -Value $profileItem.Settings[$setting.Name])"
@@ -57,6 +55,6 @@ function Get-SqlWizardAppProfile {
                     SettingSummary = (@($summary) -join " $([char]0x00B7) ")
                 }) -Force
         }
-        $environmentProfile | Add-Member -NotePropertyName 'CanEdit' -NotePropertyValue ([bool]$editable[$environmentProfile.CustomerId]) -PassThru
+        $layer | Add-Member -NotePropertyName 'CanEdit' -NotePropertyValue ([bool]$editable[$layer.CustomerId]) -PassThru
     }
 }

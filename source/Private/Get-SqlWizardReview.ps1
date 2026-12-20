@@ -50,15 +50,13 @@ function Get-SqlWizardReview {
 
     $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.Answers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
 
-    $layers = Get-SqlWizardProfileLayer -Context $Context -DefinitionId $DefinitionId
+    $layers = Get-SqlWizardDefinitionLayer -Context $Context -DefinitionId $DefinitionId
     $configurations = @(foreach ($node in $state.Nodes) {
             $mergeParameters = @{
-                Baseline    = $layers.Baseline
-                Environment = $layers.Environment
-                Site        = $layers.Site
-                Definition  = $state.Answers
-                Node        = $node
-                MediaMode   = $layers.MediaMode
+                Baseline     = $layers.Baseline
+                ProfileLayer = $layers.Profiles
+                Definition   = $state.Answers
+                Node         = $node
             }
             Merge-SqlWizardConfiguration @mergeParameters
         })

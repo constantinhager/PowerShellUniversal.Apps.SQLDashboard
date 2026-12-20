@@ -38,10 +38,11 @@ Describe 'Get-SqlWizardAppProfileEditorInput' -Tag 'Unit' {
         Remove-Variable -Name 'SqlWizardTestFields' -Scope Global -ErrorAction SilentlyContinue
     }
 
-    It 'Reads one entry per setting of the layer' {
-        $values = Get-SqlWizardAppProfileEditorInput -Kind Site
+    It 'Reads one entry per setting of the catalog' {
+        $values = Get-SqlWizardAppProfileEditorInput
 
-        @($values.Keys | Sort-Object) | Should -Be @('agentAccount', 'domain', 'engineAccount', 'mediaPath', 'sysadminGroups', 'tlsThumbprint', 'updatePath')
+        $values.Count | Should -Be 31
+        $values.ContainsKey('mediaMode') | Should -BeTrue
     }
 
     It 'Reads an account from its three fields and drops one left at Inherit' {
@@ -52,7 +53,7 @@ Describe 'Get-SqlWizardAppProfileEditorInput' -Tag 'Unit' {
             'profileSetting-agentAccount-type'        = 'inherit'
         }
 
-        $values = Get-SqlWizardAppProfileEditorInput -Kind Site
+        $values = Get-SqlWizardAppProfileEditorInput
 
         $values['engineAccount'] | Should -BeOfType ([hashtable])
         $values['engineAccount']['type'] | Should -Be 'DomainUser'
@@ -70,7 +71,7 @@ Describe 'Get-SqlWizardAppProfileEditorInput' -Tag 'Unit' {
             'profileSetting-tcpPort'       = '1500'
         }
 
-        $values = Get-SqlWizardAppProfileEditorInput -Kind Environment
+        $values = Get-SqlWizardAppProfileEditorInput
 
         $values.ContainsKey('edition') | Should -BeTrue
         $values['edition'] | Should -BeNullOrEmpty

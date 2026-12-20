@@ -1,31 +1,25 @@
 function Set-SqlWizardAppProfile {
     <#
     .SYNOPSIS
-        Renames an environment or site profile or changes its media mode, for the profiles page.
+        Renames a profile, for the profiles page.
 
     .DESCRIPTION
         Called from Customer > Profiles; the user comes from the app's $User
-        and $Roles, never from a parameter. Changes only what the call names.
-        Settings change one at a time through
-        Set-SqlWizardAppProfileSetting. Needs the customer's Admin role or
-        the PSU role Administrator (plan P30).
-
-    .PARAMETER Kind
-        Kind of the profile: Environment or Site.
+        and $Roles, never from a parameter. Renames a profile; the name stays
+        unique within its layer (phase 2 plan P33). The settings change in
+        the profile editor through Set-SqlWizardAppProfileSetting. Needs the
+        customer's Admin role or the PSU role Administrator (plan P30).
 
     .PARAMETER Id
-        ID of the environment or site profile to change.
+        ID of the profile to rename.
 
     .PARAMETER Name
-        New name: 1 to 32 letters, digits, or hyphens.
-
-    .PARAMETER MediaMode
-        New media mode of an environment profile: Copy or CredSsp.
+        New name of the profile: 1 to 32 letters, digits, or hyphens.
 
     .EXAMPLE
-        Set-SqlWizardAppProfile -Kind Environment -Id $profile.Id -Name 'Production'
+        Set-SqlWizardAppProfile -Id $profile.Id -Name 'Production'
 
-        Renames the environment profile.
+        Renames the profile to Production.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -34,34 +28,17 @@ function Set-SqlWizardAppProfile {
     [OutputType([System.Management.Automation.PSCustomObject])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet('Environment', 'Site')]
-        [string]
-        $Kind,
-
-        [Parameter(Mandatory)]
         [string]
         $Id,
 
-        [Parameter()]
+        [Parameter(Mandatory)]
         [string]
-        $Name,
-
-        [Parameter()]
-        [ValidateSet('Copy', 'CredSsp')]
-        [string]
-        $MediaMode
+        $Name
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
-    $change = @{ Context = $context; Kind = $Kind; Id = $Id }
-    if ($PSBoundParameters.ContainsKey('Name')) {
-        $change['Name'] = $Name.Trim()
-    }
-    if ($PSBoundParameters.ContainsKey('MediaMode')) {
-        $change['MediaMode'] = $MediaMode
-    }
-    if (-not $PSCmdlet.ShouldProcess("$Kind profile $Id", 'Change profile')) {
+    if (-not $PSCmdlet.ShouldProcess("profile $Id", 'Rename profile')) {
         return
     }
-    Set-SqlWizardProfile @change -Confirm:$false
+    Set-SqlWizardProfile -Context $context -Id $Id -Name $Name.Trim() -Confirm:$false
 }

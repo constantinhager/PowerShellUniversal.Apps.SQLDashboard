@@ -4,8 +4,9 @@ function Get-SqlWizardAppProfileEditorInput {
         Reads the fields of the profile editor from the page.
 
     .DESCRIPTION
-        Returns a hashtable with one entry per setting the profile layer
-        offers, holding what the field shows, for
+        Returns a hashtable with one entry per setting of the catalog, every
+        profile offers all of them (phase 2 plan P33), holding what the field
+        shows, for
         Set-SqlWizardAppProfileSetting -Values. The fields have the IDs
         that Show-SqlWizardAppProfileEditor gives them: profileSetting-
         and the setting name, and for an account three fields that end in
@@ -14,26 +15,17 @@ function Get-SqlWizardAppProfileEditorInput {
         yes-or-no choices and lists stay as the page shows them and are
         converted when they are saved.
 
-    .PARAMETER Kind
-        The layer of the profile the editor shows: Baseline, Environment,
-        or Site. It decides which fields are read.
-
     .EXAMPLE
-        $values = Get-SqlWizardAppProfileEditorInput -Kind Site
+        $values = Get-SqlWizardAppProfileEditorInput
 
-        Reads the seven fields of a site profile from the page.
+        Reads every field of the profile editor from the page.
 
     .OUTPUTS
         System.Collections.Hashtable
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Hashtable])]
-    param (
-        [Parameter(Mandatory)]
-        [ValidateSet('Baseline', 'Environment', 'Site')]
-        [string]
-        $Kind
-    )
+    param ()
 
     $read = {
         param ($Id)
@@ -42,7 +34,7 @@ function Get-SqlWizardAppProfileEditorInput {
     }
 
     $values = @{}
-    foreach ($setting in Get-SqlWizardProfileSettingCatalog -Kind $Kind) {
+    foreach ($setting in Get-SqlWizardProfileSettingCatalog) {
         $fieldId = "profileSetting-$($setting.Name)"
         switch ($setting.Kind) {
             'Account' {

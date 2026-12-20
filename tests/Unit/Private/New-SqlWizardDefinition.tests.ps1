@@ -45,21 +45,31 @@ Describe 'New-SqlWizardDefinition' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    It 'Reports a site profile of another customer as not found' {
+    It 'Records the chosen profiles, at most one per layer' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
             param ($Data)
-            $siteId = [guid]::NewGuid().ToString()
-            $environmentId = [guid]::NewGuid().ToString()
-            $connection = Open-SqlWizardConnection -DatabasePath $Data.DatabasePath
-            try {
-                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO EnvironmentProfile (Id, CustomerId, Name, Settings) VALUES ($Id, $CustomerId, ''Dev'', ''{}'');' -Parameter @{ Id = $environmentId; CustomerId = $Data.FabrikamId }
-                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO SiteProfile (Id, EnvironmentProfileId, Name, Settings) VALUES ($Id, $EnvironmentId, ''Site1'', ''{}'');' -Parameter @{ Id = $siteId; EnvironmentId = $environmentId }
-            }
-            finally {
-                $connection.Dispose()
-            }
+            $environment = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $application = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Application' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Prod' -Confirm:$false
+            $dev = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Dev' -Confirm:$false
+            $erp = New-SqlWizardProfile -Context $Data.Admin -LayerId $application.Id -Name 'ERP' -Confirm:$false
 
-            { New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Site' -Owner 'x' -SiteProfileId $siteId } | Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
+            $definition = New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-ERP' -Owner 'x' -ProfileId $erp.Id, $prod.Id
+            $definition.Profiles.ProfileName | Should -Be @('Prod', 'ERP')
+            $definition.ProfileSummary | Should -Be 'Prod, ERP'
+
+            { New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Two' -Owner 'x' -ProfileId $prod.Id, $dev.Id } | Should -Throw -ExceptionType ([System.ArgumentException])
+            @(Get-SqlWizardDefinition -Context $Data.ContosoAuthor | Where-Object -Property Name -EQ 'SQL-Two') | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'Reports a profile of another customer as not found' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.FabrikamId -Name 'Site' -Confirm:$false
+            $site = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Site1' -Confirm:$false
+
+            { New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Site' -Owner 'x' -ProfileId $site.Id } | Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
         }
     }
 }

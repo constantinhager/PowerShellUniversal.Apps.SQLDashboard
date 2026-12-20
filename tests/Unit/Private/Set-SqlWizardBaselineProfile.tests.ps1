@@ -31,7 +31,7 @@ Describe 'Set-SqlWizardBaselineProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $version = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Baseline'
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; DefinitionId = $version.DefinitionId } -ScriptBlock {
             param ($Data, $DefinitionId)
-            (Get-SqlWizardProfileLayer -Context $Data.ContosoAuthor -DefinitionId $DefinitionId).Baseline['errorLogCount'] | Should -Be 40
+            (Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -DefinitionId $DefinitionId).Baseline['errorLogCount'] | Should -Be 40
         }
     }
 

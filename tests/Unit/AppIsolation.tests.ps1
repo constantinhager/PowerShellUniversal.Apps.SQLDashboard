@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'EnvironmentProfile', 'SiteProfile'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -33,7 +33,7 @@ BeforeAll {
         # Profile names and settings, so a rename or a changed setting shows too.
         $state['Profiles'] = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
             param ($Context)
-            @(Get-SqlWizardProfile -Context $Context | ForEach-Object -Process { "$($_.Name)=$($_.Settings | ConvertTo-Json -Compress)" }) -join ';'
+            @(Get-SqlWizardProfileLayer -Context $Context | ForEach-Object -Process { "$($_.Name)@$($_.Position)"; foreach ($profileItem in $_.Profiles) { "$($profileItem.Name)=$($profileItem.Settings | ConvertTo-Json -Compress)" } }) -join ';'
         }
         $state['Baseline'] = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
             param ($Context)
@@ -69,27 +69,36 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $Roles = @('SqlWizard-User', 'Contoso-Author')
         $null = New-SqlWizardAppPackage -DefinitionId $script:version.DefinitionId -Confirm:$false
         $null = Save-SqlWizardAppDraft -DefinitionId $script:version.DefinitionId -Step 8 -Value @{ maxDop = '2' } -CurrentStep 8 -Confirm:$false
-        # Contoso also holds the environment profile Prod, which only an Administrator or Contoso's Admin role may change.
+        # Contoso also holds the layer Environment with the profile Prod and the empty layer Spare, which only an Administrator or Contoso's Admin role may change.
         $User = 'admin'
         $Roles = @('Administrator')
-        $profileId = (New-SqlWizardAppProfile -CustomerId $script:data.ContosoId -Name 'Prod' -Confirm:$false).Id
+        $layerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Environment' -Confirm:$false).Id
+        $emptyLayerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Spare' -Confirm:$false).Id
+        $profileId = (New-SqlWizardAppProfile -LayerId $layerId -Name 'Prod' -Confirm:$false).Id
 
         $script:ids = @{
             CustomerId   = $script:data.ContosoId
             DefinitionId = $script:version.DefinitionId
             ProfileId    = $profileId
+            LayerId      = $layerId
+            EmptyLayerId = $emptyLayerId
         }
         $script:unknownIds = @{
             CustomerId   = [guid]::NewGuid().ToString()
             DefinitionId = [guid]::NewGuid().ToString()
             ProfileId    = [guid]::NewGuid().ToString()
+            LayerId      = [guid]::NewGuid().ToString()
+            EmptyLayerId = [guid]::NewGuid().ToString()
         }
 
         # Commands that change a customer's profiles: they need the customer's Admin role (plan P30).
         $script:profileCommands = [ordered]@{
-            'New-SqlWizardAppProfile'        = { param ($Ids) New-SqlWizardAppProfile -CustomerId $Ids.CustomerId -Name 'Intruder' -Confirm:$false }
-            'Set-SqlWizardAppProfile'        = { param ($Ids) Set-SqlWizardAppProfile -Kind Environment -Id $Ids.ProfileId -Name 'Renamed' -Confirm:$false }
-            'Set-SqlWizardAppProfileSetting' = { param ($Ids) Set-SqlWizardAppProfileSetting -Kind Environment -Id $Ids.ProfileId -Name 'maxDop' -Value '4' -Confirm:$false }
+            'New-SqlWizardAppProfile'        = { param ($Ids) New-SqlWizardAppProfile -LayerId $Ids.LayerId -Name 'Intruder' -Confirm:$false }
+            'Set-SqlWizardAppProfile'        = { param ($Ids) Set-SqlWizardAppProfile -Id $Ids.ProfileId -Name 'Renamed' -Confirm:$false }
+            'Set-SqlWizardAppProfileSetting' = { param ($Ids) Set-SqlWizardAppProfileSetting -Kind Profile -Id $Ids.ProfileId -Name 'maxDop' -Value '4' -Confirm:$false }
+            'New-SqlWizardAppProfileLayer'    = { param ($Ids) New-SqlWizardAppProfileLayer -CustomerId $Ids.CustomerId -Name 'Intruder' -Confirm:$false }
+            'Set-SqlWizardAppProfileLayer'    = { param ($Ids) Set-SqlWizardAppProfileLayer -Id $Ids.LayerId -Move Down -Confirm:$false }
+            'Remove-SqlWizardAppProfileLayer' = { param ($Ids) Remove-SqlWizardAppProfileLayer -Id $Ids.EmptyLayerId -Confirm:$false }
         }
 
         # Commands that read or change customer data, with a call that takes the IDs to use.
@@ -138,7 +147,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfile', 'Get-SqlWizardAppProfileEditor') + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor') + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -156,16 +165,16 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppDefinition | Should -BeNullOrEmpty
             Get-SqlWizardAppDefinition -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
             Get-SqlWizardAppDefinition -Id $script:ids.DefinitionId | Should -BeNullOrEmpty
-            Get-SqlWizardAppProfile | Should -BeNullOrEmpty
-            Get-SqlWizardAppProfile -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+            Get-SqlWizardAppProfileLayer | Should -BeNullOrEmpty
+            Get-SqlWizardAppProfileLayer -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
         }
 
         It 'Gets the same error from the profile editor for a Contoso profile as for an unknown one' {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
 
-            $unknownError = { Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:unknownIds.ProfileId } | Should -Throw -PassThru
-            { Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:ids.ProfileId } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+            $unknownError = { Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:unknownIds.ProfileId } | Should -Throw -PassThru
+            { Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.ProfileId } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
         }
 
         It 'Cannot save the editor of a Contoso profile, and nothing changes' {
@@ -173,13 +182,13 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             $Roles = $script:caller.Roles
             $before = & $script:getState
 
-            $unknownError = { Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:unknownIds.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -PassThru
-            { Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+            $unknownError = { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:unknownIds.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -PassThru
+            { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
 
             & $script:getState | Should -BeExactly $before
         }
 
-        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting') {
+        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:profileCommands[$_]
@@ -244,10 +253,10 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
             @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
         ) {
-            $environmentProfile = @(Get-SqlWizardAppProfile)
-            $environmentProfile.Name | Should -Be @('Prod')
-            $environmentProfile[0].CanEdit | Should -BeFalse
-            (Get-SqlWizardAppProfileEditor -Kind Environment -Id $script:ids.ProfileId).CanEdit | Should -BeFalse
+            $layers = @(Get-SqlWizardAppProfileLayer)
+            $layers[0].Profiles.Name | Should -Be @('Prod')
+            $layers[0].CanEdit | Should -BeFalse
+            (Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.ProfileId).CanEdit | Should -BeFalse
         }
 
         It '<User> cannot save the editor of the Contoso profile, and nothing changes' -ForEach @(
@@ -256,13 +265,13 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         ) {
             $before = & $script:getState
 
-            { Set-SqlWizardAppProfileSetting -Kind Environment -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+            { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
 
             & $script:getState | Should -BeExactly $before
         }
 
         It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting') {
+            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
             }

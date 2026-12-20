@@ -4,32 +4,29 @@ function Get-SqlWizardAppProfileEditor {
         Reads what the profile editor of the app shows for one profile.
 
     .DESCRIPTION
-        Returns the profile with one field per setting its layer offers, in
-        wizard step order (phase 2 plan P16). A site offers what changes
-        with the place, an environment the other settings, and the baseline
-        every setting (Get-SqlWizardProfileSettingCatalog). Each field
-        carries the value the profile sets, if any, and the value it
-        inherits from the layer above with the name of that layer: a site
-        inherits from its environment profile and then from the baseline,
-        an environment from the baseline. CanEdit tells whether the caller
-        may save: a PSU Administrator, or for a customer's profile the role
-        <Customer>-Admin (plan P30). An environment profile also carries its
-        MediaMode, Copy or CredSsp, which the editor shows with step 2; it is
-        empty for the other layers. A profile of a customer the caller has
-        no role for, or of a deactivated customer, is not found.
+        Returns the baseline or a profile of a customer's layer with one
+        field per setting of Get-SqlWizardProfileSettingCatalog, in wizard
+        step order; every profile offers every setting (phase 2 plan P16,
+        P33). Each field carries the value the profile sets, if any, and for
+        a profile the value of the baseline. What the other layers add
+        depends on the profiles a definition chooses, so the editor does not
+        show it. CanEdit tells whether the caller may save: a PSU
+        Administrator, or for a customer's profile the role <Customer>-Admin
+        (plan P30). A profile of a customer the caller has no role for, or of
+        a deactivated customer, is not found.
 
     .PARAMETER Kind
-        The layer of the profile: Baseline, Environment, or Site.
+        Baseline for the baseline of the service, Profile for a profile of a
+        customer's layer.
 
     .PARAMETER Id
-        The ID of the environment or site profile. Not used for the
-        baseline, of which there is only one.
+        The ID of the profile. Not used for the baseline, of which there is
+        only one.
 
     .EXAMPLE
-        Get-SqlWizardAppProfileEditor -Kind Site -Id $siteId
+        Get-SqlWizardAppProfileEditor -Kind Profile -Id $profileId
 
-        Returns the site profile with its seven fields and the values each
-        one inherits from its environment profile or the baseline.
+        Returns the profile with every setting and the baseline value of each.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -38,7 +35,7 @@ function Get-SqlWizardAppProfileEditor {
     [OutputType([System.Management.Automation.PSCustomObject])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet('Baseline', 'Environment', 'Site')]
+        [ValidateSet('Baseline', 'Profile')]
         [string]
         $Kind,
 
@@ -49,12 +46,10 @@ function Get-SqlWizardAppProfileEditor {
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
     $baselineSettings = (Get-SqlWizardBaselineProfile -Context $context).Settings
-    $parentSettings = @{}
-    $parentName = ''
-    $mediaMode = ''
 
     if ($Kind -eq 'Baseline') {
         $name = 'Baseline'
+        $layerName = ''
         $path = 'Administration > Baseline profile'
         $settings = $baselineSettings
         $canEdit = [bool]$context.IsAdministrator
@@ -62,44 +57,25 @@ function Get-SqlWizardAppProfileEditor {
     }
     else {
         if ([string]::IsNullOrWhiteSpace($Id)) {
-            throw [System.ArgumentException]::new("Name the $Kind profile to edit.")
+            throw [System.ArgumentException]::new('Name the profile to edit.')
         }
-        $environmentProfiles = @(Get-SqlWizardProfile -Context $context)
-        if ($Kind -eq 'Environment') {
-            $environmentProfile = $environmentProfiles | Where-Object -Property Id -EQ $Id | Select-Object -First 1
-            $target = $environmentProfile
-        }
-        else {
-            $environmentProfile = $environmentProfiles | Where-Object -FilterScript { @($_.Sites | Where-Object -FilterScript { $null -ne $_ -and $_.Id -eq $Id }).Count -gt 0 } | Select-Object -First 1
-            $target = @($environmentProfile.Sites) | Where-Object -FilterScript { $null -ne $_ -and $_.Id -eq $Id } | Select-Object -First 1
-        }
+        $target = Get-SqlWizardProfile -Context $context -Id $Id
         if (-not $target) {
-            throw [System.Management.Automation.ItemNotFoundException]::new("$Kind profile '$Id' was not found, or you have no role for its customer.")
+            throw [System.Management.Automation.ItemNotFoundException]::new("Profile '$Id' was not found, or you have no role for its customer.")
         }
         $name = $target.Name
+        $layerName = $target.LayerName
         $settings = $target.Settings
-        $customerId = $environmentProfile.CustomerId
-        if ($Kind -eq 'Environment') {
-            $mediaMode = [string]$environmentProfile.MediaMode
-        }
-        $path = "Profiles > $($environmentProfile.CustomerName) > $($environmentProfile.Name)"
-        if ($Kind -eq 'Site') {
-            $path = "$path > $name"
-            $parentSettings = $environmentProfile.Settings
-            $parentName = $environmentProfile.Name
-        }
+        $customerId = $target.CustomerId
+        $path = "Profiles > $($target.CustomerName) > $layerName > $name"
         $customer = Get-SqlWizardCustomer -Context $context | Where-Object -Property Id -EQ $customerId | Select-Object -First 1
         $canEdit = [bool]$customer.CanAdminister
     }
 
-    $fields = foreach ($setting in Get-SqlWizardProfileSettingCatalog -Kind $Kind) {
+    $fields = foreach ($setting in Get-SqlWizardProfileSettingCatalog) {
         $inherited = ''
         $inheritedFrom = ''
-        if ($Kind -eq 'Site' -and $parentSettings.Contains($setting.Name)) {
-            $inherited = Format-SqlWizardProfileSettingValue -Value $parentSettings[$setting.Name]
-            $inheritedFrom = $parentName
-        }
-        elseif ($Kind -ne 'Baseline' -and $baselineSettings.Contains($setting.Name)) {
+        if ($Kind -ne 'Baseline' -and $baselineSettings.Contains($setting.Name)) {
             $inherited = Format-SqlWizardProfileSettingValue -Value $baselineSettings[$setting.Name]
             $inheritedFrom = 'baseline'
         }
@@ -117,10 +93,10 @@ function Get-SqlWizardAppProfileEditor {
         Kind       = $Kind
         Id         = [string]$Id
         Name       = $name
+        LayerName  = $layerName
         CustomerId = $customerId
         Path       = $path
         CanEdit    = $canEdit
-        MediaMode  = $mediaMode
         SetCount   = @($fields | Where-Object -Property IsSet).Count
         Fields     = @($fields)
     }
