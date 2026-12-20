@@ -24,8 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   layers of one customer in merge order, such as Environment, Application,
   and Site, and the profiles of each layer, each with a line of what it
   sets. The customer's Admin role and PSU Administrators add, rename, move,
-  and remove layers (only empty ones) and add and rename profiles; Readers
-  and Authors see them only. A user
+  and remove layers (only empty ones) and add, rename, and remove profiles
+  (only unused ones; the message names the definitions that use one);
+  Readers and Authors see them only. A user
   with roles in several customers chooses the customer; a user of one
   customer sees no selector.
 - Profile editor (plan P32): one page per profile with a card per wizard

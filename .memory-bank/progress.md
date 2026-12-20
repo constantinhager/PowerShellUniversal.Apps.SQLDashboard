@@ -426,3 +426,8 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   ER diagram, glossary, and CHANGELOG updated. 1585 tests; deployed to LAB
   and the lab DB migrated. Next: owner check, then slice 3 (step 1 picks a
   profile per layer).
+- 2026-12-20: owner accepted the layers page and asked to remove profiles
+  (e.g. an environment). Decision: removing a profile that definitions use
+  is refused and the message names them (Remove-SqlWizardProfile,
+  Remove-SqlWizardAppProfile, Remove button with confirmation). 1605
+  tests; deployed to LAB.

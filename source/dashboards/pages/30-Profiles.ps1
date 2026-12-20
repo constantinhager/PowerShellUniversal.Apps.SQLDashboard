@@ -224,6 +224,25 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
                                             }
                                         }
                                     }
+                                    New-UDButton -Text 'Remove' -Variant 'text' -Size 'small' -OnClick {
+                                        Show-UDModal -Header { New-UDTypography -Text "Remove $profileItemName?" -Variant 'h6' } -Content {
+                                            New-UDTypography -Text "The profile $profileItemName and its settings are removed from the layer $layerName. A profile that install definitions use cannot be removed; choose another profile for them first." -Variant 'body2'
+                                        } -Footer {
+                                            New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                            New-UDButton -Text 'Remove' -Variant 'contained' -OnClick {
+                                                try {
+                                                    Remove-SqlWizardAppProfile -Id $profileItemId -Confirm:$false
+                                                    Show-UDToast -Message "Removed the profile $profileItemName."
+                                                    Hide-UDModal
+                                                    Sync-UDElement -Id 'profilesView'
+                                                }
+                                                catch {
+                                                    Show-UDToast -Message "The profile was not removed: $($_.Exception.Message)" -Duration 15000
+                                                    Hide-UDModal
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

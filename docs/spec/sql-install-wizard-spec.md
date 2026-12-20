@@ -743,6 +743,9 @@ the setup media access `mediaMode` (copy to the node, the default, or
 CredSSP). The customer's Admin role manages the layers: add one at the end,
 rename it, move it up or down, and remove it while it holds no profiles.
 Moving a layer changes which profile wins from the next saved version on.
+It also adds, renames, and removes profiles; a profile that install
+definitions use is not removed, and the message names those definitions so
+they can choose another profile first.
 Step 10 names the origin of each value, for example `Environment Prod`.
 
 The profile editor shows one card per wizard step and a row per setting: the
