@@ -70,23 +70,7 @@ function Get-SqlWizardPolicyViolation {
     # Compact JSON with sorted keys, so two accounts compare equal whatever their key order.
     $canonical = {
         param ($Value)
-        $sort = $null
-        $sort = {
-            param ($Item)
-            if ($Item -is [System.Collections.IDictionary]) {
-                $sorted = [ordered]@{}
-                foreach ($key in @($Item.Keys | Sort-Object)) {
-                    $sorted[[string]$key] = & $sort $Item[$key]
-                }
-                return $sorted
-            }
-            if ($Item -is [System.Collections.IEnumerable] -and $Item -isnot [string]) {
-                return , @(foreach ($element in $Item) { & $sort $element })
-            }
-            $Item
-        }
-        if ($null -eq $Value) { return '' }
-        ConvertTo-Json -InputObject (& $sort $Value) -Depth 16 -Compress
+        ConvertTo-SqlWizardCanonicalJson -Value $Value
     }
     $isEmpty = {
         param ($Value)

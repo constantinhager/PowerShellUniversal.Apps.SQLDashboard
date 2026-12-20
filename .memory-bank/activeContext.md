@@ -9,6 +9,14 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (owner feedback): lock reason now in the switch row (nowrap,
+reason box flex 1 1 auto, textbox FullWidth). Step 1's "own values have
+no effect" box lists only values that differ from the profile value:
+Join-SqlWizardProfileAnswer -Detail adds SameValue, compared with the new
+shared ConvertTo-SqlWizardCanonicalJson (sorted keys; the policy check
+uses it too). Use the profile values still removes equal copies as well.
+1786 tests.
+
 2026-12-20 (WP11 owner feedback): the rule box with a check box per type
 and a "Reason for the lock" row confused the owner (two reasons, no way to
 delete, lock reason never visible). Rebuilt to the approved mockup:

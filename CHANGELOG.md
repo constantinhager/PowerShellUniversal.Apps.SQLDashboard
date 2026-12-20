@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and saving a version and generating a package refuse a draft or version
   that breaks today's rules.
 - Policies, pages (phase 2 WP11): the profile and baseline editors show a
-  Locked switch next to each value, with the reason of the lock beside it,
+  Locked switch next to each value, with the reason of the lock in the same row,
   and each other rule as a box with its reason and Remove, added with
   + Rule, plus the minimum memory left for Windows on card 8. Step 10
   lists every violation with the nodes, the value and its layer, and the
@@ -89,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Step 1 no longer offers to remove an own value that only repeats the
+  value a chosen profile sets: it changes nothing on the server.
 - A setting value that came from a pipeline showed as JSON in readable
   texts, for example `"Mixed"` instead of the mixed authentication mode.
 

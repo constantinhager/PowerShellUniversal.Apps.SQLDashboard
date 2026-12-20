@@ -458,3 +458,5 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-20: owner feedback on the rule editor: rebuilt as one box per
   rule with Remove (mockup), lock reason beside the switch, wizard shows
   "Locked by <layer>" with the reason. 1773 tests.
+- 2026-12-20: owner feedback: lock reason in the switch row; step 1 hides
+  own values that only repeat the profile value (SameValue). 1786 tests.

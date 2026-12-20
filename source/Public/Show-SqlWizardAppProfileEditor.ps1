@@ -222,18 +222,18 @@ function Show-SqlWizardAppProfileEditor {
                             $lockReasonBoxId = "$fieldId-lock-reason-box"
                             $lockReasonId = "$fieldId-lock-reason"
                             $lockReason = if ($isLocked) { [string]$fieldRules['Lock']['reason'] } else { '' }
-                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexWrap = 'wrap'; alignItems = 'center'; gap = '8px'; marginTop = '6px' } } -Content {
+                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexWrap = 'nowrap'; alignItems = 'center'; gap = '8px'; marginTop = '6px' } } -Content {
                                 New-UDSwitch -Id "$fieldId-lock" -Label 'Locked' -Size 'small' -Checked $isLocked -Disabled:(-not $canEdit) -OnChange {
                                     $lockOn = [string]$EventData -eq 'True'
                                     Set-UDElement -Id $lockReasonBoxId -Content {
                                         if ($lockOn) {
-                                            New-UDTextbox -Id $lockReasonId -Variant 'outlined' -Placeholder 'Reason for the lock (optional)' -Value $lockReason -Sx @{ minWidth = '240px' }
+                                            New-UDTextbox -Id $lockReasonId -Variant 'outlined' -FullWidth -Placeholder 'Reason for the lock (optional)' -Value $lockReason
                                         }
                                     }
                                 }
-                                New-UDElement -Tag 'div' -Id $lockReasonBoxId -Attributes @{ style = @{ flexGrow = '1' } } -Content {
+                                New-UDElement -Tag 'div' -Id $lockReasonBoxId -Attributes @{ style = @{ flex = '1 1 auto'; minWidth = '0' } } -Content {
                                     if ($isLocked) {
-                                        New-UDTextbox -Id $lockReasonId -Variant 'outlined' -Disabled:(-not $canEdit) -Placeholder 'Reason for the lock (optional)' -Value $lockReason -Sx @{ minWidth = '240px' }
+                                        New-UDTextbox -Id $lockReasonId -Variant 'outlined' -Disabled:(-not $canEdit) -FullWidth -Placeholder 'Reason for the lock (optional)' -Value $lockReason
                                     }
                                 }
                             }

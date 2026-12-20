@@ -46,6 +46,7 @@ Describe 'Join-SqlWizardProfileAnswer' -Tag 'Unit' {
         $tcpPort.Origin | Should -Be 'Application ERP'
         $tcpPort.Overridden | Should -BeTrue
         $tcpPort.DefinitionValue | Should -Be 1433
+        $tcpPort.SameValue | Should -BeFalse
         $tcpPort.Step | Should -Be 6
         ($detail | Where-Object -Property Name -EQ 'mediaMode').Overridden | Should -BeFalse
         $detail.Count | Should -Be 3
@@ -72,6 +73,22 @@ Describe 'Join-SqlWizardProfileAnswer' -Tag 'Unit' {
         $collation.Overridden | Should -BeTrue
         ($result.Detail | Where-Object -Property Name -EQ 'tcpPort').Origin | Should -Be 'Environment Prod'
         @($result.Detail | Where-Object -Property Name -EQ 'maxDop') | Should -BeNullOrEmpty
+    }
+
+    It 'Marks an own value that only repeats the profile value, an account in another key order too' {
+        $layers = [pscustomobject]@{
+            Baseline = @{}
+            Profiles = @([pscustomobject]@{ Origin = 'Environment Prod'; Settings = @{ collation = 'Latin1_General_CI_AS'; engineAccount = [ordered]@{ type = 'Gmsa'; name = 'LAB\sql$' }; tcpPort = 5000 } })
+        }
+        $answers = @{ collation = 'Latin1_General_CI_AS'; engineAccount = [ordered]@{ name = 'LAB\sql$'; type = 'Gmsa' }; tcpPort = 1433 }
+        $detail = @(InModuleScope -ModuleName $script:moduleName -Parameters @{ Answers = $answers; Layers = $layers } -ScriptBlock {
+                param ($Answers, $Layers)
+                Join-SqlWizardProfileAnswer -Answers $Answers -Layers $Layers -Detail
+            })
+
+        ($detail | Where-Object -Property Name -EQ 'collation').SameValue | Should -BeTrue
+        ($detail | Where-Object -Property Name -EQ 'engineAccount').SameValue | Should -BeTrue
+        ($detail | Where-Object -Property Name -EQ 'tcpPort').SameValue | Should -BeFalse
     }
 
     It 'Returns the answers unchanged when no profile is chosen' {

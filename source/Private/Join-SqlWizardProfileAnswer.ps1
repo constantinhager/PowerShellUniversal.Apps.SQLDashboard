@@ -15,7 +15,8 @@ function Join-SqlWizardProfileAnswer {
         With -Detail it returns instead one record per profile setting:
         Name, Label, Step, Value, and Origin (for example Environment Prod),
         plus DefinitionValue and Overridden when the definition stores its
-        own value for that setting.
+        own value for that setting, and SameValue when that own value only
+        repeats the profile value.
 
     .PARAMETER Answers
         Answers the definition stores itself, as a hashtable.
@@ -82,6 +83,7 @@ function Join-SqlWizardProfileAnswer {
                 Origin          = $profileSettings[$name].Origin
                 Overridden      = $Answers.Contains($name)
                 DefinitionValue = $Answers[$name]
+                SameValue       = $Answers.Contains($name) -and (ConvertTo-SqlWizardCanonicalJson -Value $Answers[$name]) -ceq (ConvertTo-SqlWizardCanonicalJson -Value $profileSettings[$name].Value)
             }
         }
         return

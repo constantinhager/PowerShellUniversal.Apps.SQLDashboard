@@ -765,7 +765,7 @@ on the AG replicas and on the support dates of SQL Server versions come
 later.
 
 The profile editor shows a **Locked** switch next to each value; while it
-is on, a box beside it takes the reason of the lock. Every other rule of a
+is on, a box in the same row takes the reason of the lock. Every other rule of a
 setting is its own small box under the value, with its inputs, an optional
 reason, and **Remove**; **+ Rule** offers the rules the setting allows.
 Step 8 of the editor ends with *Memory left for Windows*, which takes a
@@ -787,7 +787,8 @@ value, with a lock tag naming the profile next to the field; one line at the
 top of the step counts such values. A value the definition stored itself
 before stays stored but has no effect; step 1 lists such values as the own
 value crossed out, the profile value, and the profile's tag, and **Use the
-profile values** removes them from the draft. A saved version
+profile values** removes them from the draft. An own value that only
+repeats the profile value changes nothing and is not listed. A saved version
 keeps a copy of the baseline and of its profiles' settings, so its package
 stays the same when a profile changes later (rule W4); step 10 lists such a
 change, and the next saved version picks it up.

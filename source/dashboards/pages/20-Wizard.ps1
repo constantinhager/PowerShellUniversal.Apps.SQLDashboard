@@ -298,7 +298,8 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     }
                                 } $layerNote
                             }
-                            $overriddenAnswers = @($state.ProfileAnswers | Where-Object -FilterScript { $_.Overridden })
+                            # An own value that only repeats the profile value changes nothing, so it is not listed (owner, 2026-12-20).
+                            $overriddenAnswers = @($state.ProfileAnswers | Where-Object -FilterScript { $_.Overridden -and -not $_.SameValue })
                             if ($overriddenAnswers.Count -gt 0) {
                                 $overrideTitle = if ($overriddenAnswers.Count -eq 1) { '1 own value has no effect' } else { "$($overriddenAnswers.Count) own values have no effect" }
                                 New-UDAlert -Severity 'warning' -Title $overrideTitle -Children {
