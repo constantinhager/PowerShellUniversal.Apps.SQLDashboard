@@ -126,4 +126,16 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
             $ssms.installSsms | Should -BeTrue
         }
     }
+
+    It 'Keeps the chosen profiles of step 1 and leaves (none) and empty choices out' {
+        $result = InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            ConvertTo-SqlWizardStepValue -Step 1 -Value @{ topology = 'Standalone'; nodes = @(); profiles = @(' prod-id ', '(none)', '', $null) }
+        }
+
+        $result['profiles'] | Should -Be @('prod-id')
+        $noChoice = InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            ConvertTo-SqlWizardStepValue -Step 1 -Value @{ topology = 'Standalone'; nodes = @() }
+        }
+        $noChoice.ContainsKey('profiles') | Should -BeFalse
+    }
 }

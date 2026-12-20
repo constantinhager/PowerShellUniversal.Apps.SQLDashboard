@@ -79,7 +79,9 @@ function Save-SqlWizardAppDraft {
         sqlVersion = $state.SqlVersion
         nodes      = @($state.Nodes)
         answers    = $state.Answers
+        profiles   = @($state.ProfileIds)
     }
+    $profileErrors = @()
     # An answer an earlier app version wrote but no step offers any more (toolsPath, 2026-12-17) cannot be
     # changed in the wizard and would fail Review, so a save drops it.
     $knownAnswers = @(Get-SqlWizardAnswerName)
@@ -112,6 +114,19 @@ function Save-SqlWizardAppDraft {
         elseif ($name -in 'topology', 'sqlVersion') {
             $document[$name] = $stepValues[$name]
         }
+        elseif ($name -eq 'profiles') {
+            # Keeps only profiles of the customer, one per layer (phase 2 plan P33).
+            $chosenLayers = Get-SqlWizardDefinitionLayer -Context $context -CustomerId $state.Definition.CustomerId -ProfileId @($stepValues.profiles)
+            $document.profiles = @($chosenLayers.Profiles.ProfileId)
+            if ($chosenLayers.Ignored.Count -gt 0) {
+                $profileErrors = @([pscustomobject]@{
+                        PSTypeName = 'SqlWizard.ValidationError'
+                        Step       = 1
+                        Field      = 'Profiles'
+                        Message    = 'A chosen profile no longer exists, or two chosen profiles share a layer. Choose the profiles again.'
+                    })
+            }
+        }
         elseif ($null -eq $stepValues[$name]) {
             $document.answers.Remove($name)
         }
@@ -128,7 +143,7 @@ function Save-SqlWizardAppDraft {
         SupportedSqlVersion = @((Get-SqlWizardSqlVersion -Context $context).Version)
         Step                = $Step
     }
-    $errors = @(Test-SqlWizardDefinition @testParameters)
+    $errors = @(Test-SqlWizardDefinition @testParameters) + $profileErrors
 
     $recordedStep = if ($PSCmdlet.ParameterSetName -eq 'Next') {
         if ($errors.Count -eq 0) { $NextStep } else { $Step }

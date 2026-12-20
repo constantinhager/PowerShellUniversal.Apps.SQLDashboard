@@ -6,7 +6,8 @@ function Save-SqlWizardAppVersion {
     .DESCRIPTION
         Takes the user's draft of an install definition and saves it as the
         next version with Save-SqlWizardDefinitionVersion, which checks the
-        whole definition again and removes the draft. Refuses to save when
+        whole definition again, keeps a copy of the chosen profiles' current
+        settings with the version, and removes the draft. Refuses to save when
         nothing changed since the latest version, so no empty versions are
         created. An invalid definition throws an ArgumentException whose
         Data['ValidationErrors'] holds the errors. Uses the signed-in PSU user
@@ -54,6 +55,7 @@ function Save-SqlWizardAppVersion {
         SqlVersion   = [string]$state.SqlVersion
         Answers      = $state.Answers
         Node         = @($state.Nodes)
+        ProfileId    = @($state.ProfileIds)
     }
     Save-SqlWizardDefinitionVersion @saveParameters
 }

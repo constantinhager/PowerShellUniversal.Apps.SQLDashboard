@@ -742,6 +742,10 @@ Every profile, and the baseline, offers every setting of the wizard, plus
 the setup media access `mediaMode` (copy to the node, the default, or
 CredSSP). The customer's Admin role manages the layers: add one at the end,
 rename it, move it up or down, and remove it while it holds no profiles.
+Step 1 offers one choice per layer, `(none)` included. A saved version
+keeps a copy of the baseline and of its profiles' settings, so its package
+stays the same when a profile changes later (rule W4); step 10 lists such a
+change, and the next saved version picks it up.
 Moving a layer changes which profile wins from the next saved version on.
 It also adds, renames, and removes profiles; a profile that install
 definitions use is not removed, and the message names those definitions so
@@ -1384,6 +1388,7 @@ erDiagram
         datetime CreatedAt
         string CreatedBy
         json Answers
+        json Layers
     }
     NODE {
         string ComputerName

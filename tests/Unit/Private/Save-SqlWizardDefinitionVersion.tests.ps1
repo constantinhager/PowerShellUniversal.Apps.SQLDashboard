@@ -97,4 +97,20 @@ Describe 'Save-SqlWizardDefinitionVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
             }
         }
     }
+
+    It 'Keeps the chosen profiles with the version and refuses one that no longer exists' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; DefinitionId = $script:definitionId; Answers = $script:answers; Node = $script:node } -ScriptBlock {
+            param ($Data, $DefinitionId, $Answers, $Node)
+            $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Prod' -Settings @{ maxDop = 8 } -Confirm:$false
+
+            $saved = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $DefinitionId -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node) -ProfileId $prod.Id
+            $saved.Layers.Profiles.Origin | Should -Be @('Environment Prod')
+            $saved.Layers.Profiles[0].Settings['maxDop'] | Should -Be 8
+            (Get-SqlWizardDefinition -Context $Data.ContosoAuthor -Id $DefinitionId).ProfileSummary | Should -Be 'Prod'
+
+            { Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $DefinitionId -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node) -ProfileId 'removed-profile' } | Should -Throw -ExceptionType ([System.ArgumentException]) -ExpectedMessage '*no longer exists*'
+            @(Get-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $DefinitionId).Count | Should -Be 1
+        }
+    }
 }

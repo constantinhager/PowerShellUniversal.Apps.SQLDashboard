@@ -4,9 +4,10 @@ function Copy-SqlWizardDefinition {
         Clones a saved definition version into a new install definition.
 
     .DESCRIPTION
-        Creates a new install definition for the same customer and site profile
-        and saves the source version's topology, SQL Server version, answers,
-        and nodes as its version 1, in one transaction (spec rule W3). The
+        Creates a new install definition for the same customer and saves the
+        source version's topology, SQL Server version, answers, nodes, and
+        copy of its profile layers as its version 1, in one transaction (spec
+        rule W3); the copy uses the same profiles. The
         caller needs the Author permission on the source's customer; a source
         version the caller cannot access is reported as not found.
 
@@ -80,8 +81,6 @@ function Copy-SqlWizardDefinition {
                 CreatedAt  = [datetime]::UtcNow.ToString('o')
                 CreatedBy  = $Context.UserName
             }
-            # The copy uses the same profiles as its source (phase 2 plan P33).
-            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO DefinitionProfile (DefinitionId, LayerId, ProfileId) SELECT $NewId, LayerId, ProfileId FROM DefinitionProfile WHERE DefinitionId = $SourceId;' -Parameter @{ NewId = $newDefinitionId; SourceId = $source.DefinitionId }
 
             $versionRecordParameters = @{
                 Connection   = $connection
@@ -91,6 +90,7 @@ function Copy-SqlWizardDefinition {
                 SqlVersion   = $source.SqlVersion
                 Answers      = $source.Answers
                 Node         = $source.Nodes
+                Layers       = $source.Layers
                 UserName     = $Context.UserName
             }
             $null = Add-SqlWizardDefinitionVersionRecord @versionRecordParameters

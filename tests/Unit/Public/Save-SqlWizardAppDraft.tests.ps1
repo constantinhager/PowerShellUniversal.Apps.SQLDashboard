@@ -115,4 +115,25 @@ Describe 'Save-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         { Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ edition = 'Express' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
     }
+
+    It 'Saves the profile choice of step 1, keeps it when another step is saved, and flags a profile that no longer exists' {
+        $ids = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $layer = @(Get-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId)[0]
+            if (-not $layer) {
+                $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            }
+            @{ Prod = (New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name "P$([guid]::NewGuid().ToString('N').Substring(0, 6))" -Confirm:$false).Id }
+        }
+        $stepOne = @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '16'; LogicalCores = '4' }) }
+
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value ($stepOne + @{ profiles = @($ids.Prod, '(none)') }) -Confirm:$false
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ sqlVersion = '2022'; edition = 'Developer' } -Confirm:$false
+        (Get-SqlWizardAppDraft -DefinitionId $script:definition.Id).ProfileIds | Should -Be @($ids.Prod)
+
+        $result = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value ($stepOne + @{ profiles = @('removed-profile') }) -Confirm:$false
+        $result.Valid | Should -BeFalse
+        $result.Errors.Field | Should -Contain 'Profiles'
+        (Get-SqlWizardAppDraft -DefinitionId $script:definition.Id).ProfileIds | Should -BeNullOrEmpty
+    }
 }

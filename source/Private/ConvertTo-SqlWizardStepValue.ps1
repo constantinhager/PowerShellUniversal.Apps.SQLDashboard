@@ -13,8 +13,9 @@ function ConvertTo-SqlWizardStepValue {
         as 4 GB. Node volumes come from the volume table of step 5: one row
         per node, drive letter to size in GB; an empty size leaves the volume
         out. Steps 1 to 6 and 8 are supported; the keys topology,
-        sqlVersion, nodes, and nodeVolumes are draft fields, every other key
-        is an answer. Step 4 applies one account type to both services; an
+        sqlVersion, nodes, nodeVolumes, and profiles are draft fields, every
+        other key is an answer. Profiles are the chosen profile IDs, one per
+        layer; (none) and empty choices are left out. Step 4 applies one account type to both services; an
         empty SQL Agent account takes the Database Engine's.
 
     .PARAMETER Step
@@ -22,8 +23,8 @@ function ConvertTo-SqlWizardStepValue {
 
     .PARAMETER Value
         Raw input of the step, keyed by field name. Step 1 takes topology,
-        domain, and nodes (each with ComputerName, MemoryGB, and
-        LogicalCores); step 2 sqlVersion, edition, mediaPath, updatePath, and
+        domain, nodes (each with ComputerName, MemoryGB, and LogicalCores),
+        and optionally profiles (the chosen profile IDs); step 2 sqlVersion, edition, mediaPath, updatePath, and
         productKeySecret; step 3 features, instanceType (Default or Named),
         instanceName, and collation; step 4 accountType (Gmsa, DomainUser,
         or Virtual), engineAccountName, engineAccountSecret, agentAccountName,
@@ -106,6 +107,14 @@ function ConvertTo-SqlWizardStepValue {
         1 {
             $result['topology'] = & $toText $Value['topology']
             $result['domain'] = & $toText $Value['domain']
+            if ($Value.Contains('profiles')) {
+                $result['profiles'] = @(foreach ($profileId in @($Value['profiles'])) {
+                        $text = & $toText $profileId
+                        if ($text -and $text -ne '(none)') {
+                            $text
+                        }
+                    })
+            }
             # Volumes belong to step 5; Save-SqlWizardAppDraft keeps them for nodes that stay.
             $result['nodes'] = @(foreach ($node in @($Value['nodes'])) {
                     if ($null -eq $node) {

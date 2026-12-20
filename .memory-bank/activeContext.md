@@ -9,6 +9,24 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP10 slice 3): profile removal added first (owner: refuse a
+profile in use and name the definitions; a3a1350). Slice 3: step 1 has one
+select per layer (wizard-profile-<layerId>, value '(none)' = no choice;
+OnChange saves step 1 and syncs wizardBody so the side panel follows). The
+choice lives in the draft document (`profiles`, list of IDs); a draft from
+before keeps DefinitionProfile. Saved versions keep a copy of baseline +
+chosen profiles (DefinitionVersion.Layers, migration 0008, which drops and
+recreates the W4 update trigger to fill old versions with the values of
+that moment). Packages (Get-SqlWizardEffectiveConfiguration) read the copy;
+review and draft read live values (Get-SqlWizardDefinitionLayer -CustomerId
+-ProfileId, returns Ignored for removed or second-in-layer IDs).
+Compare-SqlWizardDefinition lists baseline/profile value and choice
+changes, so a profile change is something to save. Add-...VersionRecord
+-Layers (mandatory) also resets DefinitionProfile to the version's
+profiles that still exist. Gotcha: a new mandatory parameter makes tests
+that omit it hang at the input prompt; watch the build log for a stall.
+1615 tests; LAB deployed and migrated. Next: owner check, then WP10
+acceptance and WP12 (LAB2).
 2026-12-20 (WP10 slice 2, plan P33 "layers you combine", owner chose
 option A over a nested tree): each customer defines ordered layers
 (ProfileLayer: Name, Position) with profiles (Profile: LayerId, Name,

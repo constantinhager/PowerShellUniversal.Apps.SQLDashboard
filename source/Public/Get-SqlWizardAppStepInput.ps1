@@ -9,6 +9,7 @@ function Get-SqlWizardAppStepInput {
         as Save-SqlWizardAppDraft expects them. The field IDs of the page are
         defined here and nowhere else: wizard-<field> for single fields,
         wizard-node-<index>-<field> for the node rows of step 1,
+        wizard-profile-<layer ID> for the profile choice per layer of step 1,
         wizard-volume-<index>-<letter> for the volume table of step 5,
         wizard-feature-<feature> for the feature check boxes of step 3, and
         wizard-tool-<tool> for the optional tools of step 8.
@@ -23,10 +24,13 @@ function Get-SqlWizardAppStepInput {
         Drive letters of the volume table of step 5, one column each.
         Ignored for other steps.
 
-    .EXAMPLE
-        $raw = Get-SqlWizardAppStepInput -Step 1 -NodeCount 2
+    .PARAMETER ProfileLayerId
+        IDs of the profile layers step 1 offers a choice for. Ignored for other steps.
 
-        Returns topology, domain, and two node records as typed on the page.
+    .EXAMPLE
+        $raw = Get-SqlWizardAppStepInput -Step 1 -NodeCount 2 -ProfileLayerId $layerIds
+
+        Returns topology, domain, two node records, and the chosen profiles as typed on the page.
 
     .OUTPUTS
         System.Collections.Hashtable
@@ -48,7 +52,12 @@ function Get-SqlWizardAppStepInput {
         [AllowEmptyCollection()]
         [ValidatePattern('^[A-Za-z]$')]
         [string[]]
-        $VolumeLetter = @()
+        $VolumeLetter = @(),
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]
+        $ProfileLayerId = @()
     )
 
     $read = {
@@ -62,6 +71,11 @@ function Get-SqlWizardAppStepInput {
         1 {
             $stepInput['topology'] = & $read 'wizard-topology'
             $stepInput['domain'] = & $read 'wizard-domain'
+            if ($ProfileLayerId.Count -gt 0) {
+                $stepInput['profiles'] = @(foreach ($layerId in $ProfileLayerId) {
+                        & $read "wizard-profile-$layerId"
+                    })
+            }
             $stepInput['nodes'] = @(for ($index = 0; $index -lt $NodeCount; $index++) {
                     @{
                         ComputerName = & $read "wizard-node-$index-computerName"

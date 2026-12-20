@@ -36,7 +36,8 @@ Describe 'Get-SqlWizardEffectiveConfiguration' -Tag 'Unit' -Skip:(-not $IsWindow
                 @{ ComputerName = 'SQLBER2' }
             )
             @{
-                WithSite = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $withSite.Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node $nodes
+                WithSite = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $withSite.Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node $nodes -ProfileId $prod.Id, $berlin.Id
+                ProdId   = $prod.Id
             }
         }
         $script:versions.WithoutSite = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'SQL-NoSite'
@@ -88,5 +89,18 @@ Describe 'Get-SqlWizardEffectiveConfiguration' -Tag 'Unit' -Skip:(-not $IsWindow
             param ($Data, $Id)
             Get-SqlWizardEffectiveConfiguration -Context $Data.FabrikamAuthor -DefinitionVersionId $Id | Should -BeNullOrEmpty
         }
+    }
+
+    It 'Keeps the profile and baseline values the version was saved with' {
+        $node = @(InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Versions = $script:versions } -ScriptBlock {
+                param ($Data, $Versions)
+                $null = Set-SqlWizardProfile -Context $Data.Admin -Id $Versions.ProdId -Settings @{ errorLogCount = 90 } -Confirm:$false
+                $null = Set-SqlWizardBaselineProfile -Context $Data.Admin -Settings @{ costThreshold = 75 } -Confirm:$false
+                Get-SqlWizardEffectiveConfiguration -Context $Data.ContosoReader -DefinitionVersionId $Versions.WithSite.Id
+            })[0]
+
+        $node.Settings['errorLogCount'] | Should -Be 60
+        $node.Settings['costThreshold'] | Should -Be 50
+        $node.Settings['mediaMode'] | Should -Be 'CredSsp'
     }
 }

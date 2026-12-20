@@ -431,3 +431,7 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   is refused and the message names them (Remove-SqlWizardProfile,
   Remove-SqlWizardAppProfile, Remove button with confirmation). 1605
   tests; deployed to LAB.
+- 2026-12-20: WP10 slice 3: step 1 chooses one profile per layer (draft),
+  saved versions keep a copy of baseline and profile settings (migration
+  0008, DefinitionVersion.Layers), packages use the copy, step 10 lists
+  profile changes since the latest version. 1615 tests; LAB migrated.

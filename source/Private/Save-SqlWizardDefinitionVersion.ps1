@@ -7,7 +7,11 @@ function Save-SqlWizardDefinitionVersion {
         Validates the whole definition with Test-SqlWizardDefinition, then
         inserts the next version of an install definition with its topology,
         SQL Server version, answers, and nodes, and removes the caller's draft
-        of the definition, all in one transaction. An invalid definition is
+        of the definition, all in one transaction. The version keeps a copy of
+        the baseline and of the chosen profiles as they are now, so later
+        profile changes reach the definition only through a new version
+        (phase 2 plan P33); a chosen profile that no longer exists, or two in
+        one layer, is refused with an ArgumentException. An invalid definition is
         refused with an ArgumentException whose Data['ValidationErrors'] holds
         the errors. Saved versions are never changed (spec rule W4); every
         save adds a version. The caller needs the Author permission on the
@@ -32,6 +36,9 @@ function Save-SqlWizardDefinitionVersion {
     .PARAMETER Node
         Nodes of the version in install order. Each needs ComputerName and may
         have MemoryGB, LogicalCores, Volumes, and Overrides.
+
+    .PARAMETER ProfileId
+        IDs of the chosen profiles, at most one per profile layer of the customer.
 
     .EXAMPLE
         Save-SqlWizardDefinitionVersion -Context $context -DefinitionId $definition.Id -Topology Standalone -SqlVersion '2022' -Answers $answers -Node @(@{ ComputerName = 'SQL1'; MemoryGB = 32 })
@@ -71,7 +78,13 @@ function Save-SqlWizardDefinitionVersion {
         [Parameter(Mandatory)]
         [ValidateCount(1, 64)]
         [System.Object[]]
-        $Node
+        $Node,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [AllowNull()]
+        [string[]]
+        $ProfileId = @()
     )
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
@@ -98,6 +111,12 @@ function Save-SqlWizardDefinitionVersion {
                 throw $exception
             }
 
+            $customerId = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As Scalar -CommandText 'SELECT CustomerId FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $DefinitionId }
+            $layers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $customerId -ProfileId $ProfileId
+            if ($layers.Ignored.Count -gt 0) {
+                throw [System.ArgumentException]::new('A chosen profile no longer exists, or two chosen profiles share a layer. Choose the profiles in step 1 again; the version was not saved.')
+            }
+
             $versionRecordParameters = @{
                 Connection   = $connection
                 Transaction  = $transaction
@@ -106,6 +125,7 @@ function Save-SqlWizardDefinitionVersion {
                 SqlVersion   = $SqlVersion
                 Answers      = $Answers
                 Node         = $Node
+                Layers       = $layers
                 UserName     = $Context.UserName
             }
             $versionId = Add-SqlWizardDefinitionVersionRecord @versionRecordParameters

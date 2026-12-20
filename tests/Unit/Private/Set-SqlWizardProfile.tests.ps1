@@ -43,12 +43,11 @@ Describe 'Set-SqlWizardProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    It 'Changes a profile, which the next merge of a definition that chose it reads' {
+    It 'Changes a profile, which the next merge of a draft that chose it reads' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
             param ($Data, $Ids)
             $null = Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Site -Settings @{ domain = 'eu.contoso.com' } -Confirm:$false
-            $definition = New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'OnSite' -Owner 'DBA team' -ProfileId $Ids.Prod, $Ids.Site -Confirm:$false
-            $layers = Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -DefinitionId $definition.Id
+            $layers = Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -ProfileId $Ids.Site, $Ids.Prod
             $layers.Profiles.Origin | Should -Be @('Environment Production', 'Site Frankfurt')
             $layers.Profiles[1].Settings['domain'] | Should -Be 'eu.contoso.com'
             $layers.Profiles[0].Settings['mediaMode'] | Should -Be 'CredSsp'

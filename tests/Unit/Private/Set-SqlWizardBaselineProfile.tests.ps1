@@ -28,10 +28,9 @@ Describe 'Set-SqlWizardBaselineProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
     }
 
     It 'Feeds the baseline layer of the configuration merge' {
-        $version = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Baseline'
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; DefinitionId = $version.DefinitionId } -ScriptBlock {
-            param ($Data, $DefinitionId)
-            (Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -DefinitionId $DefinitionId).Baseline['errorLogCount'] | Should -Be 40
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            (Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId).Baseline['errorLogCount'] | Should -Be 40
         }
     }
 

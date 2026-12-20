@@ -41,10 +41,12 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $savesInput = $isAuthor -and $current -le 8
         $nodes = @($state.Nodes)
         $nodeCount = [Math]::Max(1, $nodes.Count)
+        # Step 1 offers one profile choice per layer of the customer (phase 2 plan P33).
+        $profileLayerIds = [string[]]@($state.ProfileLayers | ForEach-Object -Process { $_.Id })
         # While errors are shown, leaving a text field saves the step and checks it again, so fixed fields drop out of the list without Next.
         $recheckOnBlur = {
             if ($savesInput -and @($Session:SqlWizardErrors[$DefinitionId]).Count -gt 0) {
-                $recheck = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
+                $recheck = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds) -CurrentStep $current -Confirm:$false
                 $Session:SqlWizardErrors[$DefinitionId] = @($recheck.Errors)
                 Sync-UDElement -Id 'wizardErrors'
             }
@@ -113,7 +115,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     if ($wizardStep.Ready -and -not $isCurrent) {
                         New-UDLink -Underline 'none' -Children $stepContent -OnClick {
                             if ($savesInput) {
-                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $target -Confirm:$false
+                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds) -CurrentStep $target -Confirm:$false
                             }
                             $Session:SqlWizardStep[$DefinitionId] = $target
                             $Session:SqlWizardErrors[$DefinitionId] = @()
@@ -159,7 +161,31 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             & $fieldRow 'Definition name' { New-UDTypography -Text $state.Definition.Name -Variant 'body2' }
-                            & $fieldRow 'Profiles' { New-UDTypography -Text $(if ($state.Definition.ProfileSummary) { $state.Definition.ProfileSummary } else { 'none' }) -Variant 'body2' }
+                            if ($profileLayerIds.Count -eq 0) {
+                                & $fieldRow 'Profiles' { New-UDTypography -Text 'none' -Variant 'body2' } 'The customer has no profile layers yet; the baseline applies.'
+                            }
+                            for ($layerIndex = 0; $layerIndex -lt $profileLayerIds.Count; $layerIndex++) {
+                                $profileLayer = @($state.ProfileLayers)[$layerIndex]
+                                $chosenProfile = @($state.Layers.Profiles | Where-Object -FilterScript { $_.LayerId -eq $profileLayer.Id }) | Select-Object -First 1
+                                $chosenValue = if ($chosenProfile) { $chosenProfile.ProfileId } else { '(none)' }
+                                $layerNote = if ($layerIndex -eq 0) { 'Settings of a chosen profile apply over the baseline; a later layer wins over an earlier one.' }
+                                & $fieldRow $profileLayer.Name {
+                                    New-UDSelect -Id "wizard-profile-$($profileLayer.Id)" -Variant 'outlined' -FullWidth -Disabled:(-not $isAuthor) -DefaultValue $chosenValue -Option {
+                                        New-UDSelectOption -Name '(none)' -Value '(none)'
+                                        foreach ($layerProfile in @($profileLayer.Profiles)) {
+                                            New-UDSelectOption -Name $layerProfile.Name -Value $layerProfile.Id
+                                        }
+                                    } -OnChange {
+                                        # The side panel shows the chosen profiles, so the choice is saved at once.
+                                        $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
+                                        $profileChoice = @($stepInput['profiles'])
+                                        $profileChoice[$layerIndex] = $EventData
+                                        $stepInput['profiles'] = $profileChoice
+                                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $stepInput -CurrentStep 1 -Confirm:$false
+                                        Sync-UDElement -Id 'wizardBody'
+                                    }
+                                } $layerNote
+                            }
                             & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor) } 'DNS domain of the nodes'
 
                             & $sectionTitle 'Nodes'
@@ -195,7 +221,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-logicalCores" -Properties @{ value = [string]$facts.LogicalCores }
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-status" -Content { "Reachable - $($facts.OperatingSystem)" }
                                                             # Keep the facts at once and check the step again while errors are shown; the fields may not hold the new values yet, so they are set here.
-                                                            $lookupInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                                            $lookupInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
                                                             $lookupInput['nodes'][$nodeIndex]['ComputerName'] = $computerName
                                                             $lookupInput['nodes'][$nodeIndex]['MemoryGB'] = [string]$facts.MemoryGB
                                                             $lookupInput['nodes'][$nodeIndex]['LogicalCores'] = [string]$facts.LogicalCores
@@ -213,7 +239,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     }
                                                     if ($nodeCount -gt 1) {
                                                         New-UDButton -Text 'Remove' -Variant 'text' -Size 'small' -Color 'error' -OnClick {
-                                                            $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                                            $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
                                                             $stepInput['nodes'] = @(for ($other = 0; $other -lt $nodeCount; $other++) { if ($other -ne $nodeIndex) { $stepInput['nodes'][$other] } })
                                                             $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $stepInput -CurrentStep 1 -Confirm:$false
                                                             Sync-UDElement -Id 'wizardBody'
@@ -227,7 +253,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             if ($isAuthor) {
                                 New-UDButton -Text '+ Add node' -Variant 'text' -OnClick {
-                                    $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                    $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
                                     $stepInput['nodes'] = @($stepInput['nodes']) + @(@{})
                                     $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $stepInput -CurrentStep 1 -Confirm:$false
                                     Sync-UDElement -Id 'wizardBody'
@@ -848,7 +874,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDTypography -Text 'Profile layers applied' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
                                 $appliedLayers = @(
                                     @{ Name = 'Global baseline'; Note = 'company standards' }
-                                    foreach ($chosenProfile in @($state.Definition.Profiles)) {
+                                    foreach ($chosenProfile in @($state.Layers.Profiles)) {
                                         @{ Name = $chosenProfile.ProfileName; Note = "profile of the layer $($chosenProfile.LayerName)" }
                                     }
                                     @{ Name = $state.Definition.Name; Note = 'this definition' }
@@ -940,7 +966,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 $previous = @($wizardSteps | Where-Object -FilterScript { $_.Ready -and $_.Number -lt $current } | Select-Object -Last 1).Number
                 New-UDButton -Text 'Back' -Variant 'outlined' -Disabled:(-not $previous) -OnClick {
                     if ($savesInput) {
-                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $previous -Confirm:$false
+                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds) -CurrentStep $previous -Confirm:$false
                     }
                     $Session:SqlWizardStep[$DefinitionId] = $previous
                     $Session:SqlWizardErrors[$DefinitionId] = @()
@@ -953,7 +979,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 New-UDStack -Direction 'row' -Spacing 2 -Children {
                     if ($savesInput) {
                         New-UDButton -Text 'Save draft' -Variant 'outlined' -OnClick {
-                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
+                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds) -CurrentStep $current -Confirm:$false
                             $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
                             Show-UDToast -Message $(if ($result.Valid) { 'Draft saved.' } else { "Draft saved; step $current has $(@($result.Errors).Count) problem(s) to fix." })
                             Sync-UDElement -Id 'wizardBody'
@@ -975,7 +1001,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 return
                             }
 
-                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -NextStep $next -Confirm:$false
+                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds) -NextStep $next -Confirm:$false
                             if ($result.Valid) {
                                 $Session:SqlWizardStep[$DefinitionId] = $next
                                 $Session:SqlWizardErrors[$DefinitionId] = @()

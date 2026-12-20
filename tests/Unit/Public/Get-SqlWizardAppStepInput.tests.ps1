@@ -89,4 +89,14 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $configuration.optionalTools | Should -Be @('WhoIsActive')
         $configuration.installSsms | Should -BeTrue
     }
+
+    It 'Reads the profile choice of step 1 per layer, in layer order' {
+        $script:fields['wizard-profile-env'] = @{ value = 'prod-id' }
+        $script:fields['wizard-profile-app'] = @{ value = '(none)' }
+
+        $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount 1 -ProfileLayerId 'env', 'app'
+
+        $stepInput['profiles'] | Should -Be @('prod-id', '(none)')
+        (Get-SqlWizardAppStepInput -Step 1 -NodeCount 1).ContainsKey('profiles') | Should -BeFalse
+    }
 }

@@ -9,11 +9,15 @@ function Compare-SqlWizardDefinition {
         per change, as step 10 shows it: "+ name value" for an addition,
         "- name value" for a removal, and "~ name old -> new" for a change.
         Values are shown as compact JSON, so lists and accounts compare as a
-        whole. Returns nothing when both states are equal.
+        whole. When both states carry Layers (phase 2 plan P33), it also lists
+        a changed baseline setting ("~ baseline tcpPort 1433 -> 14330"), a
+        changed profile choice per layer ("~ profile Environment Prod -> Dev"),
+        and a changed setting of a profile chosen in both ("~ Environment Prod
+        maxDop 4 -> 8"). Returns nothing when both states are equal.
 
     .PARAMETER Previous
-        Earlier state with Topology, SqlVersion, Answers, and Nodes, usually
-        the latest saved version.
+        Earlier state with Topology, SqlVersion, Answers, Nodes, and optionally
+        Layers, usually the latest saved version.
 
     .PARAMETER Current
         Later state with the same properties, usually the user's draft.
@@ -97,6 +101,37 @@ function Compare-SqlWizardDefinition {
         }
         else {
             & $compare "node $name" (& $nodeText $oldNode) (& $nodeText $newNode)
+        }
+    }
+
+    if ($null -ne $Previous.Layers -and $null -ne $Current.Layers) {
+        $compareSettings = {
+            param ([string]$Prefix, $Old, $New)
+            $oldSettings = if ($Old -is [System.Collections.IDictionary]) { $Old } else { @{} }
+            $newSettings = if ($New -is [System.Collections.IDictionary]) { $New } else { @{} }
+            foreach ($key in @(@($oldSettings.Keys) + @($newSettings.Keys) | Sort-Object -Unique)) {
+                & $compare "$Prefix $key" $oldSettings[$key] $newSettings[$key]
+            }
+        }
+        & $compareSettings 'baseline' $Previous.Layers.Baseline $Current.Layers.Baseline
+
+        $oldProfiles = @($Previous.Layers.Profiles | Where-Object -FilterScript { $null -ne $_ })
+        $newProfiles = @($Current.Layers.Profiles | Where-Object -FilterScript { $null -ne $_ })
+        $layerNames = [System.Collections.Generic.List[string]]::new()
+        foreach ($layerName in @($oldProfiles.LayerName) + @($newProfiles.LayerName)) {
+            if ($layerName -and -not $layerNames.Contains($layerName)) {
+                $layerNames.Add($layerName)
+            }
+        }
+        foreach ($layerName in $layerNames) {
+            $oldProfile = $oldProfiles | Where-Object -FilterScript { $_.LayerName -eq $layerName } | Select-Object -First 1
+            $newProfile = $newProfiles | Where-Object -FilterScript { $_.LayerName -eq $layerName } | Select-Object -First 1
+            if ($oldProfile -and $newProfile -and $oldProfile.ProfileId -eq $newProfile.ProfileId) {
+                & $compareSettings "$layerName $($newProfile.ProfileName)" $oldProfile.Settings $newProfile.Settings
+            }
+            else {
+                & $compare "profile $layerName" $oldProfile.ProfileName $newProfile.ProfileName
+            }
         }
     }
 }

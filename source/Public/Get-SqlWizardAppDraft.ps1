@@ -11,7 +11,9 @@ function Get-SqlWizardAppDraft {
         starts from the latest saved version, or from defaults for a new
         definition (Standalone, the Engine feature, the default instance).
         Also returns the definition and the user's permission on it, Read or
-        Author. A definition the user cannot access is reported as not found.
+        Author, the chosen profiles (ProfileIds, Layers), and ProfileLayers:
+        the customer's layers in merge order with their profiles (Id, Name),
+        from which step 1 chooses at most one per layer (phase 2 plan P33). A definition the user cannot access is reported as not found.
 
     .PARAMETER DefinitionId
         ID of the install definition.
@@ -34,5 +36,13 @@ function Get-SqlWizardAppDraft {
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
-    Get-SqlWizardDraftState -Context $context -DefinitionId $DefinitionId
+    $state = Get-SqlWizardDraftState -Context $context -DefinitionId $DefinitionId
+    $profileLayers = @(foreach ($layer in Get-SqlWizardProfileLayer -Context $context -CustomerId $state.Definition.CustomerId) {
+            [pscustomobject]@{
+                Id       = $layer.Id
+                Name     = $layer.Name
+                Profiles = @(foreach ($layerProfile in @($layer.Profiles)) { [pscustomobject]@{ Id = $layerProfile.Id; Name = $layerProfile.Name } })
+            }
+        })
+    $state | Add-Member -NotePropertyName 'ProfileLayers' -NotePropertyValue $profileLayers -PassThru
 }

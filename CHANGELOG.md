@@ -41,7 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Environment Prod`. Migration `0007` turns environment profiles into the
   layer Environment and site profiles into the layer Site, keeps the
   definitions' choices, and moves the CredSSP media mode into the setting
-  `mediaMode`. The definitions list and step 1 show the chosen profiles.
+  `mediaMode`. Step 1 chooses one profile per layer, and the definitions
+  list shows the chosen profiles.
+- A saved definition version keeps a copy of the baseline and of its
+  profiles' settings (migration `0008`), so its package no longer changes
+  when a profile changes later; step 10 lists profile changes since the
+  latest version, and saving a new version picks them up.
 - Administration > Baseline profile page: the same editor with every
   setting, for PSU Administrators.
 - The customers page takes an optional Admin group when a customer is added

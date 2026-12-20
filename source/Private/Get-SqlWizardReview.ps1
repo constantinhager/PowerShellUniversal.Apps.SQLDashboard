@@ -6,13 +6,14 @@ function Get-SqlWizardReview {
     .DESCRIPTION
         Checks the user's draft of an install definition as a whole, the way
         saving a version does, and then checks the settings of every node after
-        the baseline, environment, and site profiles are merged in, the way
-        generating a package does. Returns the errors (Step, Field, Message),
+        the baseline and the chosen profiles are merged in with their current
+        settings, the way the next saved version keeps them. Returns the errors (Step, Field, Message),
         a list of policy checks with the result Passed, Warning, or Failed,
         the effective settings per node with the layer each value comes from,
         the same settings grouped by wizard step as readable text (Sections,
         from Get-SqlWizardReviewSection), and the changes since the latest
-        saved version. CanSave is true when
+        saved version, including a changed profile choice and profile values
+        that changed since that version was saved. CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
         customer.
@@ -50,7 +51,7 @@ function Get-SqlWizardReview {
 
     $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.Answers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
 
-    $layers = Get-SqlWizardDefinitionLayer -Context $Context -DefinitionId $DefinitionId
+    $layers = $state.Layers
     $configurations = @(foreach ($node in $state.Nodes) {
             $mergeParameters = @{
                 Baseline     = $layers.Baseline
@@ -89,7 +90,7 @@ function Get-SqlWizardReview {
     }
     & $addCheck 'Answers of steps 1 to 8' $(if ($draftErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($draftErrors.Count) { "$($draftErrors.Count) error(s)" })
     if ($draftErrors.Count -eq 0) {
-        & $addCheck 'Settings per node after baseline, environment, and site profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
+        & $addCheck 'Settings per node after the baseline and the chosen profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
     }
 
     foreach ($configuration in $configurations) {
@@ -135,6 +136,7 @@ function Get-SqlWizardReview {
                 Topology   = $previous.Topology
                 SqlVersion = $previous.SqlVersion
                 Answers    = $previous.Answers
+                Layers     = $previous.Layers
                 Nodes      = @(foreach ($node in $previous.Nodes) {
                         @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
                     })
