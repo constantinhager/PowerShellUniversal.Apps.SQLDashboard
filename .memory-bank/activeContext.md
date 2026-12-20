@@ -9,6 +9,15 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP10 look): owner chose from six HTML mockups (scratchpad
+mock2, rendered with headless Edge): profile values look A (lock tag with
+the profile name next to each field via fieldRow/optionRow -Setting and
+$lockTag/$lockedBy; one slim count line per step; step 1 override box
+as old crossed out -> new + tag) and review look C (counts + side by side
+table). Compare-SqlWizardDefinition -Detail returns SqlWizard.Change
+records (Kind, Name, Label, Before, After, From, Note) comparing answers
+after profiles; review adds ChangeDetails and LatestSavedAt; text lines
+(Changes) still drive HasChanges/CanSave.
 2026-12-20 (WP10 slice 3, owner LAB check): step 3 failed: Prod tcpPort
 5000 and installSsms true did not apply to SQL-LAB-Contoso-01, because the
 definition stored its own tcpPort 1433 and an unticked installSsms=false

@@ -13,7 +13,9 @@ function Get-SqlWizardReview {
         the same settings grouped by wizard step as readable text (Sections,
         from Get-SqlWizardReviewSection), and the changes since the latest
         saved version, including a changed profile choice and profile values
-        that changed since that version was saved. CanSave is true when
+        that changed since that version was saved: as text lines (Changes) and
+        as records for the side by side table (ChangeDetails, with
+        LatestSavedAt, the time the latest version was saved). CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
         customer.
@@ -131,17 +133,22 @@ function Get-SqlWizardReview {
     $previous = if ($latestVersion -gt 0) {
         Get-SqlWizardDefinitionVersion -Context $Context -DefinitionId $DefinitionId -Version $latestVersion
     }
-    $changes = @(if ($previous) {
-            $previousState = [pscustomobject]@{
-                Topology   = $previous.Topology
-                SqlVersion = $previous.SqlVersion
-                Answers    = $previous.Answers
-                Layers     = $previous.Layers
-                Nodes      = @(foreach ($node in $previous.Nodes) {
-                        @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
-                    })
-            }
+    $previousState = if ($previous) {
+        [pscustomobject]@{
+            Topology   = $previous.Topology
+            SqlVersion = $previous.SqlVersion
+            Answers    = $previous.Answers
+            Layers     = $previous.Layers
+            Nodes      = @(foreach ($node in $previous.Nodes) {
+                    @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
+                })
+        }
+    }
+    $changes = @(if ($previousState) {
             Compare-SqlWizardDefinition -Previous $previousState -Current $state
+        })
+    $changeDetails = @(if ($previousState) {
+            Compare-SqlWizardDefinition -Previous $previousState -Current $state -Detail
         })
 
     $errors = @($draftErrors) + @($nodeErrors)
@@ -156,6 +163,8 @@ function Get-SqlWizardReview {
         Configurations = $configurations
         Sections       = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
         Changes        = $changes
+        ChangeDetails  = $changeDetails
+        LatestSavedAt  = $(if ($previous) { $previous.CreatedAt })
         HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
         CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
     }

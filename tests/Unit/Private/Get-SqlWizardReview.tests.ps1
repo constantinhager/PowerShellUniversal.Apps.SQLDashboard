@@ -47,6 +47,11 @@ Describe 'Get-SqlWizardReview' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $readerReview = Invoke-TestReview -Context $script:data.ContosoReader -DefinitionId $script:version.DefinitionId
 
         $review.Changes | Should -Be '+ maxDop 4'
+        $review.ChangeDetails.Count | Should -Be 1
+        $review.ChangeDetails[0].Kind | Should -Be 'Added'
+        $review.ChangeDetails[0].Label | Should -Be 'Max degree of parallelism'
+        $review.ChangeDetails[0].After | Should -Be '4'
+        $review.LatestSavedAt | Should -Not -BeNullOrEmpty
         $review.CanSave | Should -BeTrue
         $readerReview.CanSave | Should -BeFalse
     }

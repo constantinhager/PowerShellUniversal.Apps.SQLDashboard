@@ -439,3 +439,5 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   because definition values won. Decision: profiles always win; wizard
   fields a profile sets are read-only; step 1 cleanup button removes the
   definition's overridden own values. 1635 tests; LAB deployed.
+- 2026-12-20: WP10 look: owner picked mockups A (lock tag per field) and C
+  (side by side changes in step 10); built with Compare -Detail records.

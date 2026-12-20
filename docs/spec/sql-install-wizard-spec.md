@@ -465,8 +465,14 @@ parameters.
 
 #### Step 10: Review and validate
 
-Policy and topology checks, the diff to the previous draft, and all
-prerequisite requests with their verification status. The effective settings
+Policy and topology checks, the changes since the latest saved version, and
+all prerequisite requests with their verification status. The changes show
+counts (changed, added, removed) and a table with the saved version and the
+draft side by side: one row per setting with a readable label, the changed
+cells coloured, and a tag for where the new value comes from (Definition,
+Baseline, or a profile such as Environment Prod). A value a chosen profile
+sets is compared after the profile applies; an own value that a profile
+overrides in both shows as an own value with a note. The effective settings
 after the profile merge are grouped by wizard step, one card per step with a
 link back to it. Values read as words (for example "Virtual account", "Yes",
 "2048 MB"), not as JSON; each node gets a column, a value shared by all nodes
@@ -747,9 +753,11 @@ CredSSP). The customer's Admin role manages the layers: add one at the end,
 rename it, move it up or down, and remove it while it holds no profiles.
 Step 1 offers one choice per layer, `(none)` included. A field whose setting
 a chosen profile sets is read-only in the wizard and shows the profile's
-value and name. A value the definition stored itself before stays stored but
-has no effect; step 1 lists such values, and **Use the profile values**
-removes them from the draft. A saved version
+value, with a lock tag naming the profile next to the field; one line at the
+top of the step counts such values. A value the definition stored itself
+before stays stored but has no effect; step 1 lists such values as the own
+value crossed out, the profile value, and the profile's tag, and **Use the
+profile values** removes them from the draft. A saved version
 keeps a copy of the baseline and of its profiles' settings, so its package
 stays the same when a profile changes later (rule W4); step 10 lists such a
 change, and the next saved version picks it up.

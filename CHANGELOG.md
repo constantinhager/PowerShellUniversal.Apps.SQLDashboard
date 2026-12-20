@@ -51,6 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profiles' settings (migration `0008`), so its package no longer changes
   when a profile changes later; step 10 lists profile changes since the
   latest version, and saving a new version picks them up.
+- Easier to read profile values and changes (owner's choice from mockups):
+  a wizard field that a chosen profile sets shows a lock tag with the
+  profile's name instead of a list at the top of the step, and step 1 shows
+  an overridden own value crossed out next to the profile value. Step 10
+  shows the changes since the latest version as counts and a side by side
+  table with readable labels and values and the source of each new value,
+  instead of a list of text lines.
 - Administration > Baseline profile page: the same editor with every
   setting, for PSU Administrators.
 - The customers page takes an optional Admin group when a customer is added
