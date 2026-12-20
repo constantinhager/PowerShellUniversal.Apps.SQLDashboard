@@ -10,7 +10,10 @@ function Get-SqlWizardAppProfileEditor {
         P33). Each field carries the value the profile sets, if any, and for
         a profile the value of the baseline. What the other layers add
         depends on the profiles a definition chooses, so the editor does not
-        show it. CanEdit tells whether the caller may save: a PSU
+        show it. Each field also carries the policy rule types it allows and
+        the rules the profile stores for it (Rules, by type; plan P34), and
+        step 8 ends with the computed field memoryLeftMB (Kind Computed),
+        which takes only a minimum rule. CanEdit tells whether the caller may save: a PSU
         Administrator, or for a customer's profile the role <Customer>-Admin
         (plan P30). A profile of a customer the caller has no role for, or of
         a deactivated customer, is not found.
@@ -45,13 +48,15 @@ function Get-SqlWizardAppProfileEditor {
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
-    $baselineSettings = (Get-SqlWizardBaselineProfile -Context $context).Settings
+    $baselineProfile = Get-SqlWizardBaselineProfile -Context $context
+    $baselineSettings = $baselineProfile.Settings
 
     if ($Kind -eq 'Baseline') {
         $name = 'Baseline'
         $layerName = ''
         $path = 'Administration > Baseline profile'
         $settings = $baselineSettings
+        $policies = @($baselineProfile.Policies)
         $canEdit = [bool]$context.IsAdministrator
         $customerId = ''
     }
@@ -66,10 +71,25 @@ function Get-SqlWizardAppProfileEditor {
         $name = $target.Name
         $layerName = $target.LayerName
         $settings = $target.Settings
+        $policies = @($target.Policies)
         $customerId = $target.CustomerId
         $path = "Profiles > $($target.CustomerName) > $layerName > $name"
         $customer = Get-SqlWizardCustomer -Context $context | Where-Object -Property Id -EQ $customerId | Select-Object -First 1
         $canEdit = [bool]$customer.CanAdminister
+    }
+
+    # The stored rules by setting and type, so each field shows its own (plan P34).
+    $rulesBySetting = @{}
+    foreach ($rule in @($policies | Where-Object -FilterScript { $null -ne $_ })) {
+        $settingName = [string]$rule['setting']
+        if (-not $rulesBySetting.ContainsKey($settingName)) {
+            $rulesBySetting[$settingName] = @{}
+        }
+        $rulesBySetting[$settingName][[string]$rule['type']] = $rule
+    }
+    $policyTypes = @{}
+    foreach ($entry in Get-SqlWizardPolicyCatalog) {
+        $policyTypes[$entry.Name] = $entry
     }
 
     $fields = foreach ($setting in Get-SqlWizardProfileSettingCatalog) {
@@ -85,8 +105,32 @@ function Get-SqlWizardAppProfileEditor {
                     Value         = $settings[$setting.Name]
                     Inherited     = [string]$inherited
                     InheritedFrom = $inheritedFrom
+                    PolicyTypes   = [string[]]$policyTypes[$setting.Name].Types
+                    PolicyChoices = [string[]]$policyTypes[$setting.Name].Choices
+                    Rules         = $(if ($rulesBySetting.ContainsKey($setting.Name)) { $rulesBySetting[$setting.Name] } else { @{} })
                 }) -PassThru
     }
+    $memoryStep = @($fields | Where-Object -Property Step -EQ 8 | Select-Object -First 1)
+    $fields = @(
+        $fields | Where-Object -Property Step -LE 8
+        [pscustomobject]@{
+            Step          = 8
+            StepTitle     = $(if ($memoryStep) { $memoryStep[0].StepTitle } else { 'Memory' })
+            Name          = 'memoryLeftMB'
+            Label         = 'Memory left for Windows'
+            Help          = 'Computed per node: the node''s memory minus max server memory. A minimum keeps enough memory for Windows and other services.'
+            Kind          = 'Computed'
+            Choices       = [string[]]@()
+            IsSet         = $false
+            Value         = $null
+            Inherited     = ''
+            InheritedFrom = ''
+            PolicyTypes   = [string[]]@('Range')
+            PolicyChoices = [string[]]@()
+            Rules         = $(if ($rulesBySetting.ContainsKey('memoryLeftMB')) { $rulesBySetting['memoryLeftMB'] } else { @{} })
+        }
+        $fields | Where-Object -Property Step -GT 8
+    )
 
     [pscustomobject]@{
         PSTypeName = 'SqlWizard.ProfileEditor'
@@ -98,6 +142,7 @@ function Get-SqlWizardAppProfileEditor {
         Path       = $path
         CanEdit    = $canEdit
         SetCount   = @($fields | Where-Object -Property IsSet).Count
+        RuleCount  = @($policies | Where-Object -FilterScript { $null -ne $_ }).Count
         Fields     = @($fields)
     }
 }

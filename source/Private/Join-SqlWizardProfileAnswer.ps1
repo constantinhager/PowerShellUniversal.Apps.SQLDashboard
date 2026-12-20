@@ -9,6 +9,9 @@ function Join-SqlWizardProfileAnswer {
         settings of the chosen profiles applied, a later layer over an
         earlier one, as the wizard shows and validates them. Only wizard
         answers are applied; the profile setting mediaMode is not an answer.
+        A Lock rule of the baseline (Layers.BaselinePolicies, plan P34)
+        applies its value the same way, with the origin Baseline, before the
+        chosen profiles.
         With -Detail it returns instead one record per profile setting:
         Name, Label, Step, Value, and Origin (for example Environment Prod),
         plus DefinitionValue and Overridden when the definition stores its
@@ -50,6 +53,13 @@ function Join-SqlWizardProfileAnswer {
     )
 
     $profileSettings = [ordered]@{}
+    # A lock of the baseline keeps its value against the definition, like a profile value; a chosen profile that sets the
+    # setting still wins and breaks the lock, which the policy check reports (plan P34).
+    foreach ($rule in @($Layers.BaselinePolicies | Where-Object -FilterScript { $null -ne $_ })) {
+        if ([string]$rule['type'] -eq 'Lock' -and $null -ne $rule['value']) {
+            $profileSettings[[string]$rule['setting']] = @{ Value = $rule['value']; Origin = 'Baseline' }
+        }
+    }
     foreach ($chosenProfile in @($Layers.Profiles | Where-Object -FilterScript { $null -ne $_ })) {
         $settings = if ($chosenProfile.Settings -is [System.Collections.IDictionary]) { $chosenProfile.Settings } else { @{} }
         foreach ($name in @($settings.Keys)) {

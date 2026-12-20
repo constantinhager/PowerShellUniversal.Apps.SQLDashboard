@@ -113,7 +113,7 @@ Describe 'Set-SqlWizardProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
             param ($Data, $Ids)
             { Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -Policy @(@{ setting = 'collation'; type = 'Lock' }) -Confirm:$false } | Should -Throw -ExceptionType ([System.ArgumentException]) -ExpectedMessage '*set Collation first*'
-            @((Get-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev).Policies).Count | Should -Be 1
+            @((Get-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev).Policies | ForEach-Object -Process { $_['type'] }) | Should -Be @('Range')
         }
     }
 }

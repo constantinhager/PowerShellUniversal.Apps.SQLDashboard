@@ -9,6 +9,24 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20 (WP11 slice 2, UI): editor fields carry PolicyTypes,
+PolicyChoices, Rules (by type); a pseudo field memoryLeftMB (Kind
+Computed) closes step 8. Show-SqlWizardAppProfileEditor draws the Locked
+switch (profileSetting-<name>-lock) and either the rule box
+(Show-SqlWizardAppPolicyRuleBox, IDs profileSetting-<name>-rule-<Type>,
+-min/-max/-values/-reason) or a + Rule button that draws it with
+Set-UDElement; Get-SqlWizardAppProfileEditorPolicy reads them (an element
+not drawn reads empty); Set-SqlWizardAppProfileSetting -Policy passes
+them on. Join-SqlWizardProfileAnswer applies baseline Lock values before
+the profiles (origin Baseline), so the wizard shows them read-only and
+versions store them. Wizard: $ruleHints chips (Rule: ... (Origin)) in
+fieldRow/optionRow, $isForbidden greys out radios/options and unticked
+check boxes. Step 10 violations table grouped by rule and value; step 11
+alert, Generate disabled without changes and with violations. Lesson:
+New-UDTextbox has no -Size (the test stand-ins mirror real signatures,
+check with psulocal command_help). 1762 tests. Next: deploy, owner LAB
+check (Prod forbids Mixed: spec criterion 4).
+
 2026-12-20 (WP11 slice 1, after WP10 was accepted on LAB by the owner):
 policies per plan P34. Rules live in a JSON column Policies on
 BaselineProfile and Profile (migration 0009), shape {setting, type

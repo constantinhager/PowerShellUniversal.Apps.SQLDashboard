@@ -50,7 +50,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $editor.Path | Should -Be 'Profiles > Contoso > Environment > Prod'
         $editor.CanEdit | Should -BeTrue
         $editor.CustomerId | Should -Be $script:data.ContosoId
-        $editor.Fields.Count | Should -Be 31
+        $editor.Fields.Count | Should -Be 32
         $editor.SetCount | Should -Be 2
         $maxDop = $editor.Fields | Where-Object -Property Name -EQ 'maxDop'
         $maxDop.IsSet | Should -BeTrue
@@ -58,6 +58,10 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $tcpPort = $editor.Fields | Where-Object -Property Name -EQ 'tcpPort'
         $tcpPort.IsSet | Should -BeFalse
         $tcpPort.Inherited | Should -Be '1433'
+        $tcpPort.PolicyTypes | Should -Be @('Lock', 'Range', 'Required')
+        $memory = $editor.Fields | Where-Object -Property Name -EQ 'memoryLeftMB'
+        $memory.Kind | Should -Be 'Computed'
+        $memory.Step | Should -Be 8
         $tcpPort.InheritedFrom | Should -Be 'baseline'
     }
 
@@ -81,7 +85,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
     ) {
         $editor = Get-SqlWizardAppProfileEditor -Kind Baseline
 
-        $editor.Fields.Count | Should -Be 31
+        $editor.Fields.Count | Should -Be 32
         $editor.SetCount | Should -Be 2
         $editor.CanEdit | Should -Be $CanEdit
         @($editor.Fields | Where-Object -Property Inherited) | Should -BeNullOrEmpty

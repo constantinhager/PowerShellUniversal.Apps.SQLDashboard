@@ -14,7 +14,8 @@ function Set-SqlWizardAppProfileSetting {
         which every profile offers (phase 2 plan P33). The values must pass
         the wizard's check of those answers. The baseline needs the PSU role
         Administrator; a customer's profile the customer's Admin role or the
-        PSU role Administrator (plan P30).
+        PSU role Administrator (plan P30). With -Policy the profile's rules are
+        replaced in the same step (plan P34); without it the stored rules stay.
 
     .PARAMETER Kind
         Baseline for the baseline of the service, Profile for a profile of a
@@ -36,6 +37,10 @@ function Set-SqlWizardAppProfileSetting {
         The fields of the profile editor, by setting name, as
         Get-SqlWizardAppProfileEditorInput reads them. An empty field
         removes its setting.
+
+    .PARAMETER Policy
+        The rules of the profile, as Get-SqlWizardAppProfileEditorPolicy
+        reads them from the editor; they replace the stored rules.
 
     .EXAMPLE
         Set-SqlWizardAppProfileSetting -Kind Profile -Id $profile.Id -Name 'maxDop' -Value '8'
@@ -74,7 +79,12 @@ function Set-SqlWizardAppProfileSetting {
         [Parameter(Mandatory, ParameterSetName = 'Many')]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $Values
+        $Values,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [System.Object[]]
+        $Policy
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
@@ -133,10 +143,14 @@ function Set-SqlWizardAppProfileSetting {
     if (-not $PSCmdlet.ShouldProcess($targetName, $action)) {
         return
     }
+    $write = @{ Context = $context; Settings = $updated; Confirm = $false }
+    if ($PSBoundParameters.ContainsKey('Policy')) {
+        $write['Policy'] = @($Policy)
+    }
     if ($Kind -eq 'Baseline') {
-        Set-SqlWizardBaselineProfile -Context $context -Settings $updated -Confirm:$false
+        Set-SqlWizardBaselineProfile @write
     }
     else {
-        Set-SqlWizardProfile -Context $context -Id $Id -Settings $updated -Confirm:$false
+        Set-SqlWizardProfile -Id $Id @write
     }
 }

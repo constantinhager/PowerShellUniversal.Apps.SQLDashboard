@@ -764,6 +764,18 @@ blocks saving a version and **Generate**; a draft can always be saved. Rules
 on the AG replicas and on the support dates of SQL Server versions come
 later.
 
+The profile editor shows a **Locked** switch next to each value and a
+**+ Rule** link that opens the rule box of the setting: one row per rule
+type the setting allows, each with its inputs and the optional reason.
+Step 8 of the editor ends with *Memory left for Windows*, which takes a
+minimum. One Save writes the values and the rules. A lock of the baseline
+works like a value a chosen profile sets: the wizard shows the field
+read-only with the tag Baseline, and the definition's own value has no
+effect. Next to a field the wizard shows the other rules that apply, such
+as `Rule: 1 to 8 (Environment Prod)`, and greys out forbidden choices.
+Step 10 lists every violation with the nodes, the setting, the value and
+the layer it comes from, and the rule with its layer and reason.
+
 Every profile, and the baseline, offers every setting of the wizard, plus
 the setup media access `mediaMode` (copy to the node, the default, or
 CredSSP). The customer's Admin role manages the layers: add one at the end,

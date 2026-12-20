@@ -51,6 +51,29 @@ Describe 'Join-SqlWizardProfileAnswer' -Tag 'Unit' {
         $detail.Count | Should -Be 3
     }
 
+    It 'Applies a lock of the baseline over the definition with the origin Baseline, before the profiles' {
+        $layers = [pscustomobject]@{
+            Baseline         = @{ collation = 'SQL_Latin1_General_CP1_CI_AS'; tcpPort = 1433 }
+            BaselinePolicies = @(@{ setting = 'collation'; type = 'Lock'; value = 'SQL_Latin1_General_CP1_CI_AS' }, @{ setting = 'tcpPort'; type = 'Lock'; value = 1433 }, @{ setting = 'maxDop'; type = 'Range'; max = 8 })
+            Profiles         = @([pscustomobject]@{ Origin = 'Environment Prod'; Settings = @{ tcpPort = 5000 } })
+        }
+        $result = InModuleScope -ModuleName $script:moduleName -Parameters @{ Answers = $script:answers; Layers = $layers } -ScriptBlock {
+            param ($Answers, $Layers)
+            @{
+                Joined = Join-SqlWizardProfileAnswer -Answers $Answers -Layers $Layers
+                Detail = @(Join-SqlWizardProfileAnswer -Answers $Answers -Layers $Layers -Detail)
+            }
+        }
+
+        $result.Joined['collation'] | Should -Be 'SQL_Latin1_General_CP1_CI_AS'
+        $result.Joined['tcpPort'] | Should -Be 5000
+        $collation = $result.Detail | Where-Object -Property Name -EQ 'collation'
+        $collation.Origin | Should -Be 'Baseline'
+        $collation.Overridden | Should -BeTrue
+        ($result.Detail | Where-Object -Property Name -EQ 'tcpPort').Origin | Should -Be 'Environment Prod'
+        @($result.Detail | Where-Object -Property Name -EQ 'maxDop') | Should -BeNullOrEmpty
+    }
+
     It 'Returns the answers unchanged when no profile is chosen' {
         $joined = InModuleScope -ModuleName $script:moduleName -Parameters @{ Answers = $script:answers } -ScriptBlock {
             param ($Answers)

@@ -105,6 +105,24 @@ Describe 'Set-SqlWizardAppProfileSetting' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $changed.Settings.ContainsKey('optionalTools') | Should -BeTrue
     }
 
+    It 'Saves the rules of the editor with the fields and keeps them when no rules are passed' {
+        $User = 'erin'
+        $Roles = @('SqlWizard-User', 'Contoso-Admin')
+
+        $changed = Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Values @{ tcpPort = '1500' } -Policy @(@{ setting = 'tcpPort'; type = 'Lock'; reason = 'Firewall rule' }, @{ setting = 'authenticationMode'; type = 'Forbidden'; values = @('Mixed') }) -Confirm:$false
+        $lock = $changed.Policies | Where-Object -FilterScript { $_['type'] -eq 'Lock' }
+        $lock['value'] | Should -Be 1500
+        $lock['reason'] | Should -Be 'Firewall rule'
+
+        $kept = Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Name 'tcpPort' -Value '1600' -Confirm:$false
+        @($kept.Policies).Count | Should -Be 2
+        ($kept.Policies | Where-Object -FilterScript { $_['type'] -eq 'Lock' })['value'] | Should -Be 1600
+
+        { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Values @{} -Policy @(@{ setting = 'maxDop'; type = 'Range' }) -Confirm:$false } | Should -Throw -ExceptionType ([System.ArgumentException])
+        $cleared = Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Values @{} -Policy @() -Confirm:$false
+        @($cleared.Policies).Count | Should -Be 0
+    }
+
     It 'Refuses a setting no profile offers and changes nothing' {
         $User = 'erin'
         $Roles = @('SqlWizard-User', 'Contoso-Admin')

@@ -10,10 +10,15 @@ function Show-SqlWizardAppProfileEditor {
         one-line explanation (phase 2 plan P16, P33). An empty field leaves
         the setting to the other layers; a yes-or-no setting offers Yes, No,
         and Inherit; a list of fixed choices offers (none) to set an empty
-        list. Save reads
-        every field with Get-SqlWizardAppProfileEditorInput and writes them
-        in one step with Set-SqlWizardAppProfileSetting -Values, which checks
-        the values as the wizard does. A caller who may not edit sees the
+        list. Next to a value sits the Locked switch, which keeps the value
+        the profile sets; + Rule opens the rule box of the setting
+        (Show-SqlWizardAppPolicyRuleBox), and a setting with rules shows it
+        from the start. Step 8 ends with the computed memory left for Windows,
+        which takes only a minimum (plan P34). Save reads every field with
+        Get-SqlWizardAppProfileEditorInput and every rule with
+        Get-SqlWizardAppProfileEditorPolicy and writes them in one step with
+        Set-SqlWizardAppProfileSetting -Values -Policy, which checks the
+        values as the wizard does and the rules with Test-SqlWizardPolicyRule. A caller who may not edit sees the
         fields disabled and no Save button. The function exists so that the
         click handlers, which PowerShell Universal runs in another runspace,
         can reach it as a module command.
@@ -77,7 +82,10 @@ function Show-SqlWizardAppProfileEditor {
                 New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
                     New-UDTypography -Text $editorTitle -Variant 'h5'
                     New-UDChip -Label $kindLabel -Size 'small' -Variant 'outlined'
-                    New-UDChip -Label "$($Editor.SetCount) of $($fields.Count) set" -Size 'small' -Color 'primary' -Variant 'outlined'
+                    New-UDChip -Label "$($Editor.SetCount) of $(@($fields | Where-Object -Property Kind -NE 'Computed').Count) set" -Size 'small' -Color 'primary' -Variant 'outlined'
+                    if ($Editor.RuleCount -gt 0) {
+                        New-UDChip -Label "$($Editor.RuleCount) rule(s)" -Size 'small' -Variant 'outlined' -Icon (New-UDIcon -Icon 'Lock')
+                    }
                     if (-not $canEdit) {
                         New-UDChip -Label 'View only' -Size 'small' -Variant 'outlined'
                     }
@@ -92,7 +100,8 @@ function Show-SqlWizardAppProfileEditor {
                     New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
                         try {
                             $values = Get-SqlWizardAppProfileEditorInput
-                            $null = Set-SqlWizardAppProfileSetting -Kind $editorKind -Id $editorId -Values $values -Confirm:$false
+                            $policy = @(Get-SqlWizardAppProfileEditorPolicy)
+                            $null = Set-SqlWizardAppProfileSetting -Kind $editorKind -Id $editorId -Values $values -Policy $policy -Confirm:$false
                             Show-UDToast -Message "Saved the settings of $editorName."
                             if ($BackUrl) {
                                 Invoke-UDRedirect -Url $BackUrl
@@ -126,6 +135,9 @@ function Show-SqlWizardAppProfileEditor {
                     }
                     New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
                         switch ($field.Kind) {
+                            'Computed' {
+                                New-UDTypography -Text 'Computed per node' -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
+                            }
                             'Boolean' {
                                 $selected = if (-not $field.IsSet) { 'Inherit' } elseif ([bool]$value) { 'Yes' } else { 'No' }
                                 New-UDRadioGroup -Id $fieldId -Value $selected -Disabled:(-not $canEdit) -Sx @{ flexDirection = 'row' } -Children {
@@ -198,6 +210,29 @@ function Show-SqlWizardAppProfileEditor {
                         }
                         if ($field.Inherited) {
                             New-UDTypography -Text "$($field.InheritedFrom): $($field.Inherited)" -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '4px' }
+                        }
+
+                        # Rules of the setting (plan P34): Lock as a switch next to the value, the others in the rule box.
+                        $fieldRules = if ($field.Rules -is [System.Collections.IDictionary]) { $field.Rules } else { @{} }
+                        $isLocked = $fieldRules.Contains('Lock')
+                        if ('Lock' -in @($field.PolicyTypes) -and ($canEdit -or $isLocked)) {
+                            New-UDSwitch -Id "$fieldId-lock" -Label 'Locked: later layers and definitions keep this value' -Size 'small' -Checked $isLocked -Disabled:(-not $canEdit)
+                        }
+                        $hasBox = @($fieldRules.Keys | Where-Object -FilterScript { $_ -ne 'Lock' }).Count -gt 0 -or ($isLocked -and $fieldRules['Lock']['reason'])
+                        $ruleField = $field
+                        $ruleBoxId = "$fieldId-rules"
+                        New-UDElement -Tag 'div' -Id $ruleBoxId -Content {
+                            if (@($ruleField.PolicyTypes | Where-Object -FilterScript { $_ }).Count -eq 0) {
+                                return
+                            }
+                            if ($hasBox) {
+                                Show-SqlWizardAppPolicyRuleBox -Field $ruleField -Disabled:(-not $canEdit)
+                            }
+                            elseif ($canEdit) {
+                                New-UDButton -Text '+ Rule' -Variant 'text' -Size 'small' -OnClick {
+                                    Set-UDElement -Id $ruleBoxId -Content { Show-SqlWizardAppPolicyRuleBox -Field $ruleField }
+                                }
+                            }
                         }
                     }
                     New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {

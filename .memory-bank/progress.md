@@ -451,3 +451,7 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-20: WP11 slice 1: migration 0009 (Policies columns), catalog,
   rule check and normalizer, violation engine, review Violations and
   CanSave, version save and package refuse violations. 1740 tests.
+- 2026-12-20: WP11 slice 2 (UI): editor Locked switch and rule box,
+  memory left for Windows, step 10 violations table, Generate blocked,
+  wizard hints and greyed-out forbidden choices, baseline locks applied
+  like profile values. 1762 tests.

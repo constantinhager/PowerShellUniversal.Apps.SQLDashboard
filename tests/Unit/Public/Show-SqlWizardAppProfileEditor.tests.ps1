@@ -12,14 +12,17 @@ BeforeAll {
         'New-UDStack'        = { param ($Direction, $Spacing, $AlignItems, $JustifyContent, [switch]$FullWidth, $Children) }
         'New-UDGrid'         = { param ([switch]$Container, [switch]$Item, $Spacing, $AlignItems, $ExtraSmallSize, $MediumSize, $Style, $Children) }
         'New-UDTypography'   = { param ($Text, $Variant, $Sx) }
-        'New-UDChip'         = { param ($Label, $Size, $Variant, $Color) }
-        'New-UDButton'       = { param ($Text, $Variant, $OnClick) }
+        'New-UDChip'         = { param ($Label, $Size, $Variant, $Color, $Icon) }
+        'New-UDButton'       = { param ($Text, $Variant, $Size, $OnClick) }
+        'New-UDSwitch'       = { param ($Id, $Label, $Size, $Checked, [switch]$Disabled) }
+        'New-UDCheckBox'     = { param ($Id, $Label, $Checked, [switch]$Disabled) }
+        'New-UDIcon'         = { param ($Icon, $Size) }
         'New-UDRadioGroup'   = { param ($Id, $Value, [switch]$Disabled, $Sx, $Children) }
         'New-UDRadio'        = { param ($Label, $Value) }
-        'New-UDSelect'       = { param ($Id, $Variant, [switch]$FullWidth, [switch]$Multiple, [switch]$Checkbox, [switch]$Disabled, $DefaultValue, $Option, $OnChange) }
+        'New-UDSelect'       = { param ($Id, $Variant, [switch]$FullWidth, [switch]$Multiple, [switch]$Checkbox, [switch]$Disabled, $DefaultValue, $Sx, $Option, $OnChange) }
         'New-UDElement'      = { param ($Tag, $Id, $Attributes, $Content) }
         'New-UDSelectOption' = { param ($Name, $Value) }
-        'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value) }
+        'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value, $Sx) }
     }
     $script:mocks = [ordered]@{
         'New-UDCard'         = { & $Content }
@@ -28,6 +31,9 @@ BeforeAll {
         'New-UDTypography'   = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Typography'; Text = $Text }) }
         'New-UDChip'         = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Chip'; Text = $Label }) }
         'New-UDButton'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Button'; Text = $Text }) }
+        'New-UDSwitch'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Switch'; Id = $Id; Value = $Checked; Disabled = [bool]$Disabled }) }
+        'New-UDCheckBox'     = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'CheckBox'; Id = $Id; Value = $Checked; Disabled = [bool]$Disabled }) }
+        'New-UDIcon'         = { }
         'New-UDRadioGroup'   = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'RadioGroup'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
         'New-UDRadio'        = { }
         'New-UDSelect'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Select'; Id = $Id; Value = $DefaultValue; Options = @(& $Option); Disabled = [bool]$Disabled }) }
@@ -164,5 +170,30 @@ Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
         Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -RefreshId 'baselineView'
 
         @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Button').Text | Should -Be @('Save')
+    }
+
+    It 'Shows the Locked switch and the rule box of a setting with rules, and + Rule for one without' {
+        $editor = New-TestEditor -CanEdit $true
+        foreach ($field in $editor.Fields) {
+            $field | Add-Member -NotePropertyMembers @{ PolicyTypes = [string[]]@(); PolicyChoices = [string[]]@(); Rules = @{} }
+        }
+        $tcpPort = $editor.Fields | Where-Object -Property Name -EQ 'tcpPort'
+        $tcpPort.PolicyTypes = [string[]]@('Lock', 'Range', 'Required')
+        $tcpPort.Rules = @{ Lock = @{ setting = 'tcpPort'; type = 'Lock'; value = 1500 }; Range = @{ setting = 'tcpPort'; type = 'Range'; min = 1024 } }
+        ($editor.Fields | Where-Object -Property Name -EQ 'edition').PolicyTypes = [string[]]@('Lock', 'Required', 'Forbidden')
+
+        Show-SqlWizardAppProfileEditor -Editor $editor -BackUrl '/profiles'
+
+        $controls = @{}
+        foreach ($control in $global:SqlWizardTestControls | Where-Object -Property Id) {
+            $controls[$control.Id] = $control
+        }
+        $controls['profileSetting-tcpPort-lock'].Value | Should -BeTrue
+        $controls['profileSetting-tcpPort-rule-Range'].Value | Should -BeTrue
+        $controls['profileSetting-tcpPort-rule-Range-min'].Value | Should -Be '1024'
+        $controls['profileSetting-tcpPort-rule-Required'].Value | Should -BeFalse
+        $controls['profileSetting-edition-lock'].Value | Should -BeFalse
+        $controls.ContainsKey('profileSetting-edition-rule-Forbidden') | Should -BeFalse
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Button').Text | Should -Be @('Cancel', 'Save', '+ Rule')
     }
 }
