@@ -9,6 +9,11 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-20: owner accepted WP11 on LAB ("Everything is good now"). Open
+offer: collations in profiles and the wizard only from the collation list
+(Prod accepted "Test"). Next per plan: LAB2 (approved), then WP12 step
+library; WP20 role members is independent.
+
 2026-12-20 (owner feedback): lock reason now in the switch row (nowrap,
 reason box flex 1 1 auto, textbox FullWidth). Step 1's "own values have
 no effect" box lists only values that differ from the profile value:

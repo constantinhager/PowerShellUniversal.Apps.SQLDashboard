@@ -465,3 +465,6 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   on Contoso-01 was correct: Prod collation "Test" differs from the
   definition's Latin1_General_CI_AS; five equal copies were hidden.
 
+- 2026-12-20: owner accepted WP11 on LAB.
+- 2026-12-20: spec image wizard-10-review.svg redrawn with the failed
+  policy check, the Policy violations table and Generate disabled.
