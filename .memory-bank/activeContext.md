@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current focus
 
-2026-12-23: WP12 slice 2 (pages and role) built, 2045 tests. Mockups chosen
+2026-12-23: WP12 accepted on LAB (import of SqlInstallSteps.Lab without restart, Customer > Steps works). Next: WP13 (wizard step 9 picks enabled steps, generator copies pinned step versions, orchestrator runs them). Earlier: WP12 slice 2 (pages and role) built, 2045 tests. Mockups chosen
 1 (Step library as one page: Sources, Find versions dialog, Imported step
 modules), 3 (import result modal), 5 (Customer > Steps cards with upgrade
 banner), 6 (optional Step maintainer group on the customers page). Migration
