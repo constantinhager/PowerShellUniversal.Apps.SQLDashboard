@@ -20,7 +20,7 @@ function Copy-SqlWizardStepModuleSource {
         Version of the module, for example 1.0.0.
 
     .PARAMETER StagingPath
-        Empty folder to copy into.
+        Empty folder to copy into; created when it does not exist.
 
     .EXAMPLE
         Copy-SqlWizardStepModuleSource -Source $source -ModuleName SqlInstallSteps.Lab -Version 1.0.0 -StagingPath $staging
@@ -54,6 +54,8 @@ function Copy-SqlWizardStepModuleSource {
         $StagingPath
     )
 
+    # Save-PSResource -Path needs a folder that exists.
+    $null = New-Item -Path $StagingPath -ItemType Directory -Force
     $target = Join-Path -Path $StagingPath -ChildPath "$ModuleName\$Version"
     if ($Source.Kind -eq 'Repository') {
         Save-PSResource -Name $ModuleName -Version $Version -Repository $Source.Location -Path $StagingPath -TrustRepository -SkipDependencyCheck -ErrorAction Stop

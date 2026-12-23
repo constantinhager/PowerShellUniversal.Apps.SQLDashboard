@@ -45,6 +45,8 @@ Describe 'Copy-SqlWizardStepModuleSource' -Tag 'Unit' {
     It 'Saves a repository version without loading it and drops the PSResourceGet record' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
             Mock -CommandName Save-PSResource -MockWith {
+                # Like Save-PSResource, which refuses a folder that does not exist.
+                if (-not (Test-Path -LiteralPath $Path)) { throw "Cannot find path '$Path'" }
                 $folder = Join-Path -Path $Path -ChildPath "$Name\$Version"
                 $null = New-Item -Path $folder -ItemType Directory -Force
                 Set-Content -LiteralPath (Join-Path -Path $folder -ChildPath "$Name.psd1") -Value "@{ ModuleVersion = '$Version' }"
