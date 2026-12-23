@@ -137,6 +137,10 @@ Describe 'Save-SqlWizardAppVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $review = Get-SqlWizardAppReview -DefinitionId $script:version.DefinitionId
         $review.CustomSteps.Kind | Should -Be 'Added'
         $review.StepChanges | Should -Be 1
+        $stepChange = $review.ChangeDetails | Where-Object -Property Label -EQ 'Custom step First'
+        $stepChange.Kind | Should -Be 'Added'
+        $stepChange.After | Should -Be '1.0.0, Execute, Text: hi'
+        $stepChange.Note | Should -Be 'PostInstall 500'
         $review.CanSave | Should -BeTrue
 
         $saved = Save-SqlWizardAppVersion -DefinitionId $script:version.DefinitionId -Confirm:$false

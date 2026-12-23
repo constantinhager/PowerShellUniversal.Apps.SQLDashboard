@@ -1030,80 +1030,6 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDTypography -Text 'Change the value on its step, or ask the owner of the rule to change the profile. The rules apply as they are today, also to versions saved before.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; mb = 1 }
                             }
 
-                            # Custom steps of step 9 in run order, against the saved version (phase 2 plan P41).
-                            $stepRows = @($review.CustomSteps)
-                            if ($stepRows.Count -gt 0) {
-                                $stepCounts = @(
-                                    foreach ($stepKind in 'Added', 'Changed', 'Removed') {
-                                        $stepKindCount = @($stepRows | Where-Object -Property Kind -EQ $stepKind).Count
-                                        if ($review.LatestVersion -gt 0 -and $stepKindCount -gt 0) { "$stepKindCount $($stepKind.ToLowerInvariant())" }
-                                    }
-                                )
-                                & $sectionTitle $(if ($stepCounts.Count -gt 0) { "Custom steps · $($stepCounts -join ', ')" } else { 'Custom steps' })
-                                $stepRowColor = @{ Added = '#ecfdf3'; Changed = '#fffbeb'; Removed = '#fef2f2'; Same = '#ffffff' }
-                                $stepHead = @{ style = @{ textAlign = 'left'; padding = '6px 10px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #e5e7eb'; backgroundColor = '#f8fafc' } }
-                                $fromTo = {
-                                    param ($Before, $After, [bool]$Show)
-                                    if ($Show -and $Before -cne $After) {
-                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#6b7280' } } -Content { $(if ($Before) { $Before } else { '–' }) }
-                                        ' → '
-                                        New-UDElement -Tag 'b' -Content { $(if ($After) { $After } else { '–' }) }
-                                    }
-                                    else {
-                                        $(if ($After) { $After } else { $Before })
-                                    }
-                                }
-                                New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px'; marginBottom = '4px' } } -Content {
-                                    New-UDElement -Tag 'thead' -Content {
-                                        New-UDElement -Tag 'tr' -Content {
-                                            foreach ($header in 'Phase', 'Step', 'Version', 'Mode', 'Parameters', 'Owner team') {
-                                                New-UDElement -Tag 'th' -Attributes $stepHead -Content { $header }
-                                            }
-                                        }
-                                    }
-                                    New-UDElement -Tag 'tbody' -Content {
-                                        foreach ($stepRow in $stepRows) {
-                                            $removed = $stepRow.Kind -eq 'Removed'
-                                            $hasBefore = $review.LatestVersion -gt 0 -and $stepRow.Kind -eq 'Changed'
-                                            $stepCell = @{ style = @{ padding = '7px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; backgroundColor = $stepRowColor[[string]$stepRow.Kind]; textDecoration = $(if ($removed) { 'line-through' } else { 'none' }); color = $(if ($removed) { '#991b1b' } else { '#111827' }) } }
-                                            New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes $stepCell -Content { "$($stepRow.Phase) $($stepRow.Order)" }
-                                                New-UDElement -Tag 'td' -Attributes $stepCell -Content {
-                                                    New-UDElement -Tag 'b' -Content { $stepRow.Name }
-                                                    if ($stepRow.Kind -eq 'Added' -and $review.LatestVersion -gt 0) {
-                                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ marginLeft = '8px'; border = '1px solid #93c5fd'; color = '#1d4ed8'; borderRadius = '10px'; padding = '0 8px'; fontSize = '12px' } } -Content { 'added' }
-                                                    }
-                                                }
-                                                New-UDElement -Tag 'td' -Attributes $stepCell -Content { & $fromTo $stepRow.BeforeVersion $stepRow.Version $hasBefore }
-                                                New-UDElement -Tag 'td' -Attributes $stepCell -Content { & $fromTo $stepRow.BeforeMode $stepRow.Mode $hasBefore }
-                                                New-UDElement -Tag 'td' -Attributes $stepCell -Content {
-                                                    $parameterIndex = 0
-                                                    foreach ($stepParameter in @($stepRow.Parameters)) {
-                                                        if ($parameterIndex++ -gt 0) { ', ' }
-                                                        "$($stepParameter.Name): "
-                                                        if ($removed) {
-                                                            $(if ($stepParameter.Before) { $stepParameter.Before } else { 'default' })
-                                                        }
-                                                        elseif ($stepParameter.Missing) {
-                                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#b91c1c' } } -Content { 'empty' }
-                                                        }
-                                                        elseif ($hasBefore -and $stepParameter.Changed) {
-                                                            & $fromTo $stepParameter.Before $stepParameter.Value $true
-                                                        }
-                                                        else {
-                                                            $(if ($stepParameter.Value) { $stepParameter.Value } else { 'default' })
-                                                        }
-                                                    }
-                                                    if (@($stepRow.Parameters).Count -eq 0) { 'none' }
-                                                }
-                                                New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($stepRow.Mode -eq 'Handoff') { "$($stepRow.OwnerTeam) · request" } else { $stepRow.OwnerTeam }) }
-                                            }
-                                        }
-                                    }
-                                }
-                                New-UDTypography -Text 'A saved version pins each step version with its hash, so generating it again later uses the same step files.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; mb = 1 }
-                            }
-
                             $changeTitle = if ($review.LatestVersion -gt 0) { "Changes since version $($review.LatestVersion)" } else { 'Changes' }
                             & $sectionTitle $changeTitle
                             if ($review.LatestVersion -eq 0) {
@@ -1127,10 +1053,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     Added   = @{ Cell = '#ecfdf3'; Back = '#ecfdf3'; Text = '#15803d'; Word = 'added' }
                                     Removed = @{ Cell = '#fef2f2'; Back = '#fef2f2'; Text = '#b91c1c'; Word = 'removed' }
                                 }
-                                if ($changeDetails.Count -eq 0 -and $review.StepChanges -gt 0) {
-                                    New-UDTypography -Text 'Only the custom steps changed; the table Custom steps above lists them.' -Variant 'body2' -Sx @{ mb = 1 }
-                                }
-                                elseif ($changeDetails.Count -eq 0) {
+                                if ($changeDetails.Count -eq 0) {
                                     New-UDTypography -Text 'Nothing that changes the server; the draft only cleans up stored values.' -Variant 'body2' -Sx @{ mb = 1 }
                                 }
                                 New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; gap = '10px'; marginBottom = '12px' } } -Content {
@@ -1281,6 +1204,74 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                                 & $valueCell $row.Values[$index] $row.Origins[$index]
                                                             }
                                                         }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                # Step 9 follows card 8 as a full-width card with the custom steps as a table (owner, 2026-12-23: option B).
+                                $stepRows = @($review.CustomSteps)
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ gridColumn = '1 / -1'; border = '1px solid #e5e7eb'; borderRadius = '6px'; overflow = 'hidden'; backgroundColor = '#ffffff' } } -Content {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; backgroundColor = '#f8fafc'; borderBottom = '1px solid #e5e7eb'; padding = '6px 12px' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '10px'; fontWeight = '600' } } -Content {
+                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; alignItems = 'center'; justifyContent = 'center'; width = '24px'; height = '24px'; borderRadius = '50%'; backgroundColor = '#1e3a5f'; color = '#ffffff'; fontSize = '12px' } } -Content { '9' }
+                                            New-UDElement -Tag 'span' -Content { 'Custom steps' }
+                                        }
+                                        New-UDButton -Text 'Edit' -Variant 'text' -Size 'small' -OnClick {
+                                            $Session:SqlWizardStep[$DefinitionId] = 9
+                                            $Session:SqlWizardErrors[$DefinitionId] = @()
+                                            Sync-UDElement -Id 'wizardBody'
+                                        }
+                                    }
+                                    if ($stepRows.Count -eq 0) {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '8px 12px'; fontSize = '14px'; color = '#475569' } } -Content { 'No custom steps; the package runs the built-in steps only.' }
+                                    }
+                                    else {
+                                        $stepHead = @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #f1f5f9' } }
+                                        $kindTag = @{
+                                            Added   = @{ Text = 'added'; Border = '#93c5fd'; Color = '#1d4ed8' }
+                                            Changed = @{ Text = 'changed'; Border = '#fcd34d'; Color = '#92400e' }
+                                        }
+                                        New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px' } } -Content {
+                                            New-UDElement -Tag 'thead' -Content {
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    foreach ($header in 'Phase', 'Step', 'Version', 'Mode', 'Parameters', 'Owner team') {
+                                                        New-UDElement -Tag 'th' -Attributes $stepHead -Content { $header }
+                                                    }
+                                                }
+                                            }
+                                            New-UDElement -Tag 'tbody' -Content {
+                                                foreach ($stepRow in $stepRows) {
+                                                    $removed = $stepRow.Kind -eq 'Removed'
+                                                    $stepCell = @{ style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; textDecoration = $(if ($removed) { 'line-through' } else { 'none' }); color = $(if ($removed) { '#991b1b' } else { '#111827' }) } }
+                                                    New-UDElement -Tag 'tr' -Content {
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { "$($stepRow.Phase) $($stepRow.Order)" }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content {
+                                                            New-UDElement -Tag 'b' -Content { $stepRow.Name }
+                                                            if ($review.LatestVersion -gt 0 -and $kindTag.ContainsKey([string]$stepRow.Kind)) {
+                                                                $tagStyle = $kindTag[[string]$stepRow.Kind]
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ marginLeft = '8px'; border = "1px solid $($tagStyle.Border)"; color = $tagStyle.Color; borderRadius = '10px'; padding = '0 8px'; fontSize = '12px'; fontWeight = '400' } } -Content { $tagStyle.Text }
+                                                            }
+                                                        }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($removed) { $stepRow.BeforeVersion } else { $stepRow.Version }) }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($removed) { $stepRow.BeforeMode } else { $stepRow.Mode }) }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content {
+                                                            $parameterIndex = 0
+                                                            foreach ($stepParameter in @($stepRow.Parameters)) {
+                                                                if ($parameterIndex++ -gt 0) { ', ' }
+                                                                "$($stepParameter.Name): "
+                                                                $shownValue = if ($removed) { $stepParameter.Before } else { $stepParameter.Value }
+                                                                if (-not $removed -and $stepParameter.Missing) {
+                                                                    New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#b91c1c' } } -Content { 'empty' }
+                                                                }
+                                                                else {
+                                                                    $(if ($shownValue) { $shownValue } else { 'default' })
+                                                                }
+                                                            }
+                                                            if (@($stepRow.Parameters).Count -eq 0) { 'none' }
+                                                        }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($stepRow.Mode -eq 'Handoff' -and -not $removed) { "$($stepRow.OwnerTeam) · request" } else { $stepRow.OwnerTeam }) }
                                                     }
                                                 }
                                             }

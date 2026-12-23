@@ -15,8 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values. The checks refuse a retired or turned-off version, a missing
   required value, a wrong type, a missing dependency, a dependency that runs
   later, and a dependency cycle. Saving a version pins each step version with
-  its hash, mode, and values (migration `0012`, rows immutable), and step 10
-  lists the custom steps against the saved version.
+  its hash, mode, and values (migration `0012`, rows immutable). Step 10
+  shows them as a full-width card 9 after card 8, and a changed custom step
+  as a row of the change table.
 - Lab extension for phase 2 (LAB2): `lab/Initialize-SqlWizardLab2.ps1`
   builds an OU structure under `OU=SqlWizardLab` and moves the lab's
   servers, gMSAs, users, and groups there. It creates the AD team

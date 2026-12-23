@@ -477,10 +477,7 @@ saving until it is unticked or replaced.
 
 #### Step 10: Review and validate
 
-Policy and topology checks, the custom steps of step 9 in run order (phase,
-step, version, mode, parameters, owner team; added, changed, and removed
-steps coloured against the saved version, and a missing required value in
-red with a link to step 9), the changes since the latest saved version, and
+Policy and topology checks, the changes since the latest saved version, and
 all prerequisite requests with their verification status. The changes show
 counts (changed, added, removed) and a table with the saved version and the
 draft side by side: one row per setting with a readable label, the changed
@@ -489,9 +486,14 @@ Baseline, or a profile such as Environment Prod). A value a chosen profile
 sets is compared after the profile applies. The table and the counts hold
 only changes that reach the server; a change without effect, such as an own
 value that **Use the profile values** removed while the profile's value
-still applies, follows in one grey note below the table. The effective settings
-after the profile merge are grouped by wizard step, one card per step with a
-link back to it. Values read as words (for example "Virtual account", "Yes",
+still applies, follows in one grey note below the table. A changed custom
+step is one row of that table, `Custom step <name>` with its phase and order,
+and its version, mode, and parameter values before and after. The effective
+settings after the profile merge are grouped by wizard step, one card per step
+with a link back to it; the custom steps of step 9 follow card 8 as one
+full-width card with a table (phase, step, version, mode, parameters, owner
+team), a tag for an added or changed step, a removed one struck through, and
+a missing required value in red. Values read as words (for example "Virtual account", "Yes",
 "2048 MB"), not as JSON; each node gets a column, a value shared by all nodes
 shows once, and a tag names the layer each value comes from.
 

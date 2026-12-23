@@ -18,7 +18,8 @@ function Get-SqlWizardReview {
         LatestSavedAt, the time the latest version was saved). CustomSteps
         lists the custom steps of step 9 against the saved version
         (Compare-SqlWizardStepSelection, plan P41); their problems are errors
-        of step 9, and StepChanges counts the changed ones. CanSave is true when
+        of step 9. A changed custom step is also a row of Changes and
+        ChangeDetails, labelled Custom step <name>; StepChanges counts them. CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
         customer. Violations lists every broken policy of the baseline and
@@ -167,8 +168,31 @@ function Get-SqlWizardReview {
         })
 
     $stepRows = @(Compare-SqlWizardStepSelection -Choice $stepChoices -Previous @(if ($previous) { $previous.CustomSteps }))
-    $stepChanges = @(if ($previous) { $stepRows | Where-Object -FilterScript { $_.Kind -ne 'Same' } })
+    # A changed custom step is one row of the change table, like any other setting (owner, 2026-12-23).
+    $stepSummary = {
+        param ($Version, $Mode, $Pairs)
+        (@($Version, $Mode) + @($Pairs) | Where-Object -FilterScript { $_ }) -join ', '
+    }
+    $stepChanges = @(if ($previous) {
+            foreach ($stepRow in @($stepRows | Where-Object -FilterScript { $_.Kind -ne 'Same' })) {
+                $before = if ($stepRow.BeforeVersion) { & $stepSummary $stepRow.BeforeVersion $stepRow.BeforeMode @($stepRow.Parameters | Where-Object -FilterScript { $_.Before } | ForEach-Object -Process { "$($_.Name): $($_.Before)" }) } else { '' }
+                $after = if ($stepRow.Version) { & $stepSummary $stepRow.Version $stepRow.Mode @($stepRow.Parameters | Where-Object -FilterScript { $_.Value } | ForEach-Object -Process { "$($_.Name): $($_.Value)" }) } else { '' }
+                [pscustomobject]@{
+                    PSTypeName = 'SqlWizard.Change'
+                    Kind       = $stepRow.Kind
+                    Name       = "customStep:$($stepRow.Name)"
+                    Label      = "Custom step $($stepRow.Name)"
+                    Before     = $before
+                    After      = $after
+                    From       = if ($after) { 'Definition' } else { '' }
+                    Note       = "$($stepRow.Phase) $($stepRow.Order)"
+                    NoEffect   = ''
+                    Winner     = ''
+                }
+            }
+        })
     $changes = @($changes) + $stepChanges
+    $changeDetails = @($changeDetails) + $stepChanges
     $errors = @($draftErrors) + @($nodeErrors) + @($stepErrors)
     [pscustomobject]@{
         PSTypeName     = 'SqlWizard.Review'
