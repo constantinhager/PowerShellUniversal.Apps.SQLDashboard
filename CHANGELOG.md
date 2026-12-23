@@ -16,6 +16,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vault. It publishes the sample step module `lab/SqlInstallSteps.Lab`
   (step `AvExclusion`) to the lab feed and installs smtp4dev as a test
   mail server. It checks each part and can run again.
+- Step library, engine (phase 2 WP12 slice 1, plan P18, P19, P35 to P37):
+  migration `0010` stores step sources, imported step module versions,
+  their steps with manifest and hash, and the state of each step per
+  customer. An administrator registers a repository or folder, lists its
+  `SqlInstallSteps.*` versions, and imports one: the app reads the
+  manifests as data, parses the scripts without running them, runs
+  PSScriptAnalyzer and the secret scan, and refuses a version with every
+  reason. A version that passes is copied once into the step cache
+  (`SqlInstallWizard.Step.CachePath`) and is enabled for no customer; a
+  newer version deprecates the older ones. Retiring a step for a customer
+  is refused while a definition's latest version uses it. The app imports
+  its sample module `SqlInstallSteps.Sample` (step `MarkerFile`) on start.
+  The PSU host needs PSScriptAnalyzer 1.24.0 or later to import step
+  modules.
 - Policies, engine (phase 2 WP11, plan P34): the baseline and every
   profile store rules next to their values (migration `0009`): Lock keeps
   the value the profile sets, Range limits a whole number or the memory

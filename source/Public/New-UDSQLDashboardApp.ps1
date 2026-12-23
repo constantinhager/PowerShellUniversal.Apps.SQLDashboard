@@ -40,6 +40,7 @@ function New-UDSQLDashboardApp {
         Get-PSFConfigValue -FullName 'SqlInstallWizard.Package.OutputPath'
         Get-PSFConfigValue -FullName 'SqlInstallWizard.Backup.Path'
         Get-PSFConfigValue -FullName 'SqlInstallWizard.Logging.Path'
+        Get-PSFConfigValue -FullName 'SqlInstallWizard.Step.CachePath'
     )
     try {
         $null = Set-SqlWizardDataFolderAcl -Path $dataFolders
@@ -50,5 +51,13 @@ function New-UDSQLDashboardApp {
     }
     # Creates the database on first start and applies new migrations after a module update.
     $null = Update-SqlWizardDatabase
+    try {
+        # The library starts with the sample step module (spec Q7, plan P37).
+        $null = Initialize-SqlWizardStepLibrary -Confirm:$false
+    }
+    catch {
+        # The app still starts; only the sample step is missing until the next start.
+        Write-PSFMessage -Level Warning -Message "Could not import the sample step module: $($_.Exception.Message)" -Tag 'StepLibrary' -ErrorRecord $_
+    }
     & $appPath
 }

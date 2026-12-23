@@ -259,3 +259,10 @@ Delivered as a Universal module. Full rationale lives in the spec.
   virtual-account instance) breaks Windows logins to a gMSA instance with
   "Cannot generate SSPI context"; a merely missing SPN only loses Kerberos
   (NTLM still works). The Spn step fails on the first, warns on the second.
+1. Step library (WP12): step code is never loaded by the app. Manifests via
+   Import-PowerShellDataFile, scripts via the parser AST, PSScriptAnalyzer
+   (imported lazily, minimum version from Data\AppDependencies.psd1), and
+   Find-SqlWizardSecret. Step scripts may hold function definitions only.
+   tests\QA\stepLibrary.tests.ps1 guards every source\Private file that names
+   the step cache or step modules. The built-in source stores the location
+   `Data\SampleSteps` and resolves Path from ModuleBase at run time.

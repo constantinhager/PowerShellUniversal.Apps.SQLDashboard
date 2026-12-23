@@ -131,7 +131,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection')]
         [string]
         $Table
     )
@@ -148,4 +148,88 @@ function Get-SqlWizardTestRowCount {
             $connection.Dispose()
         }
     }
+}
+
+function New-SqlWizardTestStepModule {
+    <#
+        Writes a step module to <Root>\<ModuleName>\<Version> with one valid
+        step per name, and returns that folder. Manifest overrides and a
+        Script replace the parts of one step, so a test can break one rule.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Root,
+
+        [Parameter()]
+        [string]
+        $ModuleName = 'SqlInstallSteps.Test',
+
+        [Parameter()]
+        [string]
+        $Version = '1.0.0',
+
+        [Parameter()]
+        [string[]]
+        $StepName = @('First'),
+
+        [Parameter()]
+        [hashtable]
+        $ManifestOverride = @{},
+
+        [Parameter()]
+        [hashtable]
+        $Script = @{}
+    )
+
+    $folder = Join-Path -Path $Root -ChildPath "$ModuleName\$Version"
+    $null = New-Item -Path $folder -ItemType Directory -Force
+    Set-Content -LiteralPath (Join-Path -Path $folder -ChildPath "$ModuleName.psd1") -Value "@{ ModuleVersion = '$Version'; GUID = '$([guid]::NewGuid())'; Author = 'Test'; Description = 'Test steps'; FunctionsToExport = @() }"
+    foreach ($name in $StepName) {
+        $stepFolder = Join-Path -Path $folder -ChildPath "Steps\$name"
+        $null = New-Item -Path $stepFolder -ItemType Directory -Force
+        $manifest = [ordered]@{
+            Name            = "'$name'"
+            Version         = "'1.0.0'"
+            Owner           = "'Test'"
+            OwnerTeam       = "'SQL'"
+            Description     = "'Test step $name.'"
+            Phase           = "'PostInstall'"
+            Order           = '500'
+            Scope           = "'EveryNode'"
+            Topologies      = "@('Standalone')"
+            Parameters      = "@(@{ Name = 'Text'; Type = 'string'; Required = `$false })"
+            DependsOn       = '@()'
+            RequiresReboot  = '$false'
+            Idempotent      = '$true'
+            ExecutionModes  = "@('Execute', 'Handoff')"
+            RequestTemplate = "'Please do $name.'"
+        }
+        if ($ManifestOverride.ContainsKey($name)) {
+            foreach ($key in $ManifestOverride[$name].Keys) {
+                if ($null -eq $ManifestOverride[$name][$key]) { $manifest.Remove($key) } else { $manifest[$key] = $ManifestOverride[$name][$key] }
+            }
+        }
+        $lines = foreach ($key in $manifest.Keys) { "    $key = $($manifest[$key])" }
+        Set-Content -LiteralPath (Join-Path -Path $stepFolder -ChildPath 'step.psd1') -Value (@('@{') + $lines + '}')
+        $code = if ($Script.ContainsKey($name)) { $Script[$name] } else {
+            @"
+function Test-SqlStep$name {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param ([Parameter(Mandatory)][object]`$Context)
+    [bool]`$Context.Done
+}
+
+function Set-SqlStep$name {
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([hashtable])]
+    param ([Parameter(Mandatory)][object]`$Context)
+    if (`$PSCmdlet.ShouldProcess(`$Context.ComputerName, 'Do $name')) { @{ Status = 'Succeeded' } }
+}
+"@
+        }
+        Set-Content -LiteralPath (Join-Path -Path $stepFolder -ChildPath "$name.ps1") -Value $code
+    }
+    $folder
 }

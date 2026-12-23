@@ -9,6 +9,23 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-23: WP12 slice 1 (engine) built, 1914 tests. Owner's answers:
+StepMaintainer is a separate role that also reads (P35); a new version is
+off until a maintainer enables it (P36); the sample ships enabled-able as
+SqlInstallSteps.Sample / MarkerFile (P37). Migration 0010 replaced the
+unused Step/StepVersion/StepSelection tables with StepSource,
+StepModuleVersion, StepVersion (manifest json, hash), CustomerStep (no row
+= Off), StepSelection. Functions: Test-SqlWizardStepModule (never runs step
+code), Add/Get/Remove-SqlWizardStepSource, Find-SqlWizardStepModule,
+Copy-SqlWizardStepModuleSource, Import-SqlWizardStepModule (returns Refused
+with reasons; cache written once via a .partial folder then Move-Item),
+Get-SqlWizardStepLibrary, Set-SqlWizardCustomerStep (Administrator for now),
+Initialize-SqlWizardStepLibrary (app start, after Update-SqlWizardDatabase,
+in try/catch). Next: deploy, import SqlInstallSteps.Lab 1.0.0 from source
+SqlWizardFeed on LAB (PSScriptAnalyzer must be in PSU Repository\Modules),
+then slice 2 mockups (Administration > Step library, Customer > Steps,
+<Customer>-StepMaintainer role).
+
 2026-12-23: LAB2 built and checked (lab/Initialize-SqlWizardLab2.ps1, idempotent,
 checkpoint BeforeLAB2 on DC1/PSU1/RUN1). OU=SqlWizardLab: Servers\{SQL,Management},
 Service Accounts\{SQL gMSAs (delegated to AD-SqlServiceAccounts), Deploy},

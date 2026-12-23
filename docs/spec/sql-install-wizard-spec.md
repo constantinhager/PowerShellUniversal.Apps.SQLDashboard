@@ -812,8 +812,11 @@ layers; a yes-or-no setting offers Yes, No, and Inherit.
 Environment-specific work, such as antivirus exclusions, CMDB registration,
 backup agent install, pre-staging cluster computer objects, or hardening,
 lives in the step library as custom steps. The app treats built-in and custom
-steps the same way. The library starts empty apart from one disabled sample
-step that serves as a template.
+steps the same way. The library starts with the sample module
+`SqlInstallSteps.Sample`: one harmless step, `MarkerFile`, that writes a text
+file on each node. It is enabled for no customer, a step maintainer may enable
+it to try the library, and it serves as the template for a team's own module
+(plan P37).
 
 ### Step anatomy
 
@@ -824,9 +827,9 @@ and a script:
 SqlInstallSteps.Contoso/             # step module, published to the feed
   SqlInstallSteps.Contoso.psd1
   Steps/
-    Set-AvExclusion/
+    AvExclusion/
       step.psd1                      # manifest: metadata, parameters, rules
-      Set-AvExclusion.ps1            # implementation: Test and Set functions
+      AvExclusion.ps1                # Test-SqlStepAvExclusion, Set-SqlStepAvExclusion
       README.md
 ```
 
@@ -843,7 +846,7 @@ The manifest declares:
 | `Parameters` | Typed inputs; the wizard renders a form from them |
 | `DependsOn` | Steps that must run first |
 | `RequiresReboot` | Whether the orchestrator must restart afterwards |
-| `Idempotent` | Must be `$true`; checked in review |
+| `Idempotent` | Must be `$true`; the import refuses `$false` |
 | `OwnerTeam` | The team that holds the rights, for example `SQL`, `AD`, `Network` |
 | `ExecutionModes` | Modes the step supports: `Execute`, `Verify`, `Handoff` |
 | `RequestTemplate` | Text for the prerequisite request when run as `Handoff` |
@@ -852,6 +855,48 @@ Each script exposes a **Test** function (is the desired state already there?)
 and a **Set** function (make it so). The orchestrator calls Set only when Test
 returns `$false`, so a rerun is safe. In `Verify` and `Handoff` mode only Test
 runs.
+
+### Importing a step module
+
+An administrator registers the sources of step modules: a repository by the
+name PSResourceGet knows for the PSU service account, or a folder that holds
+`<Module>\<Version>\` or `<Module>\` (for example a working copy of the step
+repository). The library lists the stable versions of every module named
+`SqlInstallSteps.<Name>` in a source and imports the version the administrator
+picks. The import never loads or runs step code (plan P18):
+
+1. The version is copied into a staging folder: `Save-PSResource` only
+   downloads and unpacks it, a folder is copied.
+2. Every manifest is read with `Import-PowerShellDataFile`, which accepts data
+   only. The checks: every field of the table above, allowed values, the step
+   name equal to its folder, `Idempotent = $true`, a `RequestTemplate` for
+   `Handoff`, typed parameters (`string`, `string[]`, `int`, `bool`), and a
+   `DependsOn` that names steps of the module or built-in steps without a
+   cycle.
+3. Each script is parsed, not run: it may hold function definitions only,
+   because the package dot-sources it, and it must define
+   `Test-SqlStep<Name>` and `Set-SqlStep<Name>`. PSScriptAnalyzer runs on it:
+   an error refuses the version, a warning is shown with it. PSScriptAnalyzer
+   must be installed on the PSU host next to the app.
+4. The secret scan of the package generator runs over every file; a finding
+   refuses the version and names the file and line, never the text.
+5. A version that passes is copied into the step cache
+   `SqlInstallWizard.Step.CachePath\<Module>\<Version>`, which gets the folder
+   ACL of the other data folders. A cached version is never changed, so the
+   same version cannot be imported twice; a fix needs a new version.
+6. SQLite records the module version with its source and content hash, and
+   every step with its manifest and its own hash.
+
+A refused version leaves nothing behind and lists every reason. Importing a
+newer version marks the older ones `Deprecated`; an administrator can still
+import an older version, which starts as `Deprecated`.
+
+An imported version is available to every customer but enabled for none
+(plan P36). For each customer its step maintainer enables a step version,
+deprecates it (definitions that use it keep it, new choices are not
+offered), or retires it or turns it off again. Retiring or turning off is
+refused while the latest saved version of one of the customer's definitions
+uses the step, and the message names those definitions.
 
 ### Execution order
 
@@ -900,7 +945,7 @@ stateDiagram-v2
     Review --> Published: merged, module published to feed
     Published --> Imported: administrator imports version in app
     Imported --> Deprecated: newer version imported
-    Deprecated --> Retired: no definition uses it
+    Deprecated --> Retired: no latest definition version uses it
     Retired --> [*]
 ```
 
@@ -1386,7 +1431,10 @@ erDiagram
     VERIFICATION_CHANNEL ||--o{ CHECK_RESULT : delivers
     PREREQUISITE_REQUEST ||--o{ REQUEST_EVENT : logs
     STEP_SELECTION }o--|| STEP_VERSION : pins
-    STEP ||--|{ STEP_VERSION : has
+    STEP_SOURCE ||--o{ STEP_MODULE_VERSION : provides
+    STEP_MODULE_VERSION ||--|{ STEP_VERSION : contains
+    CUSTOMER ||--o{ CUSTOMER_STEP : enables
+    CUSTOMER_STEP }o--|| STEP_VERSION : "sets the state of"
     DEFINITION_VERSION ||--o{ PACKAGE : produces
     PACKAGE ||--o{ PUBLICATION : "published as"
     PUBLICATION }o--|| PUBLISH_TARGET : targets
@@ -1482,11 +1530,21 @@ erDiagram
         string Version
         date ExtendedEnd
     }
+    STEP_MODULE_VERSION {
+        string ModuleName
+        string Version
+        string Hash
+        string Status
+    }
     STEP_VERSION {
         string Name
         string Version
         string Phase
+        json Manifest
         string Hash
+    }
+    CUSTOMER_STEP {
+        string State
     }
     PACKAGE {
         string ContentHash
