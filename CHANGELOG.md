@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its hash, mode, and values (migration `0012`, rows immutable). Step 10
   shows them as a full-width card 9 after card 8, and a changed custom step
   as a row of the change table.
+- The package carries the custom steps a definition version pins: each is
+  copied from the step cache and checked against its pinned hash, with its
+  mode and parameter values in `Definition.psd1`. The orchestrator gives a
+  step its values in `$Context.Parameters`, runs `Verify` and `Handoff` as
+  test only (`Handoff` names the owner team and the filled request), runs
+  `FirstNode` and `Cluster` steps once on the first node, and refuses a
+  missing or later `DependsOn`. A step retired or turned off since the
+  version was saved stops the package with an error of step 9.
 - Lab extension for phase 2 (LAB2): `lab/Initialize-SqlWizardLab2.ps1`
   builds an OU structure under `OU=SqlWizardLab` and moves the lab's
   servers, gMSAs, users, and groups there. It creates the AD team

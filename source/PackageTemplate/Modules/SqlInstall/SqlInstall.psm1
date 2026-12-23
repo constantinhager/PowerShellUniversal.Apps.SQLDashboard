@@ -72,10 +72,16 @@ function Get-SqlInstallStep {
 
     .DESCRIPTION
         Reads Steps/<Name>/step.psd1 with Import-PowerShellDataFile, checks
-        the required fields, the phase, the scope, the idempotence promise,
-        and that the step script defines Test-SqlStep<Name> and
-        Set-SqlStep<Name>. Returns the steps for the topology in run order:
-        phase, then Order, then name.
+        the required fields, the phase, the scope (EveryNode, FirstNode, or
+        Cluster), the idempotence promise, and that the step script defines
+        Test-SqlStep<Name> and Set-SqlStep<Name>. Returns the steps for the
+        topology in run order: phase, then Order, then name.
+
+        A custom step takes its execution mode and parameter values from the
+        definition's CustomSteps; a built-in step runs as Execute without
+        parameters. The function refuses a mode the step does not offer, a
+        chosen custom step the package lacks, and a DependsOn step that is
+        missing or runs later.
 
     .PARAMETER Path
         Steps folder of the package.
@@ -83,8 +89,12 @@ function Get-SqlInstallStep {
     .PARAMETER Topology
         Topology of the definition; steps that do not list it are left out.
 
+    .PARAMETER CustomStep
+        CustomSteps of Definition.psd1: per step name a table with Mode and
+        Parameters.
+
     .EXAMPLE
-        Get-SqlInstallStep -Path .\Steps -Topology Standalone
+        Get-SqlInstallStep -Path .\Steps -Topology Standalone -CustomStep $definition.CustomSteps
     #>
     [CmdletBinding()]
     [OutputType([System.Management.Automation.PSCustomObject])]
@@ -97,9 +107,17 @@ function Get-SqlInstallStep {
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
         [string]
-        $Topology
+        $Topology,
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Collections.IDictionary]
+        $CustomStep
     )
 
+    if ($null -eq $CustomStep) {
+        $CustomStep = @{}
+    }
     $requiredField = @('Name', 'Version', 'Owner', 'Description', 'Phase', 'Order', 'Scope', 'Topologies', 'RequiresReboot', 'Idempotent')
     $stepList = foreach ($folder in Get-ChildItem -LiteralPath $Path -Directory) {
         $manifestPath = Join-Path -Path $folder.FullName -ChildPath 'step.psd1'
@@ -121,8 +139,8 @@ function Get-SqlInstallStep {
         if ($manifest.Order -isnot [int]) {
             throw "The step '$($manifest.Name)' must have a whole number as Order."
         }
-        if ($manifest.Scope -cne 'EveryNode') {
-            throw "The step '$($manifest.Name)' has the scope '$($manifest.Scope)'; this orchestrator runs only EveryNode steps."
+        if ($manifest.Scope -cnotin 'EveryNode', 'FirstNode', 'Cluster') {
+            throw "The step '$($manifest.Name)' has the unknown scope '$($manifest.Scope)'; a step runs on EveryNode, the FirstNode, or once for the Cluster."
         }
         if ($manifest.Idempotent -ne $true) {
             throw "The step '$($manifest.Name)' is not marked idempotent; every step must be safe to run again."
@@ -137,20 +155,53 @@ function Get-SqlInstallStep {
             continue
         }
 
+        $choice = $CustomStep[$manifest.Name]
+        $modes = if ($manifest.ContainsKey('ExecutionModes')) { [string[]]@($manifest.ExecutionModes) } else { [string[]]@('Execute') }
+        $mode = if ($choice -is [System.Collections.IDictionary] -and $choice['Mode']) { [string]$choice['Mode'] } else { 'Execute' }
+        if ($mode -cnotin $modes) {
+            throw "The step '$($manifest.Name)' is chosen in the mode '$mode', and it offers only $($modes -join ', ')."
+        }
+        $parameters = if ($choice -is [System.Collections.IDictionary] -and $choice['Parameters'] -is [System.Collections.IDictionary]) { $choice['Parameters'] } else { @{} }
+
         [pscustomobject]@{
-            PSTypeName     = 'SqlInstall.Step'
-            Name           = [string]$manifest.Name
-            Version        = [string]$manifest.Version
-            Phase          = [string]$manifest.Phase
-            PhaseIndex     = [array]::IndexOf($script:PhaseName, $manifest.Phase)
-            Order          = [int]$manifest.Order
-            Scope          = [string]$manifest.Scope
-            RequiresReboot = [bool]$manifest.RequiresReboot
-            Description    = [string]$manifest.Description
+            PSTypeName      = 'SqlInstall.Step'
+            Name            = [string]$manifest.Name
+            Version         = [string]$manifest.Version
+            Phase           = [string]$manifest.Phase
+            PhaseIndex      = [array]::IndexOf($script:PhaseName, $manifest.Phase)
+            Order           = [int]$manifest.Order
+            Scope           = [string]$manifest.Scope
+            RequiresReboot  = [bool]$manifest.RequiresReboot
+            Description     = [string]$manifest.Description
+            OwnerTeam       = if ($manifest.ContainsKey('OwnerTeam')) { [string]$manifest.OwnerTeam } else { 'SQL' }
+            DependsOn       = [string[]]@($manifest['DependsOn'] | Where-Object -FilterScript { $_ })
+            Mode            = $mode
+            Parameters      = $parameters
+            RequestTemplate = [string]$manifest['RequestTemplate']
         }
     }
 
-    @($stepList) | Sort-Object -Property PhaseIndex, Order, Name
+    $ordered = @(@($stepList) | Sort-Object -Property PhaseIndex, Order, Name)
+    $names = [string[]]@($ordered | ForEach-Object -Process { $_.Name })
+    foreach ($chosenName in @($CustomStep.Keys)) {
+        if ($chosenName -cnotin $names) {
+            throw "The definition chooses the custom step '$chosenName', and the package has no such step for the topology $Topology."
+        }
+    }
+    for ($index = 0; $index -lt $ordered.Count; $index++) {
+        foreach ($dependency in $ordered[$index].DependsOn) {
+            $dependencyIndex = [array]::IndexOf($names, $dependency)
+            if ($dependencyIndex -lt 0) {
+                throw "The step '$($ordered[$index].Name)' needs the step '$dependency', and the package does not have it."
+            }
+            if ($dependencyIndex -gt $index) {
+                throw "The step '$($ordered[$index].Name)' needs the step '$dependency', which runs after it."
+            }
+        }
+    }
+    foreach ($orderedStep in $ordered) {
+        $orderedStep
+    }
 }
 
 function Import-SqlInstallPackage {
@@ -210,7 +261,7 @@ function Import-SqlInstallPackage {
         Definition      = $definition
         Nodes           = @($nodeList)
         RequiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $rootPath -ChildPath 'RequiredModules.psd1')
-        Steps           = @(Get-SqlInstallStep -Path (Join-Path -Path $rootPath -ChildPath 'Steps') -Topology $definition.Topology)
+        Steps           = @(Get-SqlInstallStep -Path (Join-Path -Path $rootPath -ChildPath 'Steps') -Topology $definition.Topology -CustomStep $definition['CustomSteps'])
     }
 }
 
@@ -1460,9 +1511,13 @@ function Initialize-SqlInstallContext {
     )
 
     $names = Get-SqlInstallInstanceName -ComputerName $Node['ComputerName'] -Settings $Node['Settings']
+    # The first node runs the FirstNode and Cluster steps; it is the node with the lowest NodeOrder of the package.
+    $packageNodes = @($Package.PSObject.Properties['Nodes'] | ForEach-Object -Process { $_.Value } | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })
+    $firstNode = if ($packageNodes.Count -gt 0) { [string](@($packageNodes | Sort-Object -Property { [int]$_['NodeOrder'] }, { [string]$_['ComputerName'] })[0]['ComputerName']) } else { [string]$Node['ComputerName'] }
     [pscustomobject]@{
         PSTypeName    = 'SqlInstall.Context'
         ComputerName  = [string]$Node['ComputerName']
+        FirstNode     = $firstNode
         Settings      = $Node['Settings']
         Origin        = $Node['Origin']
         Facts         = $Node['Facts']
@@ -1477,7 +1532,59 @@ function Initialize-SqlInstallContext {
         Secrets       = $Secrets
         State         = $State
         Cache         = @{}
+        Parameters    = @{}
     }
+}
+
+function Get-SqlInstallRequestText {
+    <#
+    .SYNOPSIS
+        Fills the RequestTemplate of a step for one node.
+
+    .DESCRIPTION
+        Replaces {ComputerName}, {<parameter name>}, and {<setting name>} in
+        the template with the node's values; a list is joined with commas.
+        A placeholder without a value stays as it is.
+
+    .PARAMETER Step
+        Step from Get-SqlInstallStep.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-SqlInstallRequestText -Step $step -Context $context
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Step,
+
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $template = [string]$Step.RequestTemplate
+    if ([string]::IsNullOrWhiteSpace($template)) {
+        return "Bring step $($Step.Name) into its desired state on $($Context.ComputerName)."
+    }
+    [regex]::Replace($template, '\{([A-Za-z][A-Za-z0-9]*)\}', {
+            param ($match)
+            $name = $match.Groups[1].Value
+            $value = if ($name -ceq 'ComputerName') {
+                $Context.ComputerName
+            }
+            elseif ($Step.Parameters -is [System.Collections.IDictionary] -and $Step.Parameters.Contains($name)) {
+                $Step.Parameters[$name]
+            }
+            elseif ($Context.Settings -is [System.Collections.IDictionary] -and $Context.Settings.Contains($name)) {
+                $Context.Settings[$name]
+            }
+            if ($null -eq $value -or "$value" -eq '') { $match.Value } else { @($value) -join ', ' }
+        })
 }
 
 function Get-SqlInstallCheckpoint {
@@ -1701,10 +1808,15 @@ function Invoke-SqlInstallStep {
 
     .DESCRIPTION
         Skips a step whose Test-SqlStep<Name>Applicable function returns
-        false. Calls Set-SqlStep<Name> only when Test-SqlStep<Name> returns
-        false and -WhatIf is not set, restarts the node when the step needs
-        it, and tests again to prove the desired state. Never throws; a
-        failure is returned as the status Failed.
+        false, and a FirstNode or Cluster step on every node but the first.
+        Calls Set-SqlStep<Name> only when Test-SqlStep<Name> returns false,
+        the step runs in the mode Execute, and -WhatIf is not set; restarts
+        the node when the step needs it, and tests again to prove the
+        desired state. In the modes Verify and Handoff only the test runs: a
+        missing state fails the step, in Handoff with the filled request
+        for the owner team. The step's parameter values are in
+        Context.Parameters while it runs. Never throws; a failure is
+        returned as the status Failed.
 
         A step may define Get-SqlStep<Name>Report, which returns a line about
         the node, such as the installed SSMS version, as a string or as a
@@ -1763,7 +1875,14 @@ function Invoke-SqlInstallStep {
 
     $testCommand = "Test-SqlStep$($Step.Name)"
     $setCommand = "Set-SqlStep$($Step.Name)"
+    $stepParameters = if ($Step.PSObject.Properties['Parameters'] -and $Step.Parameters -is [System.Collections.IDictionary]) { $Step.Parameters } else { @{} }
+    $Context | Add-Member -NotePropertyName 'Parameters' -NotePropertyValue $stepParameters -Force
+    $mode = if ($Step.PSObject.Properties['Mode'] -and $Step.Mode) { [string]$Step.Mode } else { 'Execute' }
+    $scope = if ($Step.PSObject.Properties['Scope'] -and $Step.Scope) { [string]$Step.Scope } else { 'EveryNode' }
     try {
+        if ($scope -cne 'EveryNode' -and $Context.PSObject.Properties['FirstNode'] -and $Context.FirstNode -and $Context.FirstNode -cne $Context.ComputerName) {
+            return & $newResult 'NotApplicable' "Runs once, on the first node $($Context.FirstNode)."
+        }
         $applicableCommand = "Test-SqlStep$($Step.Name)Applicable"
         if ((Get-Command -Name $applicableCommand -ErrorAction SilentlyContinue) -and -not (& $applicableCommand -Context $Context)) {
             return & $newResult 'NotApplicable' $null
@@ -1780,6 +1899,13 @@ function Invoke-SqlInstallStep {
         }
         if ($inDesiredState) {
             return & $newResult 'NoChange' $null
+        }
+        $ownerTeam = if ($Step.PSObject.Properties['OwnerTeam'] -and $Step.OwnerTeam) { [string]$Step.OwnerTeam } else { 'SQL' }
+        if ($mode -ceq 'Verify') {
+            return & $newResult 'Failed' "The step runs in the mode Verify and finds the state missing: the $ownerTeam team provides it. Run the package again when it is there."
+        }
+        if ($mode -ceq 'Handoff') {
+            return & $newResult 'Failed' "Waiting for the $ownerTeam team: $(Get-SqlInstallRequestText -Step $Step -Context $Context) Run the package again when it is done."
         }
         if (-not $PSCmdlet.ShouldProcess($Context.ComputerName, "Run step $($Step.Name)")) {
             return & $newResult 'WouldChange' $null
@@ -1896,7 +2022,7 @@ function Invoke-SqlInstallNode {
             $results.Add($result)
             $stepLevel = if ($result.Status -cin 'Failed', 'Warning' -or $result.Attention) { 'Warning' } else { 'Host' }
             $stepMessage = '[{0}] {1}/{2}: {3}{4}{5}' -f $computerName, $result.Phase, $result.Step, $result.Status, $(if ($result.Message) { " - $($result.Message)" }), $(if ($result.Report) { " ($($result.Report))" })
-            Write-PSFMessage -Level $stepLevel -Message $stepMessage -Tag $computerName, 'Step' -Data @{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Status = $result.Status; Message = $result.Message; Report = $result.Report; Attention = $result.Attention; DurationMs = $result.DurationMs }
+            Write-PSFMessage -Level $stepLevel -Message $stepMessage -Tag $computerName, 'Step' -Data @{ Event = 'Step'; ComputerName = $computerName; Step = $result.Step; Phase = $result.Phase; Mode = $(if ($step.PSObject.Properties['Mode'] -and $step.Mode) { [string]$step.Mode } else { 'Execute' }); Status = $result.Status; Message = $result.Message; Report = $result.Report; Attention = $result.Attention; DurationMs = $result.DurationMs }
 
             if ($result.Status -ceq 'Failed') {
                 $status = 'Failed'
@@ -2028,7 +2154,9 @@ function Invoke-SqlInstall {
     .DESCRIPTION
         Checks the package, imports the pinned modules, resolves the secret
         references, runs the steps on all nodes (one thread job per node when
-        there are several), runs the end-state tests, and scans the logs for
+        there are several; when the package has FirstNode or Cluster steps,
+        the first node runs to the end before the others start, so a step
+        that runs once is done before any node needs it), runs the end-state tests, and scans the logs for
         secrets. With -WhatIf every step is only tested and the changes it
         would make are listed. Writes a transcript and one JSON log per node
         below RunRoot. Returns a summary whose Status is Succeeded or Failed.
@@ -2114,10 +2242,36 @@ function Invoke-SqlInstall {
             $secretsByNode[$node['ComputerName']] = Resolve-SqlInstallSecret -Settings $node['Settings'] -Cache $secretCache
         }
 
-        if ($nodes.Count -eq 1) {
-            $nodeResults.Add((Invoke-SqlInstallNode -Package $package -Node $nodes[0] -Secrets $secretsByNode[$nodes[0]['ComputerName']] -Credential $Credential -RunRoot $RunRoot -WhatIf:$preview))
+        $remainingNodes = @($nodes)
+        $onceSteps = @($package.Steps | Where-Object -FilterScript { $_.Scope -cin 'FirstNode', 'Cluster' })
+        if ($onceSteps.Count -gt 0 -and $nodes.Count -gt 1) {
+            $firstName = [string](@($package.Nodes | Sort-Object -Property { [int]$_['NodeOrder'] }, { [string]$_['ComputerName'] })[0]['ComputerName'])
+            $firstNode = @($nodes | Where-Object -FilterScript { $_['ComputerName'] -ceq $firstName })
+            if ($firstNode.Count -eq 1) {
+                Write-PSFMessage -Level Host -Message "$firstName runs first: it runs $(@($onceSteps.Name) -join ', ') once for all nodes." -Tag 'Run'
+                $firstResult = Invoke-SqlInstallNode -Package $package -Node $firstNode[0] -Secrets $secretsByNode[$firstName] -Credential $Credential -RunRoot $RunRoot -WhatIf:$preview
+                $nodeResults.Add($firstResult)
+                $remainingNodes = @($nodes | Where-Object -FilterScript { $_['ComputerName'] -cne $firstName })
+                if ($firstResult.Status -cne 'Succeeded') {
+                    foreach ($node in $remainingNodes) {
+                        $nodeResults.Add([pscustomobject]@{
+                                PSTypeName   = 'SqlInstall.NodeResult'
+                                ComputerName = [string]$node['ComputerName']
+                                Status       = 'Failed'
+                                Changed      = 0
+                                Error        = "Not started: the first node $firstName failed, and it runs the steps the other nodes need."
+                                Steps        = @()
+                            })
+                    }
+                    $remainingNodes = @()
+                }
+            }
         }
-        else {
+
+        if ($remainingNodes.Count -eq 1) {
+            $nodeResults.Add((Invoke-SqlInstallNode -Package $package -Node $remainingNodes[0] -Secrets $secretsByNode[$remainingNodes[0]['ComputerName']] -Credential $Credential -RunRoot $RunRoot -WhatIf:$preview))
+        }
+        elseif ($remainingNodes.Count -gt 1) {
             $modulePath = Join-Path -Path $PSScriptRoot -ChildPath 'SqlInstall.psd1'
             # Everything the thread needs comes in through its parameters.
             $nodeJob = {
@@ -2126,7 +2280,7 @@ function Invoke-SqlInstall {
                 Import-SqlInstallRequiredModule -RequiredModules $Package.RequiredModules
                 Invoke-SqlInstallNode -Package $Package -Node $Node -Secrets $Secrets -Credential $Credential -RunRoot $RunRoot -WhatIf:$Preview
             }
-            $jobs = foreach ($node in $nodes) {
+            $jobs = foreach ($node in $remainingNodes) {
                 $jobArguments = @($modulePath, $package, $node, $secretsByNode[$node['ComputerName']], $Credential, $RunRoot, $preview)
                 Start-ThreadJob -Name "SqlInstall-$($node['ComputerName'])" -ThrottleLimit $ThrottleLimit -ArgumentList $jobArguments -ScriptBlock $nodeJob
             }
@@ -2136,7 +2290,7 @@ function Invoke-SqlInstall {
                     $nodeResults.Add($jobResult)
                 }
             }
-            foreach ($node in $nodes) {
+            foreach ($node in $remainingNodes) {
                 if ($node['ComputerName'] -notin $nodeResults.ComputerName) {
                     $nodeResults.Add([pscustomobject]@{
                             PSTypeName   = 'SqlInstall.NodeResult'

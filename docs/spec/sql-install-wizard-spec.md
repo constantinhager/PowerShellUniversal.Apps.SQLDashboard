@@ -870,6 +870,20 @@ and a **Set** function (make it so). The orchestrator calls Set only when Test
 returns `$false`, so a rerun is safe. In `Verify` and `Handoff` mode only Test
 runs.
 
+The package carries each custom step version that the definition version
+pinned. The generator copies it from the step cache, checks it against the
+pinned hash, and writes its mode and parameter values as `CustomSteps` into
+`Definition.psd1`. While a step runs, its values are in `$Context.Parameters`.
+A `FirstNode` or `Cluster` step runs once, on the node with the lowest node
+order; when a package has such a step, that node runs to the end before the
+other nodes start. In `Verify` mode a missing state fails the step. In
+`Handoff` mode the step fails with the filled `RequestTemplate` for the owner
+team (`{ComputerName}`, parameter names, and setting names are replaced), and
+the next run passes once the team has done it. The generator also checks the
+pinned steps against today's step library: a version that was retired or
+turned off for the customer since the version was saved stops the package
+with an error of step 9.
+
 ### Importing a step module
 
 An administrator registers the sources of step modules: a repository by the

@@ -96,7 +96,11 @@ function New-SqlWizardTestDefinitionVersion {
 
         [Parameter()]
         [hashtable]
-        $AnswerOverride = @{}
+        $AnswerOverride = @{},
+
+        [Parameter()]
+        [object[]]
+        $CustomStep = @()
     )
 
     $answers = New-SqlWizardTestAnswers
@@ -105,8 +109,8 @@ function New-SqlWizardTestDefinitionVersion {
     }
     $node = New-SqlWizardTestNode -ComputerName "$Name-N1"
 
-    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node } -ScriptBlock {
-        param ($Context, $CustomerId, $Name, $Answers, $Node)
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node; CustomStep = $CustomStep } -ScriptBlock {
+        param ($Context, $CustomerId, $Name, $Answers, $Node, $CustomStep)
 
         $definition = New-SqlWizardDefinition -Context $Context -CustomerId $CustomerId -Name $Name -Owner 'DBA team'
         $saveParameters = @{
@@ -116,6 +120,9 @@ function New-SqlWizardTestDefinitionVersion {
             SqlVersion   = '2022'
             Answers      = $Answers
             Node         = @($Node)
+        }
+        if (@($CustomStep).Count -gt 0) {
+            $saveParameters['CustomStep'] = @($CustomStep)
         }
         Save-SqlWizardDefinitionVersion @saveParameters
     }

@@ -227,6 +227,105 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
+    Context 'Custom steps' {
+        BeforeAll {
+            $script:stepRoot = Join-Path -Path $TestDrive -ChildPath 'step-library'
+            $script:stepIds = Initialize-SqlWizardTestStepChoice -Data $script:data -Root $script:stepRoot
+            $script:stepCache = Join-Path -Path $script:stepRoot -ChildPath 'cache'
+            $chosen = @(@{ stepVersionId = $script:stepIds['First 1.0.0']; mode = 'Handoff'; parameters = @{ Text = 'hi' } })
+            $script:stepVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Steps' -CustomStep $chosen
+            $script:invokeStepPackage = {
+                param ([string]$OutputPath)
+                InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.ContosoAuthor; VersionId = $script:stepVersion.Id; OutputPath = $OutputPath; TemplatePath = $script:template; StepCachePath = $script:stepCache } -ScriptBlock {
+                    param ($Context, $VersionId, $OutputPath, $TemplatePath, $StepCachePath)
+                    New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath -StepCachePath $StepCachePath
+                }
+            }
+            $script:stepOutput = Join-Path -Path $TestDrive -ChildPath 'step-packages'
+            $script:stepPackage = & $script:invokeStepPackage $script:stepOutput
+            $script:stepExtracted = Join-Path -Path $TestDrive -ChildPath 'step-extracted'
+            Expand-Archive -LiteralPath $script:stepPackage.FilePath -DestinationPath $script:stepExtracted
+        }
+
+        It 'Copies each pinned step from the cache with the pinned hash' {
+            Test-Path -LiteralPath (Join-Path -Path $script:stepExtracted -ChildPath 'Steps/First/step.psd1') | Should -BeTrue
+            Test-Path -LiteralPath (Join-Path -Path $script:stepExtracted -ChildPath 'Steps/First/First.ps1') | Should -BeTrue
+            Test-Path -LiteralPath (Join-Path -Path $script:stepExtracted -ChildPath 'Steps/Second') | Should -BeFalse -Because 'only the pinned steps enter the package'
+            $pinned = (InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.ContosoAuthor; Id = $script:stepVersion.Id } -ScriptBlock {
+                    param ($Context, $Id)
+                    Get-SqlWizardDefinitionVersion -Context $Context -Id $Id
+                }).CustomSteps[0]
+            $copied = InModuleScope -ModuleName $script:moduleName -Parameters @{ Path = (Join-Path -Path $script:stepExtracted -ChildPath 'Steps/First') } -ScriptBlock {
+                param ($Path)
+                (Get-SqlWizardContentHash -Path $Path).ContentHash
+            }
+            $copied | Should -Be $pinned.Hash
+        }
+
+        It 'Writes the mode and the values of each step into the definition' {
+            $definitionData = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:stepExtracted -ChildPath 'Definition.psd1')
+            $definitionData.CustomSteps.Keys | Should -Be @('First')
+            $definitionData.CustomSteps.First.Mode | Should -Be 'Handoff'
+            $definitionData.CustomSteps.First.Parameters.Text | Should -Be 'hi'
+            $definitionData.CustomSteps.First.Module | Should -Be 'SqlInstallSteps.Test'
+            $definitionData.CustomSteps.First.ModuleVersion | Should -Be '1.0.0'
+            $definitionData.CustomSteps.First.Version | Should -Be '1.0.0'
+            (Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'Definition.psd1')).ContainsKey('CustomSteps') | Should -BeFalse -Because 'a version without custom steps keeps its earlier definition file'
+        }
+
+        It 'Gives the same content hash when generated again' {
+            $again = & $script:invokeStepPackage $script:stepOutput
+            $again.ContentHash | Should -Be $script:stepPackage.ContentHash
+            $again.Id | Should -Be $script:stepPackage.Id
+        }
+
+        It 'Refuses to regenerate an older version whose step was turned off for the customer, as an error of step 9' {
+            # A step in use by the latest version cannot be turned off; version 2 drops it first.
+            InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Version = $script:stepVersion; Node = (New-SqlWizardTestNode -ComputerName 'Steps-N1'); Answers = (New-SqlWizardTestAnswers) } -ScriptBlock {
+                param ($Data, $Version, $Node, $Answers)
+                $null = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $Version.DefinitionId -Topology 'Standalone' -SqlVersion '2022' -Answers $Answers -Node @($Node)
+            }
+            InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:stepIds['First 1.0.0'] } -ScriptBlock {
+                param ($Data, $Id)
+                $null = Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId $Id -State Off -Confirm:$false
+            }
+            try {
+                $failure = $null
+                try {
+                    $null = & $script:invokeStepPackage (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N')))
+                }
+                catch {
+                    $failure = $_.Exception
+                }
+                $failure | Should -BeOfType ([System.ArgumentException])
+                $failure.Data['ValidationErrors'].Step | Should -Contain 9
+                $failure.Data['ValidationErrors'].Message | Should -Contain 'Version 1.0.0 is turned off for this customer. Untick the step or use version 1.1.0.'
+            }
+            finally {
+                InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Id = $script:stepIds['First 1.0.0'] } -ScriptBlock {
+                    param ($Data, $Id)
+                    $null = Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId $Id -State Enabled -Confirm:$false
+                }
+            }
+        }
+
+        It 'Refuses step files in the cache that differ from the pinned ones and leaves no package' {
+            $stepScript = Join-Path -Path $script:stepCache -ChildPath 'SqlInstallSteps.Test\1.0.0\Steps\First\First.ps1'
+            $original = [System.IO.File]::ReadAllText($stepScript)
+            $failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            try {
+                [System.IO.File]::WriteAllText($stepScript, $original + "
+# changed
+")
+                { & $script:invokeStepPackage $failOutput } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*files of step First in the step cache differ from the ones the version pinned*'
+                @(Get-ChildItem -LiteralPath $failOutput -Filter '*.zip' -ErrorAction SilentlyContinue).Count | Should -Be 0
+            }
+            finally {
+                [System.IO.File]::WriteAllText($stepScript, $original)
+            }
+        }
+    }
+
     Context 'Optional tool archives' {
         BeforeAll {
             $script:toolVersion = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Tools' -AnswerOverride @{ optionalTools = @('WhoIsActive') }

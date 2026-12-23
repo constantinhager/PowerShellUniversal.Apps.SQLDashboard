@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current focus
 
-2026-12-23: WP13 slice 1 built (step 9 layout A with tick, mode, typed parameters, Use <version> banner; checks P39/P40 with cycle; version pins StepSelection rows; step 10 custom step table). Accepted on LAB 2026-12-23 (step 10 layout: option B, full-width card 9). Next: WP13 slice 2 (generator copies pinned steps from the cache with hash check, orchestrator passes Parameters, Verify/Handoff, FirstNode/Cluster, DependsOn, RequiresReboot; LAB run twice).
+2026-12-23: WP13 slice 1 built (step 9 layout A with tick, mode, typed parameters, Use <version> banner; checks P39/P40 with cycle; version pins StepSelection rows; step 10 custom step table). Accepted on LAB 2026-12-23 (step 10 layout: option B, full-width card 9). Slice 2 built 2026-12-23. Next: LAB run of WP13 (owner generates a package with AvExclusion and MarkerFile twice, same hash; run twice on SQL-LAB-Contoso-01, second run changes nothing), then WP14 (generator copies pinned steps from the cache with hash check, orchestrator passes Parameters, Verify/Handoff, FirstNode/Cluster, DependsOn, RequiresReboot; LAB run twice).
 
 2026-12-23: WP12 accepted on LAB (import of SqlInstallSteps.Lab without restart, Customer > Steps works). Next: WP13 (wizard step 9 picks enabled steps, generator copies pinned step versions, orchestrator runs them). Earlier: WP12 slice 2 (pages and role) built, 2045 tests. Mockups chosen
 1 (Step library as one page: Sources, Find versions dialog, Imported step

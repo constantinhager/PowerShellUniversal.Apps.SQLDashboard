@@ -98,7 +98,7 @@ ORDER BY v.Version DESC;
                 }
             }
 
-            $selectionQuery = 'SELECT s.StepVersionId, s.Hash, s.Mode, s.Parameters, v.Name, v.Version, v.Phase, v.OrderNumber, v.OwnerTeam, m.ModuleName FROM StepSelection s JOIN StepVersion v ON v.Id = s.StepVersionId JOIN StepModuleVersion m ON m.Id = v.ModuleVersionId WHERE s.DefinitionVersionId = $Id;'
+            $selectionQuery = 'SELECT s.StepVersionId, s.Hash, s.Mode, s.Parameters, v.Name, v.Version, v.Phase, v.OrderNumber, v.OwnerTeam, m.ModuleName, m.Version AS ModuleVersion FROM StepSelection s JOIN StepVersion v ON v.Id = s.StepVersionId JOIN StepModuleVersion m ON m.Id = v.ModuleVersionId WHERE s.DefinitionVersionId = $Id;'
             $customSteps = @(foreach ($selectionRow in @(Invoke-SqlWizardQuery -Connection $connection -CommandText $selectionQuery -Parameter @{ Id = $versionRow.Id })) {
                     [pscustomobject]@{
                         PSTypeName    = 'SqlWizard.StepSelection'
@@ -106,6 +106,7 @@ ORDER BY v.Version DESC;
                         Name          = $selectionRow.Name
                         Version       = $selectionRow.Version
                         ModuleName    = $selectionRow.ModuleName
+                        ModuleVersion = $selectionRow.ModuleVersion
                         Phase         = $selectionRow.Phase
                         Order         = [int]$selectionRow.OrderNumber
                         OwnerTeam     = $selectionRow.OwnerTeam
