@@ -140,7 +140,7 @@ New-UDPage -Name 'Steps' -Url '/steps' -Content {
                         New-UDTableColumn -Property 'Version' -Title 'Version'
                         New-UDTableColumn -Property 'State' -Title 'State' -OnRender {
                             New-UDStack -Direction 'row' -Spacing 1 -Children {
-                                New-UDChip -Label $EventData.State -Size 'small' -Color $(switch ($EventData.State) { 'Enabled' { 'primary' } 'Deprecated' { 'warning' } default { 'default' } }) -Variant $(if ($EventData.State -eq 'Off') { 'outlined' } else { 'filled' })
+                                New-UDChip -Label $EventData.State -Size 'small' -Color $(switch ($EventData.State) { 'Enabled' { 'primary' } 'Deprecated' { 'warning' } default { 'default' } }) -Variant $(if ($EventData.State -eq 'Off') { 'outlined' } else { 'default' })
                                 if ($EventData.LibraryStatus -eq 'Retired') {
                                     New-UDChip -Label 'Retired in the library' -Size 'small' -Variant 'outlined'
                                 }
