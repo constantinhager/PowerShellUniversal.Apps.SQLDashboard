@@ -126,13 +126,24 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppSsmsVersion'         = { param ($Ids) Set-SqlWizardAppSsmsVersion -Version '22.13.2' -Confirm:$false }
             'Set-SqlWizardAppSsmsLayout'          = { param ($Ids) Set-SqlWizardAppSsmsLayout -CustomerId $Ids.CustomerId -Path '\\fs\media\SSMS' -Confirm:$false }
             'Get-SqlWizardAppSsmsLayoutScript'    = { param ($Ids) Get-SqlWizardAppSsmsLayoutScript -CustomerId $Ids.CustomerId }
+            # The step library is the MSP's (plan P18); a customer's steps change only for its step maintainers (P35), whose own tests cover them.
+            'Get-SqlWizardAppStepLibrary'         = { param ($Ids) Get-SqlWizardAppStepLibrary }
+            'Get-SqlWizardAppStepSource'          = { param ($Ids) Get-SqlWizardAppStepSource }
+            'Add-SqlWizardAppStepSource'          = { param ($Ids) Add-SqlWizardAppStepSource -Name 'Intruder' -Kind Folder -Location 'D:\Steps' -Confirm:$false }
+            'Remove-SqlWizardAppStepSource'       = { param ($Ids) Remove-SqlWizardAppStepSource -Id $Ids.CustomerId -Confirm:$false }
+            'Find-SqlWizardAppStepModule'         = { param ($Ids) Find-SqlWizardAppStepModule -SourceId $Ids.CustomerId }
+            'Import-SqlWizardAppStepModule'       = { param ($Ids) Import-SqlWizardAppStepModule -SourceId $Ids.CustomerId -ModuleName 'SqlInstallSteps.Intruder' -Version '1.0.0' -Confirm:$false }
+            'Set-SqlWizardAppStepModuleStatus'    = { param ($Ids) Set-SqlWizardAppStepModuleStatus -ModuleVersionId $Ids.CustomerId -Status Retired -Confirm:$false }
+            'Set-SqlWizardAppCustomerStep'        = { param ($Ids) Set-SqlWizardAppCustomerStep -CustomerId $Ids.CustomerId -StepVersionId $Ids.DefinitionId -State Enabled -Confirm:$false }
+            'Get-SqlWizardAppStepReadme'          = { param ($Ids) Get-SqlWizardAppStepReadme -StepVersionId $Ids.DefinitionId }
         }
         # Commands without customer data: they read reference data, the page, a node, AD, the tool archives, or the required SSMS version, never a customer's records.
         # The setting catalog and the baseline profile hold no customer data either, and the Show functions
         # only draw what the page passes them; their buttons call Set-SqlWizardAppProfileSetting, covered above.
         # Get-SqlWizardAppProfileEditorInput and Get-SqlWizardAppProfileEditorPolicy read the fields of the page only, and
-        # Show-SqlWizardAppPolicyRule and Show-SqlWizardAppPolicyRuleAdder draw the rules the page passes them.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder'
+        # Show-SqlWizardAppPolicyRule and Show-SqlWizardAppPolicyRuleAdder draw the rules the page passes them; Show-SqlWizardAppStepImportResult
+        # and Show-SqlWizardAppStepDetail draw an import result and a library step the page passes them.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail'
     }
 
     BeforeEach {
@@ -300,7 +311,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     Context 'Users without the Administrator role' {
         It '<User> cannot use <Command>, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion', 'Save-SqlWizardAppToolArchive') {
+            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion', 'Save-SqlWizardAppToolArchive', 'Get-SqlWizardAppStepLibrary', 'Get-SqlWizardAppStepSource', 'Add-SqlWizardAppStepSource', 'Remove-SqlWizardAppStepSource', 'Find-SqlWizardAppStepModule', 'Import-SqlWizardAppStepModule', 'Set-SqlWizardAppStepModuleStatus', 'Set-SqlWizardAppCustomerStep', 'Get-SqlWizardAppStepReadme') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'dave'; Roles = @('SqlWizard-User') }
             }

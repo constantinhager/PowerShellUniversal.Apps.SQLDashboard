@@ -1,7 +1,7 @@
 function Set-SqlWizardAppCustomer {
     <#
     .SYNOPSIS
-        Maps a customer's Reader, Author, or Admin role to another identity group, for the admin page.
+        Maps a customer's Reader, Author, Admin, or StepMaintainer role to another identity group, for the admin page.
 
     .DESCRIPTION
         Called from the customer admin page by a signed-in PSU Administrator;
@@ -14,8 +14,9 @@ function Set-SqlWizardAppCustomer {
         a deactivated customer only the record changes; reactivating creates
         the roles with the new group. A group equal to the current one is
         left alone. An Admin group for a customer without an Admin role
-        adds the role <Customer>-Admin (plan P30); that needs an active
-        customer.
+        adds the role <Customer>-Admin (plan P30), and a step maintainer
+        group for a customer without that role adds
+        <Customer>-StepMaintainer (plan P35); both need an active customer.
 
     .PARAMETER Id
         ID of the customer, as Get-SqlWizardAppCustomer returns it.
@@ -29,6 +30,10 @@ function Set-SqlWizardAppCustomer {
     .PARAMETER AdminGroup
         Identity group of the optional <Customer>-Admin role, as DOMAIN\Group
         or SID. Adds the role when the customer has none yet.
+
+    .PARAMETER StepMaintainerGroup
+        Identity group of the optional <Customer>-StepMaintainer role, as
+        DOMAIN\Group or SID. Adds the role when the customer has none yet.
 
     .EXAMPLE
         Set-SqlWizardAppCustomer -Id $customer.Id -ReaderGroup 'CONTOSO\SQL-Readers'
@@ -56,7 +61,11 @@ function Set-SqlWizardAppCustomer {
 
         [Parameter()]
         [string]
-        $AdminGroup
+        $AdminGroup,
+
+        [Parameter()]
+        [string]
+        $StepMaintainerGroup
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
@@ -69,7 +78,7 @@ function Set-SqlWizardAppCustomer {
         throw [System.Management.Automation.ItemNotFoundException]::new("Customer '$Id' was not found.")
     }
 
-    $requested = foreach ($entry in @(@{ Permission = 'Read'; Suffix = 'Reader'; Name = 'ReaderGroup'; Group = $ReaderGroup }, @{ Permission = 'Author'; Suffix = 'Author'; Name = 'AuthorGroup'; Group = $AuthorGroup }, @{ Permission = 'Admin'; Suffix = 'Admin'; Name = 'AdminGroup'; Group = $AdminGroup })) {
+    $requested = foreach ($entry in @(@{ Permission = 'Read'; Suffix = 'Reader'; Name = 'ReaderGroup'; Group = $ReaderGroup }, @{ Permission = 'Author'; Suffix = 'Author'; Name = 'AuthorGroup'; Group = $AuthorGroup }, @{ Permission = 'Admin'; Suffix = 'Admin'; Name = 'AdminGroup'; Group = $AdminGroup }, @{ Permission = 'StepMaintainer'; Suffix = 'StepMaintainer'; Name = 'StepMaintainerGroup'; Group = $StepMaintainerGroup })) {
         if ($PSBoundParameters.ContainsKey($entry.Name)) {
             if ([string]::IsNullOrWhiteSpace($entry.Group)) {
                 throw [System.ArgumentException]::new("Enter the identity group of the $($entry.Suffix) role.")
@@ -78,7 +87,7 @@ function Set-SqlWizardAppCustomer {
         }
     }
     if (-not $requested) {
-        throw [System.ArgumentException]::new('Enter a new Reader, Author, or Admin group.')
+        throw [System.ArgumentException]::new('Enter a new Reader, Author, Admin, or step maintainer group.')
     }
 
     # Resolve every new group before the first PSU role is touched.
@@ -88,17 +97,18 @@ function Set-SqlWizardAppCustomer {
         $newGroup = $entry.Group.Trim()
         $isNew = $false
         if (-not $customerRole) {
-            if ($entry.Permission -ne 'Admin') {
+            # Only the optional roles can be added later.
+            if ($entry.Permission -notin 'Admin', 'StepMaintainer') {
                 throw [System.InvalidOperationException]::new("Customer $($customer.Name) has no $($entry.Suffix) role.")
             }
             if ($customer.Status -ne 'Active') {
-                throw [System.InvalidOperationException]::new("Customer $($customer.Name) is deactivated. Reactivate it before you add its Admin role.")
+                throw [System.InvalidOperationException]::new("Customer $($customer.Name) is deactivated. Reactivate it before you add its $($entry.Suffix) role.")
             }
-            $roleName = "$($customer.Name)-Admin"
+            $roleName = "$($customer.Name)-$($entry.Suffix)"
             if (Get-PSURole -Name $roleName -ErrorAction SilentlyContinue) {
-                throw [System.InvalidOperationException]::new("The PSU role $roleName exists already. Remove it in PSU, then add the Admin group again.")
+                throw [System.InvalidOperationException]::new("The PSU role $roleName exists already. Remove it in PSU, then add the $($entry.Suffix) group again.")
             }
-            $customerRole = [pscustomobject]@{ Id = $null; RoleName = $roleName; Permission = 'Admin'; IdentityGroup = '' }
+            $customerRole = [pscustomobject]@{ Id = $null; RoleName = $roleName; Permission = $entry.Permission; IdentityGroup = '' }
             $isNew = $true
         }
         elseif ($newGroup -eq $customerRole.IdentityGroup) {

@@ -9,10 +9,14 @@ $pages = foreach ($pageFile in Get-ChildItem -Path $pagesPath -Filter '*.ps1' | 
 $navigation = {
     New-UDListItem -Label 'Install definitions' -Href '/' -Icon (New-UDIcon -Icon 'Database' -FixedWidth)
     # The pages of one customer (plan P29): shown to everyone with a role for a customer, and to Administrators.
-    $hasCustomer = try { @(Get-SqlWizardAppCustomer).Count -gt 0 } catch { $false }
-    if ($hasCustomer) {
+    $navCustomers = try { @(Get-SqlWizardAppCustomer) } catch { @() }
+    if ($navCustomers.Count -gt 0) {
         New-UDListItem -Label 'Customer' -Icon (New-UDIcon -Icon 'Building' -FixedWidth) -Open -Children {
             New-UDListItem -Label 'Profiles' -Href '/profiles' -Icon (New-UDIcon -Icon 'Sliders' -FixedWidth) -Nested
+            # Steps: for the customer's step maintainers and Administrators (plan P35).
+            if (@($navCustomers | Where-Object -Property CanMaintainSteps).Count -gt 0) {
+                New-UDListItem -Label 'Steps' -Href '/steps' -Icon (New-UDIcon -Icon 'ListCheck' -FixedWidth) -Nested
+            }
         }
     }
     if ('Administrator' -in $Roles) {
@@ -22,6 +26,7 @@ $navigation = {
             New-UDListItem -Label 'SQL Server versions' -Href '/sql-versions' -Icon (New-UDIcon -Icon 'CalendarDays' -FixedWidth) -Nested
             New-UDListItem -Label 'Baseline profile' -Href '/baseline-profile' -Icon (New-UDIcon -Icon 'LayerGroup' -FixedWidth) -Nested
             New-UDListItem -Label 'Software' -Href '/software' -Icon (New-UDIcon -Icon 'Toolbox' -FixedWidth) -Nested
+            New-UDListItem -Label 'Step library' -Href '/step-library' -Icon (New-UDIcon -Icon 'BoxArchive' -FixedWidth) -Nested
         }
     }
 }

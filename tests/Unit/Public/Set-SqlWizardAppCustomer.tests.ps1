@@ -179,4 +179,16 @@ Describe 'Set-SqlWizardAppCustomer' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         $script:psuRoles.ContainsKey('Contoso-Admin') | Should -BeFalse
     }
+
+    It 'Adds the StepMaintainer role when the customer has none' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+
+        $customer = Set-SqlWizardAppCustomer -Id $script:data.ContosoId -StepMaintainerGroup 'BUILTIN\Users' -Confirm:$false
+
+        ($customer.Roles | Where-Object -Property Permission -EQ 'StepMaintainer').RoleName | Should -Be 'Contoso-StepMaintainer'
+        $script:psuRoles['Contoso-StepMaintainer'].ClaimValue | Should -Be 'S-1-5-32-545'
+        $script:psuRoles['Contoso-StepMaintainer'].Description | Should -BeLike '*enable and retire custom install steps for*'
+        Should -Invoke -ModuleName $script:moduleName -CommandName Remove-PSURole -Times 0 -Exactly
+    }
 }

@@ -7,7 +7,9 @@ function New-SqlWizardAppCustomer {
         Called from the customer admin page by a signed-in PSU Administrator;
         the user comes from the app's $User and $Roles, never from a
         parameter. Creates the PSU roles <Name>-Reader and <Name>-Author,
-        and <Name>-Admin when an Admin group is given, each mapped to its
+        <Name>-Admin when an Admin group is given, and
+        <Name>-StepMaintainer when a step maintainer group is given, each
+        mapped to its
         identity group, with New-PSURole and no connection
         parameters, so PSU runs the call with the administrator's own rights
         (plan P9, spike S1). Then records the customer and both roles in one
@@ -32,6 +34,12 @@ function New-SqlWizardAppCustomer {
         customer's profiles (plan P30), as DOMAIN\Group or SID. Without it
         the customer gets no Admin role, and only PSU Administrators change
         its profiles.
+
+    .PARAMETER StepMaintainerGroup
+        Optional identity group whose members enable, deprecate, and retire
+        custom install steps for the customer and read its definitions (plan
+        P35), as DOMAIN\Group or SID. Without it only PSU Administrators
+        maintain the customer's steps.
 
     .EXAMPLE
         New-SqlWizardAppCustomer -Name 'Contoso' -ReaderGroup 'CONTOSO\SQL-Readers' -AuthorGroup 'CONTOSO\SQL-Authors'
@@ -58,7 +66,11 @@ function New-SqlWizardAppCustomer {
 
         [Parameter()]
         [string]
-        $AdminGroup
+        $AdminGroup,
+
+        [Parameter()]
+        [string]
+        $StepMaintainerGroup
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
@@ -75,6 +87,10 @@ function New-SqlWizardAppCustomer {
     # The Admin role is optional (plan P30): a customer the MSP runs alone needs none.
     if (-not [string]::IsNullOrWhiteSpace($AdminGroup)) {
         $roleEntries += @{ Permission = 'Admin'; Suffix = 'Admin'; Group = $AdminGroup }
+    }
+    # So is the StepMaintainer role (plan P35): without it the MSP maintains the steps.
+    if (-not [string]::IsNullOrWhiteSpace($StepMaintainerGroup)) {
+        $roleEntries += @{ Permission = 'StepMaintainer'; Suffix = 'StepMaintainer'; Group = $StepMaintainerGroup }
     }
     $roles = foreach ($entry in $roleEntries) {
         if ([string]::IsNullOrWhiteSpace($entry.Group)) {

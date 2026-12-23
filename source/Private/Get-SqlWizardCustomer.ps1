@@ -53,6 +53,7 @@ function Get-SqlWizardCustomer {
             return
         }
         $administered = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -IncludeDeactivated:$IncludeDeactivated -Administered
+        $stepMaintained = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -IncludeDeactivated:$IncludeDeactivated -StepMaintained
 
         $queryParameters = @{
             Allowed = ConvertTo-Json -InputObject @($access.Keys) -Compress
@@ -67,6 +68,7 @@ function Get-SqlWizardCustomer {
                         Name          = $row.Name
                         Permission    = $access[$row.Id]
                         CanAdminister = $administered.ContainsKey($row.Id)
+                        CanMaintainSteps = $stepMaintained.ContainsKey($row.Id)
                         Status        = if ($row.DeactivatedAt) { 'Deactivated' } else { 'Active' }
                         CreatedAt     = $row.CreatedAt
                         CreatedBy     = $row.CreatedBy

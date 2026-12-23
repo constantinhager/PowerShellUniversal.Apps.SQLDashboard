@@ -11,9 +11,9 @@ function Set-SqlWizardCustomerStep {
         Off are refused while the latest saved version of one of the
         customer's definitions pins the step; older versions keep
         regenerating from the step cache, which is never changed (P19). A
-        version the library retired cannot be enabled. Only an Administrator
-        may change the state for now; the role <Customer>-StepMaintainer
-        follows with the step pages (P35).
+        version the library retired cannot be enabled. A member of the
+        customer's role <Customer>-StepMaintainer (P35) or a PSU
+        Administrator may change the state.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext.
@@ -59,14 +59,11 @@ function Set-SqlWizardCustomerStep {
         $State
     )
 
-    if (-not $Context.IsAdministrator) {
-        throw [System.UnauthorizedAccessException]::new('Only a PSU Administrator can change the steps of a customer.')
-    }
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $access = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection
-        if (-not $access.ContainsKey($CustomerId)) {
-            throw [System.UnauthorizedAccessException]::new('You have no access to this customer.')
+        $maintained = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -StepMaintained
+        if (-not $maintained.ContainsKey($CustomerId)) {
+            throw [System.UnauthorizedAccessException]::new('Only a step maintainer of this customer or a PSU Administrator can change its steps.')
         }
         $step = Invoke-SqlWizardQuery -Connection $connection -CommandText @'
 SELECT v.Name, m.ModuleName, m.Version AS ModuleVersion, m.Status

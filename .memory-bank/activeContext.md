@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-20
+last-verified: 2026-12-23
 owner: active-agent
 source: repository evidence
 ---
@@ -9,6 +9,21 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-23: WP12 slice 2 (pages and role) built, 2045 tests. Mockups chosen
+1 (Step library as one page: Sources, Find versions dialog, Imported step
+modules), 3 (import result modal), 5 (Customer > Steps cards with upgrade
+banner), 6 (optional Step maintainer group on the customers page). Migration
+0011 allows CustomerRole.Permission StepMaintainer; Get-SqlWizardCustomerAccess
+-StepMaintained (StepMaintainer counts as Read otherwise); Get-SqlWizardCustomer
+CanMaintainSteps; Set-SqlWizardStepModuleStatus (Retire refused while a latest
+definition version uses a step, Take back = Deprecated); Get-SqlWizardStepReadme;
+library UsedBy (per customer) and EnabledFor (admin). Public wrappers
+*-SqlWizardAppStep*, Set-SqlWizardAppCustomerStep, Show-SqlWizardAppStepImportResult,
+Show-SqlWizardAppStepDetail (README as text in a pre). Pages 14-StepLibrary
+(/step-library, Administrator) and 31-Steps (/steps, shown when a customer
+CanMaintainSteps). Pitfall: an apostrophe in a single-quoted page string
+breaks the whole page parse. Next: commit, deploy, owner imports
+SqlInstallSteps.Lab 1.0.0 on the page (criterion 6) and tries Customer > Steps.
 2026-12-23: WP12 slice 1 (engine) built, 1914 tests. Owner's answers:
 StepMaintainer is a separate role that also reads (P35); a new version is
 off until a maintainer enables it (P36); the sample ships enabled-able as

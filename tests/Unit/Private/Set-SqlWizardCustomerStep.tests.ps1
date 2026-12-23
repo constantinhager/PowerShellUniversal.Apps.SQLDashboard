@@ -64,4 +64,17 @@ Describe 'Set-SqlWizardCustomerStep' -Tag 'Unit' -Skip:(-not $IsWindows) {
             { Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId 'missing' -State Enabled -Confirm:$false } | Should -Throw -ExpectedMessage 'The step version missing does not exist.'
         }
     }
+
+    It 'Lets a step maintainer of the customer change the state, and shows who uses the step and where it is on' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; StepId = $script:stepId } -ScriptBlock {
+            param ($Data, $StepId)
+            $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.FabrikamId -RoleName 'Fabrikam-StepMaintainer' -Permission StepMaintainer -IdentityGroup 'LAB\Fabrikam-StepMaintainers'
+            $maintainer = New-SqlWizardDataContext -UserName 'frank' -Role 'SqlWizard-User', 'Fabrikam-StepMaintainer' -DatabasePath $Data.DatabasePath
+            (Set-SqlWizardCustomerStep -Context $maintainer -CustomerId $Data.FabrikamId -StepVersionId $StepId -State Enabled -Confirm:$false).StateChangedBy | Should -Be 'frank'
+            { Set-SqlWizardCustomerStep -Context $maintainer -CustomerId $Data.ContosoId -StepVersionId $StepId -State Enabled -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+            (Get-SqlWizardStepLibrary -Context $Data.Admin).Steps[0].EnabledFor | Should -Be @('Contoso', 'Fabrikam')
+            (Get-SqlWizardStepLibrary -Context $Data.Admin -CustomerId $Data.ContosoId).Steps[0].UsedBy | Should -Be @('Uses-Step')
+            { Get-SqlWizardStepLibrary -Context $maintainer -CustomerId $Data.ContosoId } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+        }
+    }
 }

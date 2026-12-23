@@ -202,9 +202,9 @@ flowchart LR
 | Author | Run the wizard, save, generate, download | `<Customer>-Author` |
 | Publisher | Author rights plus publish pull requests | `<Customer>-Publisher` |
 | Customer admin | Author rights plus change the customer's profile layers, profiles, and their policies, and its software settings when the customer manages its software; optional per customer (decision 2026-12-18) | `<Customer>-Admin` |
-| Step maintainer | Import, enable, and retire step versions | `<Customer>-StepMaintainer` |
+| Step maintainer | Enable, deprecate, retire, and turn off the step versions of the customer under **Customer > Steps**, and read its definitions; optional per customer, without it the MSP maintains the steps (decision 2026-12-23) | `<Customer>-StepMaintainer` |
 | Owner team member | See and fulfil the prerequisite requests of the own team, mark them done | `<Customer>-OwnerTeam-<Team>` |
-| Administrator | Manage customers, the baseline profile and its policies, every customer's profiles, version lifecycle, publish targets, ticket connectors | `Administrator` |
+| Administrator | Manage customers, the baseline profile and its policies, every customer's profiles, the step library and every customer's steps, version lifecycle, publish targets, ticket connectors | `Administrator` |
 
 Roles are scoped per customer. Every customer environment maps to its own PSU
 roles, for example `Contoso-Author` and `Contoso-OwnerTeam-AD`. The app
@@ -897,6 +897,32 @@ deprecates it (definitions that use it keep it, new choices are not
 offered), or retires it or turns it off again. Retiring or turning off is
 refused while the latest saved version of one of the customer's definitions
 uses the step, and the message names those definitions.
+
+The page **Administration > Step library** holds both parts. The card
+**Sources** lists the sources with the number of versions imported from each;
+**Add source** takes a name, the kind, and the repository name or folder, and
+**Remove** is refused while versions came from the source. **Find versions**
+opens a dialog with the stable versions of the source, each marked `New` or
+with its library status, and **Check and import** on a new one. The result
+dialog lists every reason of a refused version, grouped by the module and by
+step, with the warnings that do not block next to them, and **Copy as text**
+for the module's maintainer; for an imported version it lists the steps with
+phase, order, scope, and owner team. The card **Imported step modules** shows
+each module version with its status, source, import date, user, and hash, and
+its steps with the customers that use them. A step opens its details: the
+manifest fields, the parameters, the hash, and the README as plain text.
+**Retire** takes a module version out of every customer's choices; it is
+refused while the latest version of a definition uses one of its steps, and
+**Take back** returns a retired version as `Deprecated`.
+
+The page **Customer > Steps** shows the steps of one customer to its step
+maintainers and to administrators, one card per step in run order, grouped
+by phase. A card names the module, the owner team, the order, and the scope,
+and lists the step's versions with their state and the definitions that use
+them. When the newest version is off while an older one is enabled, the card
+offers **Enable <new>, deprecate <old>** and **Enable <new> only**. **Retire**
+and **Turn off** stay disabled while a definition uses the version, and the
+tooltip names the definitions.
 
 ### Execution order
 

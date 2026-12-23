@@ -10,7 +10,8 @@ function Get-SqlWizardRoleDescription {
         all use the same text.
 
     .PARAMETER Permission
-        Permission the role grants on the customer: Read, Author, or Admin.
+        Permission the role grants on the customer: Read, Author, Admin, or
+        StepMaintainer.
 
     .PARAMETER CustomerName
         Name of the customer the role belongs to.
@@ -28,7 +29,7 @@ function Get-SqlWizardRoleDescription {
     [OutputType([string])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet('Read', 'Author', 'Admin')]
+        [ValidateSet('Read', 'Author', 'Admin', 'StepMaintainer')]
         [string]
         $Permission,
 
@@ -40,6 +41,7 @@ function Get-SqlWizardRoleDescription {
     $verb = switch ($Permission) {
         'Admin' { 'change the profiles of, run the wizard for, and generate packages for' }
         'Author' { 'run the wizard and generate packages for' }
+        'StepMaintainer' { 'enable and retire custom install steps for, and view the definitions of' }
         default { 'view the definitions and packages of' }
     }
     "SQL Server install wizard: $verb customer $CustomerName."

@@ -58,7 +58,7 @@ function Add-SqlWizardCustomerRole {
         $RoleName,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Read', 'Author', 'Admin')]
+        [ValidateSet('Read', 'Author', 'Admin', 'StepMaintainer')]
         [string]
         $Permission,
 

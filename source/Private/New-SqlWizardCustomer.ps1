@@ -55,8 +55,8 @@ function New-SqlWizardCustomer {
     }
 
     foreach ($customerRole in $Role) {
-        if ($customerRole['Permission'] -cnotin 'Read', 'Author', 'Admin' -or [string]::IsNullOrWhiteSpace($customerRole['RoleName']) -or [string]::IsNullOrWhiteSpace($customerRole['IdentityGroup'])) {
-            throw [System.ArgumentException]::new('Every customer role needs a RoleName, a Permission of Read, Author, or Admin, and an IdentityGroup.')
+        if ($customerRole['Permission'] -cnotin 'Read', 'Author', 'Admin', 'StepMaintainer' -or [string]::IsNullOrWhiteSpace($customerRole['RoleName']) -or [string]::IsNullOrWhiteSpace($customerRole['IdentityGroup'])) {
+            throw [System.ArgumentException]::new('Every customer role needs a RoleName, a Permission of Read, Author, Admin, or StepMaintainer, and an IdentityGroup.')
         }
     }
 

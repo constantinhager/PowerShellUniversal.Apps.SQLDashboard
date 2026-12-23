@@ -146,4 +146,14 @@ Describe 'New-SqlWizardAppCustomer' -Tag 'Unit' -Skip:(-not $IsWindows) {
         ($customer.Roles | Where-Object -Property Permission -EQ 'Admin').RoleName | Should -Be 'Adatum-Admin'
         Should -Invoke -ModuleName $script:moduleName -CommandName New-PSURole -Times 1 -Exactly -ParameterFilter { $Name -eq 'Adatum-Admin' -and $Description -like '*change the profiles of*' }
     }
+
+    It 'Creates the StepMaintainer role too when a step maintainer group is given' {
+        $User = 'admin'
+        $Roles = @('Administrator')
+
+        $customer = New-SqlWizardAppCustomer -Name 'Wingtip' -ReaderGroup 'BUILTIN\Users' -AuthorGroup 'BUILTIN\Administrators' -StepMaintainerGroup 'BUILTIN\Users' -Confirm:$false
+
+        $script:psuRoles | Should -Be @('Wingtip-Reader', 'Wingtip-Author', 'Wingtip-StepMaintainer')
+        ($customer.Roles | Where-Object -Property Permission -EQ 'StepMaintainer').RoleName | Should -Be 'Wingtip-StepMaintainer'
+    }
 }

@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vault. It publishes the sample step module `lab/SqlInstallSteps.Lab`
   (step `AvExclusion`) to the lab feed and installs smtp4dev as a test
   mail server. It checks each part and can run again.
+- Step library pages (phase 2 WP12 slice 2): **Administration > Step
+  library** registers sources, finds versions in a dialog, and imports them
+  with **Check and import**; a refused version shows every reason grouped by
+  the module and by step, with **Copy as text**. The imported modules list
+  their steps and the customers that use them, open a step's manifest,
+  parameters, and README, and **Retire** or take back a module version.
+  **Customer > Steps** shows a customer's steps as cards in run order, with
+  each version's state and the definitions that use it, and enables,
+  deprecates, retires, or turns off a version, or moves to a new version in
+  one click. A customer gets an optional step maintainer group: its PSU role
+  `<Customer>-StepMaintainer` (migration `0011`) changes the customer's steps
+  and reads its definitions.
 - Step library, engine (phase 2 WP12 slice 1, plan P18, P19, P35 to P37):
   migration `0010` stores step sources, imported step module versions,
   their steps with manifest and hash, and the state of each step per
