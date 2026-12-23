@@ -17,7 +17,7 @@ Describe 'Set-SqlWizardStepModuleStatus' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $script:ids = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
             param ($Data)
             $null = Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath (Join-Path -Path $TestDrive -ChildPath 'cache') -Confirm:$false
-            $module = Get-SqlWizardStepLibrary -Context $Data.Admin
+            $module = Get-SqlWizardStepLibrary -Context $Data.Admin | Where-Object -Property Version -EQ '1.0.0'
             @{ Module = $module.Id; Step = $module.Steps[0].Id }
         }
     }

@@ -19,7 +19,7 @@ Describe 'Get-SqlWizardStepReadme' -Tag 'Unit' -Skip:(-not $IsWindows) {
             param ($Data, $Cache)
             $null = Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath $Cache -Confirm:$false
             $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.ContosoId -RoleName 'Contoso-StepMaintainer' -Permission StepMaintainer -IdentityGroup 'LAB\Contoso-StepMaintainers'
-            (Get-SqlWizardStepLibrary -Context $Data.Admin).Steps[0].Id
+            (Get-SqlWizardStepLibrary -Context $Data.Admin | Where-Object -Property Version -EQ '1.0.0').Steps[0].Id
         }
     }
 

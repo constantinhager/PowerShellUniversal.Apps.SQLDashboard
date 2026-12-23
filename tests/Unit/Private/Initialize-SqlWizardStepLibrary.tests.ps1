@@ -21,10 +21,12 @@ Describe 'Initialize-SqlWizardStepLibrary' -Tag 'Unit' -Skip:(-not $IsWindows) {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Cache = $script:cache } -ScriptBlock {
             param ($Data, $Cache)
             $result = @(Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath $Cache -Confirm:$false)
-            $result.Status | Should -Be @('Imported')
-            $result.ModuleName | Should -Be @('SqlInstallSteps.Sample')
+            $result.Status | Should -Be @('Imported', 'Imported')
+            @($result.ModuleName | Sort-Object -Unique) | Should -Be @('SqlInstallSteps.Sample')
+            @($result.Version | Sort-Object) | Should -Be @('1.0.0', '1.0.1')
             Join-Path -Path $Cache -ChildPath 'SqlInstallSteps.Sample\1.0.0\Steps\MarkerFile\MarkerFile.ps1' | Should -Exist
-            (Get-SqlWizardStepLibrary -Context $Data.Admin).ImportedBy | Should -Be 'SqlInstallWizard'
+            Join-Path -Path $Cache -ChildPath 'SqlInstallSteps.Sample\1.0.1\Steps\MarkerFile\MarkerFile.ps1' | Should -Exist
+            @((Get-SqlWizardStepLibrary -Context $Data.Admin).ImportedBy | Sort-Object -Unique) | Should -Be @('SqlInstallWizard')
         }
         Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table 'CustomerStep' | Should -Be 0
     }
@@ -35,6 +37,6 @@ Describe 'Initialize-SqlWizardStepLibrary' -Tag 'Unit' -Skip:(-not $IsWindows) {
             @(Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath $Cache -Confirm:$false) | Should -BeNullOrEmpty
         }
         Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table 'StepSource' | Should -Be 1
-        Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table 'StepModuleVersion' | Should -Be 1
+        Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table 'StepModuleVersion' | Should -Be 2
     }
 }

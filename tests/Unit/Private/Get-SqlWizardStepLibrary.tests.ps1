@@ -23,7 +23,9 @@ Describe 'Get-SqlWizardStepLibrary' -Tag 'Unit' -Skip:(-not $IsWindows) {
     It 'Lists the sample module with its step and manifest fields' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
             param ($Data)
-            $module = Get-SqlWizardStepLibrary -Context $Data.Admin
+            $modules = @(Get-SqlWizardStepLibrary -Context $Data.Admin)
+            @($modules.Version | Sort-Object) | Should -Be @('1.0.0', '1.0.1')
+            $module = $modules | Where-Object -Property Version -EQ '1.0.0'
             $module.ModuleName | Should -Be 'SqlInstallSteps.Sample'
             $module.SourceKind | Should -Be 'BuiltIn'
             $step = $module.Steps[0]

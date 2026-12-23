@@ -143,6 +143,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The sample step MarkerFile 1.0.1 writes its file with .NET: version 1.0.0
+  failed on the node, where the script block runs in Windows PowerShell 5.1
+  and `Set-Content` knows no `-Encoding utf8NoBOM`. The app imports 1.0.1 on
+  start; it is off for every customer until enabled.
 - A collation must be one of the collations SQL Server offers, in its exact
   spelling. The profile editor picks it from the same list as step 3 of the
   wizard; before, a profile accepted any name, for example `Test`.

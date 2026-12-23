@@ -882,7 +882,9 @@ team (`{ComputerName}`, parameter names, and setting names are replaced), and
 the next run passes once the team has done it. The generator also checks the
 pinned steps against today's step library: a version that was retired or
 turned off for the customer since the version was saved stops the package
-with an error of step 9.
+with an error of step 9. The step script runs on the run host in PowerShell
+7.4; a script block it sends to a node with `Invoke-Command` runs there in
+Windows PowerShell 5.1 and may use only what 5.1 knows.
 
 ### Importing a step module
 

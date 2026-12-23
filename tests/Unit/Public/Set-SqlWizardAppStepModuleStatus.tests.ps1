@@ -36,7 +36,7 @@ Describe 'Set-SqlWizardAppStepModuleStatus' -Tag 'Unit' -Skip:(-not $IsWindows) 
     It 'Retires a version for an administrator and refuses a step maintainer' {
         $User = 'admin'
         $Roles = @('Administrator')
-        $moduleId = (Get-SqlWizardAppStepLibrary).Id
+        $moduleId = (Get-SqlWizardAppStepLibrary | Where-Object -Property Version -EQ '1.0.0').Id
         $User = 'erin'
         $Roles = @('SqlWizard-User', 'Contoso-StepMaintainer')
         { Set-SqlWizardAppStepModuleStatus -ModuleVersionId $moduleId -Status Retired -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])

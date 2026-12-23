@@ -24,7 +24,7 @@ Describe 'Get-SqlWizardStepSource' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $sources = @(Get-SqlWizardStepSource -Context $Data.Admin)
             $sources.Name | Should -Be @('Team share', 'Sample steps')
             $sources[1].Path | Should -BeLike '*\Data\SampleSteps'
-            $sources[1].ImportedVersions | Should -Be 1
+            $sources[1].ImportedVersions | Should -Be 2 -Because 'the app ships the sample versions 1.0.0 and 1.0.1'
             (Get-SqlWizardStepSource -Context $Data.Admin -Id $folder.Id).Path | Should -Be 'D:\StepModules'
         }
     }

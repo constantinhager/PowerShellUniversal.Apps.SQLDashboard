@@ -37,7 +37,9 @@ Describe 'Find-SqlWizardAppStepModule' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $User = 'admin'
         $Roles = @('Administrator')
         $offer = Find-SqlWizardAppStepModule -SourceId (Get-SqlWizardAppStepSource).Id
-        $offer.ModuleName | Should -Be 'SqlInstallSteps.Sample'
-        $offer.Status | Should -Be 'Imported'
+        @($offer.ModuleName | Sort-Object -Unique) | Should -Be @('SqlInstallSteps.Sample')
+        @($offer.Version | Sort-Object) | Should -Be @('1.0.0', '1.0.1')
+        ($offer | Where-Object -Property Version -EQ '1.0.1').Status | Should -Be 'Imported'
+        ($offer | Where-Object -Property Version -EQ '1.0.0').Status | Should -Be 'Deprecated' -Because 'importing a newer version deprecates the older one'
     }
 }

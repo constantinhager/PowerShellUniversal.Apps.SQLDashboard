@@ -36,7 +36,7 @@ Describe 'Get-SqlWizardAppStepLibrary' -Tag 'Unit' -Skip:(-not $IsWindows) {
     It 'Returns the library to an administrator and the customer state to a step maintainer' {
         $User = 'admin'
         $Roles = @('Administrator')
-        (Get-SqlWizardAppStepLibrary).ModuleName | Should -Be 'SqlInstallSteps.Sample'
+        @((Get-SqlWizardAppStepLibrary).ModuleName | Sort-Object -Unique) | Should -Be @('SqlInstallSteps.Sample')
         $User = 'erin'
         $Roles = @('SqlWizard-User', 'Contoso-StepMaintainer')
         (Get-SqlWizardAppStepLibrary -CustomerId $script:data.ContosoId).Steps[0].State | Should -Be 'Off'
