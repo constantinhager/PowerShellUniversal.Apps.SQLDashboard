@@ -17,7 +17,7 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
         if ($customers.Count -gt 1) {
             # The outlined label sits above the box; the margin keeps it off the text.
             New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '20px'; maxWidth = '320px' } } -Content {
-                New-UDSelect -Id 'profileCustomer' -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $Session:SqlWizardProfileCustomerId -Option {
+                New-UDSelect -Id 'profileCustomer' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $Session:SqlWizardProfileCustomerId -Option {
                     foreach ($customer in $customers) {
                         New-UDSelectOption -Name $customer.Name -Value $customer.Id
                     }

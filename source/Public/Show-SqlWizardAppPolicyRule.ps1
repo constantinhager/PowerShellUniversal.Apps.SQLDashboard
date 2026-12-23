@@ -83,14 +83,14 @@ function Show-SqlWizardAppPolicyRule {
                 $forbidden = if ($rule) { @($rule['values'] | Where-Object -FilterScript { $_ }) } else { @() }
                 $choices = @($Field.PolicyChoices | Where-Object -FilterScript { $_ })
                 if ($choices.Count -gt 0) {
-                    New-UDSelect -Id "$fieldId-rule-Forbidden-values" -Variant 'outlined' -Multiple -Checkbox -Disabled:$Disabled -DefaultValue $forbidden -Sx @{ minWidth = '200px' } -Option {
+                    New-UDSelect -Id "$fieldId-rule-Forbidden-values" -Variant 'outlined' -Multiple -Checkbox -Disabled:$Disabled -DefaultValue $forbidden -Sx @{ minWidth = '200px'; '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Option {
                         foreach ($choice in $choices) {
                             New-UDSelectOption -Name $(if ($Field.Kind -eq 'Account') { $accountNames[$choice] } else { $choice }) -Value $choice
                         }
                     }
                 }
                 else {
-                    New-UDTextbox -Id "$fieldId-rule-Forbidden-values" -Variant 'outlined' -Multiline -Rows 2 -Disabled:$Disabled -Placeholder 'One value per line' -Value ($forbidden -join "`n") -Sx @{ minWidth = '200px' }
+                    New-UDTextbox -Id "$fieldId-rule-Forbidden-values" -Variant 'outlined' -Multiline -Rows 2 -Disabled:$Disabled -Placeholder 'One value per line' -Value ($forbidden -join "`n") -Sx @{ minWidth = '200px'; '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } }
                 }
             }
         }

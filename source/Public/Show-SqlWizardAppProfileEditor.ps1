@@ -149,7 +149,7 @@ function Show-SqlWizardAppProfileEditor {
                             }
                             'Choice' {
                                 $choices = @($field.Choices)
-                                New-UDSelect -Id $fieldId -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -DefaultValue $(if ($field.IsSet) { [string]$value } else { 'inherit' }) -Option {
+                                New-UDSelect -Id $fieldId -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -DefaultValue $(if ($field.IsSet) { [string]$value } else { 'inherit' }) -Option {
                                     New-UDSelectOption -Name '(inherit)' -Value 'inherit'
                                     foreach ($choice in $choices) {
                                         New-UDSelectOption -Name $choice -Value $choice
@@ -159,7 +159,7 @@ function Show-SqlWizardAppProfileEditor {
                             'ChoiceList' {
                                 $choices = @($field.Choices)
                                 $chosen = if ($field.IsSet -and @($value).Count -eq 0) { @('(none)') } else { @($value | Where-Object -FilterScript { $_ }) }
-                                New-UDSelect -Id $fieldId -Variant 'outlined' -FullWidth -Multiple -Checkbox -Disabled:(-not $canEdit) -DefaultValue $chosen -Option {
+                                New-UDSelect -Id $fieldId -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -FullWidth -Multiple -Checkbox -Disabled:(-not $canEdit) -DefaultValue $chosen -Option {
                                     foreach ($choice in $choices) {
                                         New-UDSelectOption -Name $choice -Value $choice
                                     }
@@ -175,7 +175,7 @@ function Show-SqlWizardAppProfileEditor {
                                 $accountName = [string]$account['name']
                                 $accountSecret = [string]$account['secretName']
                                 $accountFieldId = $fieldId
-                                New-UDSelect -Id "$fieldId-type" -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -DefaultValue $accountType -Option {
+                                New-UDSelect -Id "$fieldId-type" -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -DefaultValue $accountType -Option {
                                     New-UDSelectOption -Name '(inherit)' -Value 'inherit'
                                     New-UDSelectOption -Name 'gMSA' -Value 'Gmsa'
                                     New-UDSelectOption -Name 'Domain user, password from a secret' -Value 'DomainUser'

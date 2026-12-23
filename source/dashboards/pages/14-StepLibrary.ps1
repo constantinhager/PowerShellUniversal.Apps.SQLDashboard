@@ -9,7 +9,7 @@ New-UDPage -Name 'Step library' -Url '/step-library' -Role 'Administrator' -Cont
                     New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
                         New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
                         New-UDTextbox -Id 'stepSourceName' -Label 'Name' -Variant 'outlined' -HelperText 'Shown on this page, for example Lab feed' -FullWidth
-                        New-UDSelect -Id 'stepSourceKind' -Label 'Kind' -Variant 'outlined' -FullWidth -DefaultValue 'Repository' -Option {
+                        New-UDSelect -Id 'stepSourceKind' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Label 'Kind' -Variant 'outlined' -FullWidth -DefaultValue 'Repository' -Option {
                             New-UDSelectOption -Name 'Repository (PSResourceGet)' -Value 'Repository'
                             New-UDSelectOption -Name 'Folder' -Value 'Folder'
                         }
@@ -71,7 +71,7 @@ New-UDPage -Name 'Step library' -Url '/step-library' -Role 'Administrator' -Cont
                                     New-UDTypography -Text "$sourceName holds no stable version of a module named SqlInstallSteps.*." -Variant 'body2'
                                     return
                                 }
-                                New-UDTable -Data @($offers | ForEach-Object -Process { [pscustomobject]@{ ModuleName = $_.ModuleName; Version = $_.Version; Status = $_.Status; IsImported = $_.IsImported; Key = "$($_.ModuleName)|$($_.Version)" } }) -Dense -RemoveCard -Columns @(
+                                New-UDTable -Data @($offers | ForEach-Object -Process { [pscustomobject]@{ ModuleName = $_.ModuleName; Version = $_.Version; Status = $_.Status; IsImported = $_.IsImported; Key = "$($_.ModuleName)|$($_.Version)"; SourceId = $sourceId } }) -Dense -RemoveCard -Columns @(
                                     New-UDTableColumn -Property 'ModuleName' -Title 'Module'
                                     New-UDTableColumn -Property 'Version' -Title 'Version'
                                     New-UDTableColumn -Property 'Status' -Title 'In the library' -OnRender {
@@ -85,10 +85,11 @@ New-UDPage -Name 'Step library' -Url '/step-library' -Role 'Administrator' -Cont
                                     New-UDTableColumn -Property 'Key' -Title ' ' -OnRender {
                                         $moduleName = $EventData.ModuleName
                                         $version = $EventData.Version
+                                        $offerSourceId = $EventData.SourceId
                                         if (-not $EventData.IsImported) {
                                             New-UDButton -Text 'Check and import' -Variant 'contained' -Size 'small' -ShowLoading -OnClick {
                                                 try {
-                                                    $result = Import-SqlWizardAppStepModule -SourceId $sourceId -ModuleName $moduleName -Version $version -Confirm:$false
+                                                    $result = Import-SqlWizardAppStepModule -SourceId $offerSourceId -ModuleName $moduleName -Version $version -Confirm:$false
                                                 }
                                                 catch {
                                                     Show-UDToast -Message "$moduleName $version was not imported: $($_.Exception.Message)" -Duration 12000
@@ -210,7 +211,7 @@ New-UDPage -Name 'Step library' -Url '/step-library' -Role 'Administrator' -Cont
                             $step = $EventData.Step
                             New-UDButton -Text $step.Name -Variant 'text' -Size 'small' -OnClick {
                                 $readme = try { Get-SqlWizardAppStepReadme -StepVersionId $step.Id } catch { '' }
-                                Show-UDModal -FullWidth -MaxWidth 'md' -Header { New-UDTypography -Text "$($step.Name) $($step.Version)" -Variant 'h6' } -Content {
+                                Show-UDModal -FullWidth -MaxWidth 'md' -Header { New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children { New-UDTypography -Text $step.Name -Variant 'h6'; New-UDChip -Label $step.Version -Size 'small' -Color 'primary' -Variant 'outlined' } } -Content {
                                     Show-SqlWizardAppStepDetail -Step $step -Readme $readme
                                 } -Footer {
                                     New-UDButton -Text 'Close' -OnClick { Hide-UDModal }

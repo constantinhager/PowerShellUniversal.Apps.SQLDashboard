@@ -282,7 +282,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 $chosenValue = if ($chosenProfile) { $chosenProfile.ProfileId } else { '(none)' }
                                 $layerNote = if ($layerIndex -eq 0) { 'Settings of a chosen profile apply over the baseline; a later layer wins over an earlier one.' }
                                 & $fieldRow $profileLayer.Name {
-                                    New-UDSelect -Id "wizard-profile-$($profileLayer.Id)" -Variant 'outlined' -FullWidth -Disabled:(-not $isAuthor) -DefaultValue $chosenValue -Option {
+                                    New-UDSelect -Id "wizard-profile-$($profileLayer.Id)" -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -FullWidth -Disabled:(-not $isAuthor) -DefaultValue $chosenValue -Option {
                                         New-UDSelectOption -Name '(none)' -Value '(none)'
                                         foreach ($layerProfile in @($profileLayer.Profiles)) {
                                             New-UDSelectOption -Name $layerProfile.Name -Value $layerProfile.Id
@@ -419,7 +419,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             & $sectionTitle 'Edition and media'
                             & $fieldRow 'Edition' {
-                                New-UDSelect -Id 'wizard-edition' -Variant 'outlined' -DefaultValue $answers['edition'] -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('edition')) -Option {
+                                New-UDSelect -Id 'wizard-edition' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -DefaultValue $answers['edition'] -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('edition')) -Option {
                                     foreach ($edition in 'Developer', 'Express', 'Evaluation', 'Standard', 'Enterprise') {
                                         New-UDSelectOption -Name $(if (& $isForbidden 'edition' $edition) { "$edition (forbidden by $($forbiddenBy['edition'][$edition]))" } else { $edition }) -Value $edition -Disabled:(& $isForbidden 'edition' $edition)
                                     }

@@ -16,7 +16,9 @@
           - the SQL deploy identity svc-sqldeploy in the group SQL-Deploy,
             which is local administrator on the SQL nodes and the run host
             but has no rights in AD;
-          - the user lab-outsider, who is in none of the customer's groups.
+          - the user lab-outsider, who is in none of the customer's groups;
+          - the group Contoso-StepMaintainer with the user contoso-steps, for
+            the customer's PSU role Contoso-StepMaintainer (WP12).
           Passwords are random and kept in the local vault, as the
           PSCredential secrets SqlWizardLab-<account>; they are never printed.
         - Checks the delegation: adteam1 creates a gMSA, adds an SPN, and
@@ -122,6 +124,7 @@ $accounts = [ordered]@{
     adteam1         = 'Member of the AD team: creates gMSAs and registers SPNs'
     'svc-sqldeploy' = 'SQL deploy identity: local administrator on the SQL nodes, no rights in AD'
     'lab-outsider'  = 'Lab user in none of the customer groups'
+    'contoso-steps' = 'Step maintainer of the customer Contoso'
 }
 $newPassword = {
     $sets = 'ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!#%+=?@'
@@ -145,8 +148,8 @@ foreach ($name in $accounts.Keys) {
 $ErrorActionPreference = 'Continue'
 
 # 3. OU structure, accounts, groups, moves, and the delegation on SQLLabDC1.
-$adResult = Invoke-LabCommand -ComputerName $dc -PassThru -NoDisplay -ArgumentList $credentials['adteam1'], $credentials['svc-sqldeploy'], $credentials['lab-outsider'] -ScriptBlock {
-    param ([pscredential]$TeamCredential, [pscredential]$DeployCredential, [pscredential]$OutsiderCredential)
+$adResult = Invoke-LabCommand -ComputerName $dc -PassThru -NoDisplay -ArgumentList $credentials['adteam1'], $credentials['svc-sqldeploy'], $credentials['lab-outsider'], $credentials['contoso-steps'] -ScriptBlock {
+    param ([pscredential]$TeamCredential, [pscredential]$DeployCredential, [pscredential]$OutsiderCredential, [pscredential]$StepsCredential)
     $ErrorActionPreference = 'Stop'
     $domainDn = (Get-ADDomain).DistinguishedName
     $root = "OU=SqlWizardLab,$domainDn"
@@ -191,7 +194,7 @@ $adResult = Invoke-LabCommand -ComputerName $dc -PassThru -NoDisplay -ArgumentLi
     & $ensureGroup 'AD-SqlServiceAccounts' "OU=Delegation,OU=Groups,$root" 'AD team: creates, changes, and deletes the gMSAs of SQL Server, including their SPNs'
     & $ensureGroup 'SQL-Deploy' "OU=Roles,OU=Groups,$root" 'Run SQL Server install packages: local administrator on the SQL nodes and the run host'
     foreach ($name in 'SQL-Admins', 'Lab-Reader') { & $ensureGroup $name "OU=Roles,OU=Groups,$root" '' }
-    foreach ($name in 'Contoso-Admins', 'Contoso-Author', 'Contoso-Reader') { & $ensureGroup $name "OU=Contoso,OU=Groups,$root" '' }
+    foreach ($name in 'Contoso-Admins', 'Contoso-Author', 'Contoso-Reader', 'Contoso-StepMaintainer') { & $ensureGroup $name "OU=Contoso,OU=Groups,$root" '' }
 
     $ensureUser = {
         param ([pscredential]$Credential, $DisplayName, $Path, $Description)
@@ -213,8 +216,9 @@ $adResult = Invoke-LabCommand -ComputerName $dc -PassThru -NoDisplay -ArgumentLi
     & $ensureUser $TeamCredential 'AD Team Member' "OU=Teams,OU=Users,$root" 'Member of the AD team (AD-SqlServiceAccounts)'
     & $ensureUser $DeployCredential 'SQL Deploy' "OU=Deploy,OU=Service Accounts,$root" 'SQL deploy identity: runs install packages, no rights in AD'
     & $ensureUser $OutsiderCredential 'Lab Outsider' "OU=Staff,OU=Users,$root" 'In none of the customer groups'
+    & $ensureUser $StepsCredential 'Contoso Steps' "OU=Contoso,OU=Users,$root" 'Step maintainer of the customer Contoso (Contoso-StepMaintainer)'
 
-    foreach ($membership in @(@('AD-SqlServiceAccounts', 'adteam1'), @('SQL-Deploy', 'svc-sqldeploy'))) {
+    foreach ($membership in @(@('AD-SqlServiceAccounts', 'adteam1'), @('SQL-Deploy', 'svc-sqldeploy'), @('Contoso-StepMaintainer', 'contoso-steps'))) {
         if (-not (Get-ADGroupMember -Identity $membership[0] | Where-Object -Property SamAccountName -EQ $membership[1])) {
             Add-ADGroupMember -Identity $membership[0] -Members $membership[1]
             "Added $($membership[1]) to $($membership[0])"

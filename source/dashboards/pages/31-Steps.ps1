@@ -16,7 +16,7 @@ New-UDPage -Name 'Steps' -Url '/steps' -Content {
         New-UDTypography -Text 'Custom install steps from the step library, one card per step in the order the package runs them. A version is off until you enable it; then the customer''s definitions can choose it in wizard step 9. Deprecated keeps it for the definitions that use it, but new choices are not offered. Off and Retired remove it from the choices; both are refused while the latest version of a definition uses it.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
         if ($customers.Count -gt 1) {
             New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '20px'; maxWidth = '320px' } } -Content {
-                New-UDSelect -Id 'stepCustomer' -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $Session:SqlWizardStepCustomerId -Option {
+                New-UDSelect -Id 'stepCustomer' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $Session:SqlWizardStepCustomerId -Option {
                     foreach ($customer in $customers) {
                         New-UDSelectOption -Name $customer.Name -Value $customer.Id
                     }
@@ -78,7 +78,7 @@ New-UDPage -Name 'Steps' -Url '/steps' -Content {
                         New-UDChip -Label $newestStep.Scope -Size 'small' -Variant 'outlined'
                         New-UDButton -Text 'Details' -Variant 'text' -Size 'small' -OnClick {
                             $readme = try { Get-SqlWizardAppStepReadme -StepVersionId $newestStep.Id } catch { '' }
-                            Show-UDModal -FullWidth -MaxWidth 'md' -Header { New-UDTypography -Text "$($newestStep.Name) $($newestStep.Version)" -Variant 'h6' } -Content {
+                            Show-UDModal -FullWidth -MaxWidth 'md' -Header { New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children { New-UDTypography -Text $newestStep.Name -Variant 'h6'; New-UDChip -Label $newestStep.Version -Size 'small' -Color 'primary' -Variant 'outlined' } } -Content {
                                 Show-SqlWizardAppStepDetail -Step $newestStep -Readme $readme
                             } -Footer {
                                 New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
@@ -131,6 +131,10 @@ New-UDPage -Name 'Steps' -Url '/steps' -Content {
                                 State         = $_.Step.State
                                 LibraryStatus = $_.Module.Status
                                 UsedBy        = @($_.Step.UsedBy)
+                                # Column renders cannot see the variables of the page, so the row carries what its buttons need.
+                                CustomerId    = $stepCustomerId
+                                CustomerName  = $stepCustomerName
+                                StepName      = $stepLabel
                             }
                         }) -Dense -RemoveCard -Columns @(
                         New-UDTableColumn -Property 'Version' -Title 'Version'
@@ -147,7 +151,9 @@ New-UDPage -Name 'Steps' -Url '/steps' -Content {
                         }
                         New-UDTableColumn -Property 'Id' -Title ' ' -OnRender {
                             $versionId = $EventData.Id
-                            $versionLabel = "$stepLabel $($EventData.Version)"
+                            $rowCustomerId = $EventData.CustomerId
+                            $rowCustomerName = $EventData.CustomerName
+                            $versionLabel = "$($EventData.StepName) $($EventData.Version)"
                             $usedBy = @($EventData.UsedBy)
                             $blocked = $usedBy.Count -gt 0
                             $canEnable = $EventData.LibraryStatus -ne 'Retired'
@@ -170,8 +176,8 @@ New-UDPage -Name 'Steps' -Url '/steps' -Content {
                                     else {
                                         New-UDButton -Text $action.Text -Variant 'text' -Size 'small' -Color $(if ($targetState -in 'Retired', 'Off') { 'error' } else { 'primary' }) -OnClick {
                                             try {
-                                                $null = Set-SqlWizardAppCustomerStep -CustomerId $stepCustomerId -StepVersionId $versionId -State $targetState -Confirm:$false
-                                                Show-UDToast -Message "$versionLabel is $targetState for $stepCustomerName."
+                                                $null = Set-SqlWizardAppCustomerStep -CustomerId $rowCustomerId -StepVersionId $versionId -State $targetState -Confirm:$false
+                                                Show-UDToast -Message "$versionLabel is $targetState for $rowCustomerName."
                                             }
                                             catch {
                                                 Show-UDToast -Message "$versionLabel was not changed: $($_.Exception.Message)" -Duration 12000

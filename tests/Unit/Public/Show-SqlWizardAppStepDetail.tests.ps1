@@ -9,12 +9,14 @@ BeforeAll {
     $script:signatures = [ordered]@{
         'New-UDElement'    = { param ($Tag, $Id, $Attributes, $Content) }
         'New-UDTypography' = { param ($Text, $Variant, $Sx, [switch]$GutterBottom) }
-        'New-UDAlert'      = { param ($Severity, $Text, [switch]$Dense) }
+        'New-UDChip'       = { param ($Label, $Size, $Variant, $Color) }
+        'New-UDMarkdown'   = { param ($Id, $Children) }
     }
     $script:mocks = [ordered]@{
-        'New-UDElement'    = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = "Element:$Tag"; Severity = $null; Text = [string](& $Content) }) }
-        'New-UDTypography' = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Typography'; Severity = $null; Text = $Text }) }
-        'New-UDAlert'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Alert'; Severity = $Severity; Text = $Text }) }
+        'New-UDElement'    = { & $Content }
+        'New-UDTypography' = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Typography'; Text = $Text }) }
+        'New-UDChip'       = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Chip'; Text = $Label }) }
+        'New-UDMarkdown'   = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Markdown'; Text = $Children }) }
     }
     $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
@@ -31,6 +33,7 @@ AfterAll {
     Remove-Variable -Name 'SqlWizardTestControls' -Scope Global -ErrorAction SilentlyContinue
     Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
 }
+
 Describe 'Show-SqlWizardAppStepDetail' -Tag 'Unit' {
     BeforeEach {
         $global:SqlWizardTestControls = [System.Collections.Generic.List[object]]::new()
@@ -44,23 +47,26 @@ Describe 'Show-SqlWizardAppStepDetail' -Tag 'Unit' {
         }
     }
 
-    It 'Draws the manifest facts and the parameters' {
+    It 'Draws the manifest facts, the modes as chips, and the parameters' {
         Show-SqlWizardAppStepDetail -Step $script:step
-        $texts = @($global:SqlWizardTestControls.Text)
+        $typography = @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Typography').Text
+        $chips = @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Chip').Text
 
-        $texts | Should -Contain 'Writes a text file.'
-        $texts | Should -Contain 'Phase and order: PostInstall 900'
-        $texts | Should -Contain 'Topologies: Standalone, AG'
-        $texts | Should -Contain 'Depends on: nothing'
-        $texts | Should -Contain 'Text (string, optional): The line to write.'
-        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Element:pre') | Should -BeNullOrEmpty
+        $typography | Should -Contain 'Writes a text file.'
+        $typography | Should -Contain 'PostInstall, order 900'
+        $typography | Should -Contain 'Nothing'
+        $typography | Should -Contain 'The line to write.'
+        $chips | Should -Be @('Standalone', 'AG', 'Execute', 'Handoff', 'string', 'optional')
+        @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Markdown') | Should -BeNullOrEmpty
     }
 
-    It 'Shows the README as plain text in a pre element, never as HTML' {
-        Show-SqlWizardAppStepDetail -Step $script:step -Readme '<script>alert(1)</script>'
+    It 'Renders the README as Markdown with HTML, images, and script links made harmless, and code left as written' {
+        $readme = "# Title`n<script>alert(1)</script> ![logo](https://example.com/x.png) [click](javascript:alert(1))`n`nUse ``Test-SqlStep<Name>``.`n``````n<b>kept</b>`n``````"
 
-        $pre = @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Element:pre')
-        $pre.Count | Should -Be 1
-        $pre[0].Text | Should -Be '<script>alert(1)</script>'
+        Show-SqlWizardAppStepDetail -Step $script:step -Readme $readme
+
+        $markdown = @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Markdown')
+        $markdown.Count | Should -Be 1
+        $markdown[0].Text | Should -Be "# Title`n&lt;script>alert(1)&lt;/script> logo [click]()`n`nUse ``Test-SqlStep<Name>``.`n``````n<b>kept</b>`n``````"
     }
 }
