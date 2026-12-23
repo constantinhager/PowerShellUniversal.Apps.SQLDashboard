@@ -9,6 +9,17 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-23: LAB2 built and checked (lab/Initialize-SqlWizardLab2.ps1, idempotent,
+checkpoint BeforeLAB2 on DC1/PSU1/RUN1). OU=SqlWizardLab: Servers\{SQL,Management},
+Service Accounts\{SQL gMSAs (delegated to AD-SqlServiceAccounts), Deploy},
+Users\{Contoso,Teams,Staff}, Groups\{Contoso,Roles,Delegation}. Accounts adteam1,
+svc-sqldeploy (SQL-Deploy: local admin on SQL1/SQL2/RUN1), lab-outsider; passwords
+in vault SqlWizardLocal as SqlWizardLab-<name>. Feed \\SQLLabPSU1\PSRepo has
+SqlInstallSteps.Lab 1.0.0 (RUN1 repo name SqlWizardLab). smtp4dev service on PSU1:
+SMTP 25, web http://SQLLabPSU1:5100. Lab script pitfalls: AutomatedLab copies the
+caller's ErrorActionPreference (use Continue around AL calls; never wrap AL in try);
+@( @(..) newline @(..) ) flattens, use , @(..). Next: WP12 step library.
+
 2026-12-23: collations only from Data\Collations.txt (Test-SqlWizardValue
 Collation: exact spelling, hint for a case mismatch); profile editor draws
 collation as New-UDAutocomplete with Get-SqlWizardAppCollation. Lab Prod

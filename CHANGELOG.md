@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lab extension for phase 2 (LAB2): `lab/Initialize-SqlWizardLab2.ps1`
+  builds an OU structure under `OU=SqlWizardLab` and moves the lab's
+  servers, gMSAs, users, and groups there. It creates the AD team
+  (`AD-SqlServiceAccounts`, delegated to create gMSAs and set their SPNs in
+  `OU=SQL gMSAs`), the deploy identity `svc-sqldeploy` without AD rights,
+  and the user `lab-outsider`, with random passwords kept in the local
+  vault. It publishes the sample step module `lab/SqlInstallSteps.Lab`
+  (step `AvExclusion`) to the lab feed and installs smtp4dev as a test
+  mail server. It checks each part and can run again.
 - Policies, engine (phase 2 WP11, plan P34): the baseline and every
   profile store rules next to their values (migration `0009`): Lock keeps
   the value the profile sets, Range limits a whole number or the memory

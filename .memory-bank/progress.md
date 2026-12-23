@@ -469,3 +469,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-20: spec image wizard-10-review.svg redrawn with the failed
   policy check, the Policy violations table and Generate disabled.
 - 2026-12-23: collations only from the SQL Server list, in profiles and the wizard. 1791 tests.
+- 2026-12-23: LAB2 built and checked: OU structure, AD team delegation, deploy identity denied, step module from the feed, smtp4dev; second run changes nothing.
