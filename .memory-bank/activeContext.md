@@ -9,6 +9,13 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-23: collations only from Data\Collations.txt (Test-SqlWizardValue
+Collation: exact spelling, hint for a case mismatch); profile editor draws
+collation as New-UDAutocomplete with Get-SqlWizardAppCollation. Lab Prod
+still stores `Test` from the lock test: saving Prod and step 3 of its
+definitions now show the error until it is changed. 1791 tests. Next:
+LAB2, then WP12.
+
 2026-12-20: owner accepted WP11 on LAB ("Everything is good now"). Open
 offer: collations in profiles and the wizard only from the collation list
 (Prod accepted "Test"). Next per plan: LAB2 (approved), then WP12 step

@@ -391,7 +391,10 @@ internal shares; the product key is a secret reference.
 #### Step 3: Features and instance
 
 Features, instance name, and collation are entered once and applied to every
-node.
+node. The collation is chosen from the list SQL Server 2022 offers
+(`sys.fn_helpcollations()`), in its exact spelling; the profile editor uses
+the same list, so neither a profile nor a definition can carry a name that
+setup would reject.
 
 ![Wizard step 3: features and instance](images/wizard-03-features-instance.svg)
 

@@ -206,7 +206,13 @@ function Show-SqlWizardAppProfileEditor {
                                 }
                             }
                             default {
-                                New-UDTextbox -Id $fieldId -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -Placeholder 'inherited' -Value $(if ($field.IsSet) { [string]$value } else { '' })
+                                if ($field.Name -eq 'collation') {
+                                    # The same list as step 3 of the wizard; empty: inherited.
+                                    New-UDAutocomplete -Id $fieldId -Variant 'outlined' -Options @(Get-SqlWizardAppCollation) -FullWidth -Disabled:(-not $canEdit) -Value $(if ($field.IsSet) { [string]$value } else { '' })
+                                }
+                                else {
+                                    New-UDTextbox -Id $fieldId -Variant 'outlined' -FullWidth -Disabled:(-not $canEdit) -Placeholder 'inherited' -Value $(if ($field.IsSet) { [string]$value } else { '' })
+                                }
                             }
                         }
                         if ($field.Inherited) {

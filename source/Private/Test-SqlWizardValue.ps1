@@ -10,7 +10,8 @@ function Test-SqlWizardValue {
         file. The patterns follow the plan's package content rules: NetBIOS
         computer names, definition and profile names, SQL Server instance names, UNC and
         local paths without parent segments, TCP ports, account and group
-        names, secret reference names, collations, and certificate
+        names, secret reference names, collations (only those of the list
+        Get-SqlWizardAppCollation returns), and certificate
         thumbprints.
 
     .PARAMETER Kind
@@ -154,6 +155,19 @@ function Test-SqlWizardValue {
         'Collation' {
             if ($text -cnotmatch '^[A-Za-z][A-Za-z0-9_]{0,127}$') {
                 'Use a SQL Server collation name, for example Latin1_General_CI_AS.'
+            }
+            else {
+                # Only the collations SQL Server offers, so a profile cannot carry a name setup rejects (owner, 2026-12-23).
+                $collations = @(Get-SqlWizardAppCollation)
+                if ($text -cnotin $collations) {
+                    $spelling = @($collations | Where-Object -FilterScript { $_ -eq $text } | Select-Object -First 1)
+                    if ($spelling.Count -gt 0) {
+                        "Write the collation as $($spelling[0])."
+                    }
+                    else {
+                        "$text is not a SQL Server collation. Choose one from the list, for example Latin1_General_CI_AS."
+                    }
+                }
             }
         }
         'Thumbprint' {

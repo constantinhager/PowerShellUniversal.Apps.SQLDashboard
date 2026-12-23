@@ -23,6 +23,7 @@ BeforeAll {
         'New-UDElement'      = { param ($Tag, $Id, $Attributes, $Content) }
         'New-UDSelectOption' = { param ($Name, $Value) }
         'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value, $Sx, $Style) }
+        'New-UDAutocomplete' = { param ($Id, $Variant, $Options, [switch]$FullWidth, [switch]$Disabled, $Value) }
     }
     $script:mocks = [ordered]@{
         'New-UDCard'         = { & $Content }
@@ -40,6 +41,7 @@ BeforeAll {
         'New-UDSelectOption' = { $Value }
         'New-UDElement'      = { & $Content }
         'New-UDTextbox'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Textbox'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
+        'New-UDAutocomplete' = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Autocomplete'; Id = $Id; Value = $Value; Options = @($Options); Disabled = [bool]$Disabled }) }
     }
     $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
@@ -49,7 +51,7 @@ BeforeAll {
     }
 
     function New-TestEditor {
-        param ([bool]$CanEdit, [System.Collections.IDictionary]$Account)
+        param ([bool]$CanEdit, [System.Collections.IDictionary]$Account, [switch]$Collation)
         $field = {
             param ($Step, $Name, $Kind, $IsSet, $Value, $Inherited, $Choices)
             [pscustomobject]@{
@@ -73,6 +75,9 @@ BeforeAll {
                 & $field 6 'registerSpn' 'Boolean' $false $null 'Yes' $null
                 & $field 6 'openFirewall' 'Boolean' $true $false '' $null
                 & $field 8 'optionalTools' 'ChoiceList' $true @() '' @('WhoIsActive')
+                if ($Collation) {
+                    & $field 3 'collation' 'Text' $true 'Latin1_General_CI_AS' '' $null
+                }
                 if ($Account) {
                     & $field 4 'engineAccount' 'Account' ($Account.Count -gt 0) $Account '' @('Gmsa', 'DomainUser', 'Virtual')
                 }
@@ -149,6 +154,15 @@ Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
         ($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileSetting-engineAccount-type').Value | Should -Be $Type
         $shown = @($global:SqlWizardTestControls | Where-Object -Property Id -Like 'profileSetting-engineAccount-*' | Where-Object -Property Id -NE 'profileSetting-engineAccount-type' | ForEach-Object -Process { $_.Id })
         ($shown -join ',') | Should -Be ($Fields -join ',')
+    }
+
+    It 'Draws the collation as a pick list of the SQL Server collations' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true -Collation) -BackUrl '/profiles'
+        $collation = @($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileSetting-collation')
+        $collation.Count | Should -Be 1
+        $collation[0].Control | Should -Be 'Autocomplete'
+        $collation[0].Value | Should -Be 'Latin1_General_CI_AS'
+        $collation[0].Options | Should -Contain 'SQL_Latin1_General_CP1_CI_AS'
     }
 
     It 'Offers Cancel and Save to an editor' {

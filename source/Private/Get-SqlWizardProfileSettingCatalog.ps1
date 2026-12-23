@@ -55,7 +55,7 @@ function Get-SqlWizardProfileSettingCatalog {
         @{ Step = 2; Name = 'productKeySecret'; Label = 'Product key secret'; Kind = 'Text'; Help = 'Name of the secret on the run host that holds the product key.' }
         @{ Step = 3; Name = 'features'; Label = 'Features'; Kind = 'ChoiceList'; Choices = @('Engine', 'Replication', 'FullText'); Help = 'Features to install; the Database Engine is always one of them.' }
         @{ Step = 3; Name = 'instanceName'; Label = 'Instance name'; Kind = 'Text'; Help = 'MSSQLSERVER for the default instance, or the name of a named instance.' }
-        @{ Step = 3; Name = 'collation'; Label = 'Collation'; Kind = 'Text'; Help = 'Server collation, for example Latin1_General_CI_AS.' }
+        @{ Step = 3; Name = 'collation'; Label = 'Collation'; Kind = 'Text'; Help = 'Server collation from the list SQL Server offers, for example Latin1_General_CI_AS.' }
         @{ Step = 4; Name = 'engineAccount'; Label = 'Database Engine account'; Kind = 'Account'; Choices = $accountTypes; Help = 'Service account of the Database Engine in the domain of this site.' }
         @{ Step = 4; Name = 'agentAccount'; Label = 'SQL Server Agent account'; Kind = 'Account'; Choices = $accountTypes; Help = 'Service account of SQL Server Agent; the wizard uses the Database Engine account when none is set.' }
         @{ Step = 4; Name = 'authenticationMode'; Label = 'Authentication mode'; Kind = 'Choice'; Choices = @('Windows', 'Mixed'); Help = 'Windows logins only, or Windows and SQL Server logins.' }

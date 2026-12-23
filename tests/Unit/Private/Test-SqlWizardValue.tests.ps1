@@ -72,6 +72,8 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         @{ Kind = 'WindowsGroup'; Case = 'with a trailing space'; Value = 'CONTOSO\SQL Admins ' }
         @{ Kind = 'SecretName'; Case = 'looking like a password'; Value = 'P@ssw0rd!' }
         @{ Kind = 'Collation'; Case = 'with a space'; Value = 'Latin1 General' }
+        @{ Kind = 'Collation'; Case = 'that SQL Server does not know'; Value = 'Test' }
+        @{ Kind = 'Collation'; Case = 'in the wrong case'; Value = 'latin1_general_ci_as' }
         @{ Kind = 'Thumbprint'; Case = 'of 39 characters'; Value = ('A' * 39) }
         @{ Kind = 'SecretName'; Case = 'that is empty'; Value = '' }
         @{ Kind = 'ComputerName'; Case = 'that is null'; Value = $null }
@@ -80,6 +82,20 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Kind = $Kind; Value = $Value } -ScriptBlock {
             param ($Kind, $Value)
             Test-SqlWizardValue -Kind $Kind -Value $Value | Should -Not -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'Test-SqlWizardValue collations' -Tag 'Unit' {
+    It 'Names the right spelling of a collation written in another case' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            Test-SqlWizardValue -Kind Collation -Value 'latin1_general_ci_as' | Should -BeExactly 'Write the collation as Latin1_General_CI_AS.'
+        }
+    }
+
+    It 'Says that an unknown name is no collation and points to the list' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            Test-SqlWizardValue -Kind Collation -Value 'Test' | Should -BeExactly 'Test is not a SQL Server collation. Choose one from the list, for example Latin1_General_CI_AS.'
         }
     }
 }

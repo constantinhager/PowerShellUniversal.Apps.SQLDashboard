@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A collation must be one of the collations SQL Server offers, in its exact
+  spelling. The profile editor picks it from the same list as step 3 of the
+  wizard; before, a profile accepted any name, for example `Test`.
 - Step 1 no longer offers to remove an own value that only repeats the
   value a chosen profile sets: it changes nothing on the server.
 - A setting value that came from a pipeline showed as JSON in readable

@@ -468,3 +468,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-20: owner accepted WP11 on LAB.
 - 2026-12-20: spec image wizard-10-review.svg redrawn with the failed
   policy check, the Policy violations table and Generate disabled.
+- 2026-12-23: collations only from the SQL Server list, in profiles and the wizard. 1791 tests.
