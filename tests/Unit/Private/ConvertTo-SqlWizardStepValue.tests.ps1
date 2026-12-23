@@ -138,4 +138,25 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
         }
         $noChoice.ContainsKey('profiles') | Should -BeFalse
     }
+
+    It 'Keeps only the ticked custom steps of step 9 with typed parameter values' {
+        $result = InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            ConvertTo-SqlWizardStepValue -Step 9 -Value @{ customSteps = @(
+                    @{ stepVersionId = 'a'; on = $true; mode = ' Handoff '; parameters = @{ Paths = "E:\x`nF:\y"; Count = '3'; Force = 'true'; Text = '  '; Other = 'z' }; parameterTypes = @{ Paths = 'string[]'; Count = 'int'; Force = 'bool'; Text = 'string' } }
+                    @{ stepVersionId = 'b'; on = $false; mode = 'Execute' }
+                    @{ stepVersionId = 'c'; on = $true }
+                ) }
+        }
+
+        $result.customSteps.Count | Should -Be 2
+        $first = $result.customSteps[0]
+        $first.stepVersionId | Should -Be 'a'
+        $first.mode | Should -Be 'Handoff'
+        $first.parameters['Paths'] | Should -Be @('E:\x', 'F:\y')
+        $first.parameters['Count'] | Should -Be 3
+        $first.parameters['Force'] | Should -BeTrue
+        $first.parameters.ContainsKey('Text') | Should -BeFalse -Because 'an empty value leaves the default of the step'
+        $first.parameters['Other'] | Should -Be 'z'
+        $result.customSteps[1].mode | Should -BeNullOrEmpty
+    }
 }

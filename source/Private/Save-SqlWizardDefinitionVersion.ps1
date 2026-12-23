@@ -40,6 +40,11 @@ function Save-SqlWizardDefinitionVersion {
     .PARAMETER ProfileId
         IDs of the chosen profiles, at most one per profile layer of the customer.
 
+    .PARAMETER CustomStep
+        The custom steps of wizard step 9: entries with stepVersionId, mode,
+        and parameters. Each must still be Enabled or Deprecated for the
+        customer and fit the topology; the version pins it with its hash.
+
     .EXAMPLE
         Save-SqlWizardDefinitionVersion -Context $context -DefinitionId $definition.Id -Topology Standalone -SqlVersion '2022' -Answers $answers -Node @(@{ ComputerName = 'SQL1'; MemoryGB = 32 })
 
@@ -84,8 +89,24 @@ function Save-SqlWizardDefinitionVersion {
         [AllowEmptyCollection()]
         [AllowNull()]
         [string[]]
-        $ProfileId = @()
+        $ProfileId = @(),
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [AllowNull()]
+        [object[]]
+        $CustomStep = @()
     )
+    $definitionRecord = Get-SqlWizardDefinition -Context $Context -Id $DefinitionId
+    $pinnedSteps = @()
+    $stepErrors = @()
+    if ($definitionRecord -and @($CustomStep | Where-Object -FilterScript { $null -ne $_ }).Count -gt 0) {
+        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definitionRecord.CustomerId -Topology $Topology -Selected @($CustomStep))
+        $stepErrors = @(Test-SqlWizardStepSelection -Choice $stepChoices)
+        $pinnedSteps = @(foreach ($stepChoice in @($stepChoices | Where-Object -FilterScript { -not $_.BuiltIn -and $_.Selected })) {
+                [pscustomobject]@{ StepVersionId = $stepChoice.Id; Hash = $stepChoice.Hash; Mode = $stepChoice.Mode; Parameters = $stepChoice.Values }
+            })
+    }
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
@@ -107,7 +128,7 @@ function Save-SqlWizardDefinitionVersion {
                 Node                = $Node
                 SupportedSqlVersion = @((Get-SqlWizardSqlVersion -Context $Context).Version)
             }
-            $validationErrors = @(Test-SqlWizardDefinition @validationParameters)
+            $validationErrors = @(Test-SqlWizardDefinition @validationParameters) + $stepErrors
             if ($validationErrors.Count -gt 0) {
                 $details = ($validationErrors | ForEach-Object -Process { "step $($_.Step) $($_.Field): $($_.Message)" }) -join ' '
                 Write-PSFMessage -Level Verbose -Message "Refused to save an invalid version of definition $DefinitionId for $($Context.UserName): $($validationErrors.Count) error(s)." -Tag 'Definition', 'Validation' -Data @{ DefinitionId = $DefinitionId; UserName = $Context.UserName; ErrorCount = $validationErrors.Count }
@@ -127,6 +148,7 @@ function Save-SqlWizardDefinitionVersion {
                 Node         = $Node
                 Layers       = $layers
                 UserName     = $Context.UserName
+                CustomStep   = $pinnedSteps
             }
             $versionId = Add-SqlWizardDefinitionVersionRecord @versionRecordParameters
 

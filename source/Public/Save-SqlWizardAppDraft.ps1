@@ -52,7 +52,7 @@ function Save-SqlWizardAppDraft {
         $DefinitionId,
 
         [Parameter(Mandatory)]
-        [ValidateSet(1, 2, 3, 4, 5, 6, 8)]
+        [ValidateSet(1, 2, 3, 4, 5, 6, 8, 9)]
         [int]
         $Step,
 
@@ -83,6 +83,7 @@ function Save-SqlWizardAppDraft {
         nodes      = @($state.Nodes)
         answers    = $state.Answers
         profiles   = @($state.ProfileIds)
+        customSteps = @($state.CustomSteps)
     }
     $profileErrors = @()
     # An answer an earlier app version wrote but no step offers any more (toolsPath, 2026-12-17) cannot be
@@ -94,6 +95,46 @@ function Save-SqlWizardAppDraft {
         }
     }
     $stepValues = ConvertTo-SqlWizardStepValue -Step $Step -Value $Value
+    if ($Step -eq 9) {
+        # A step ticked just now runs in Execute when it offers that mode; a parameter the chosen version
+        # does not have is dropped, so switching to a newer version keeps the values of same-named ones (plan P40).
+        $choices = @(Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($stepValues.customSteps))
+        foreach ($entry in @($stepValues.customSteps)) {
+            $choice = $choices | Where-Object -FilterScript { -not $_.BuiltIn -and $_.Id -eq $entry['stepVersionId'] } | Select-Object -First 1
+            if (-not $choice -or $choice.ExecutionModes.Count -eq 0) {
+                continue
+            }
+            if (-not $entry['mode'] -or $entry['mode'] -cnotin $choice.ExecutionModes) {
+                $entry['mode'] = if ($choice.ExecutionModes -ccontains 'Execute') { 'Execute' } else { $choice.ExecutionModes[0] }
+            }
+            $known = @($choice.Parameters | ForEach-Object -Process { [string]$_['Name'] })
+            foreach ($name in @($entry['parameters'].Keys)) {
+                if ($name -cnotin $known) {
+                    $entry['parameters'].Remove($name)
+                }
+            }
+        }
+        $document.customSteps = @($stepValues.customSteps)
+        $stepErrors = @(Test-SqlWizardStepSelection -Choice @(Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected $document.customSteps))
+        $recordedStep = if ($PSCmdlet.ParameterSetName -eq 'Next') {
+            if ($stepErrors.Count -eq 0) { $NextStep } else { $Step }
+        }
+        elseif ($PSBoundParameters.ContainsKey('CurrentStep')) {
+            $CurrentStep
+        }
+        else {
+            $Step
+        }
+        if ($PSCmdlet.ShouldProcess($state.Definition.Name, 'Save wizard step 9 to the draft')) {
+            Set-SqlWizardDefinitionDraft -Context $context -DefinitionId $DefinitionId -CurrentStep $recordedStep -Answers $document -Confirm:$false
+        }
+        return [pscustomobject]@{
+            PSTypeName = 'SqlWizard.StepResult'
+            Step       = $Step
+            Valid      = $stepErrors.Count -eq 0
+            Errors     = $stepErrors
+        }
+    }
     $layers = $state.Layers
     if ($stepValues.Contains('profiles')) {
         # Keeps only profiles of the customer, one per layer (phase 2 plan P33).

@@ -59,6 +59,7 @@ function Save-SqlWizardAppVersion {
         Answers      = $state.Answers
         Node         = @($state.Nodes)
         ProfileId    = @($state.ProfileIds)
+        CustomStep   = @($state.CustomSteps)
     }
     Save-SqlWizardDefinitionVersion @saveParameters
 }

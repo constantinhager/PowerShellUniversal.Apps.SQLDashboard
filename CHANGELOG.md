@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Wizard step 9, custom steps (phase 2 WP13 slice 1): every phase in run
+  order, the built-in steps grey, and a tick box for each step the customer
+  enabled. A ticked step opens its mode and its typed parameters in place; a
+  step for another topology shows greyed with the reason. A newer enabled
+  version is offered with **Use <version>**, keeping same-named parameter
+  values. The checks refuse a retired or turned-off version, a missing
+  required value, a wrong type, a missing dependency, a dependency that runs
+  later, and a dependency cycle. Saving a version pins each step version with
+  its hash, mode, and values (migration `0012`, rows immutable), and step 10
+  lists the custom steps against the saved version.
 - Lab extension for phase 2 (LAB2): `lab/Initialize-SqlWizardLab2.ps1`
   builds an OU structure under `OU=SqlWizardLab` and moves the lab's
   servers, gMSAs, users, and groups there. It creates the AD team

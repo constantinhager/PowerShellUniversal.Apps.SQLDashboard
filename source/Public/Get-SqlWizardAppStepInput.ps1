@@ -12,10 +12,12 @@ function Get-SqlWizardAppStepInput {
         wizard-profile-<layer ID> for the profile choice per layer of step 1,
         wizard-volume-<index>-<letter> for the volume table of step 5,
         wizard-feature-<feature> for the feature check boxes of step 3, and
-        wizard-tool-<tool> for the optional tools of step 8.
+        wizard-tool-<tool> for the optional tools of step 8, and for the
+        custom steps of step 9 step9-<step>-on (the tick), step9-<step>-mode,
+        and step9-<step>-param-<parameter>.
 
     .PARAMETER Step
-        Wizard step to read: 1 to 6, or 8.
+        Wizard step to read: 1 to 6, 8, or 9.
 
     .PARAMETER NodeCount
         Number of node rows steps 1 and 5 show. Ignored for other steps.
@@ -27,10 +29,22 @@ function Get-SqlWizardAppStepInput {
     .PARAMETER ProfileLayerId
         IDs of the profile layers step 1 offers a choice for. Ignored for other steps.
 
+    .PARAMETER CustomStep
+        The custom steps step 9 shows a tick for: objects with Name, Id
+        (the step version), Selected (whether its mode and parameters are
+        shown), Parameters (each with Name and Type), and optionally Mode and
+        Values, the stored choice kept for a ticked step whose fields are not
+        shown. Ignored for other steps.
+
     .EXAMPLE
         $raw = Get-SqlWizardAppStepInput -Step 1 -NodeCount 2 -ProfileLayerId $layerIds
 
         Returns topology, domain, two node records, and the chosen profiles as typed on the page.
+
+    .EXAMPLE
+        $raw = Get-SqlWizardAppStepInput -Step 9 -CustomStep $customStepFields
+
+        Returns the custom steps with their tick, mode, and parameter values.
 
     .OUTPUTS
         System.Collections.Hashtable
@@ -39,7 +53,7 @@ function Get-SqlWizardAppStepInput {
     [OutputType([hashtable])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet(1, 2, 3, 4, 5, 6, 8)]
+        [ValidateSet(1, 2, 3, 4, 5, 6, 8, 9)]
         [int]
         $Step,
 
@@ -57,7 +71,12 @@ function Get-SqlWizardAppStepInput {
         [Parameter()]
         [AllowEmptyCollection()]
         [string[]]
-        $ProfileLayerId = @()
+        $ProfileLayerId = @(),
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [object[]]
+        $CustomStep = @()
     )
 
     $read = {
@@ -133,6 +152,40 @@ function Get-SqlWizardAppStepInput {
                     }
                 })
             $stepInput['installSsms'] = [bool](& $read 'wizard-installSsms' 'checked')
+        }
+        9 {
+            $stepInput['customSteps'] = @(foreach ($customStepItem in @($CustomStep | Where-Object -FilterScript { $null -ne $_ })) {
+                    $entry = @{
+                        stepVersionId  = [string]$customStepItem.Id
+                        on             = [bool](& $read "step9-$($customStepItem.Name)-on" 'checked')
+                        mode           = $null
+                        parameters     = @{}
+                        parameterTypes = @{}
+                    }
+                    # A step ticked just now shows no mode and parameters yet; Save-SqlWizardAppDraft picks the default mode.
+                    # A ticked step that cannot be changed now (retired, other topology) keeps its stored mode and values.
+                    if (-not $customStepItem.Selected) {
+                        $entry['mode'] = $customStepItem.Mode
+                        if ($customStepItem.Values -is [System.Collections.IDictionary]) {
+                            foreach ($parameter in @($customStepItem.Parameters | Where-Object -FilterScript { $null -ne $_ })) {
+                                $entry['parameterTypes'][[string]$parameter.Name] = [string]$parameter.Type
+                            }
+                            foreach ($name in @($customStepItem.Values.Keys)) {
+                                $entry['parameters'][$name] = $customStepItem.Values[$name]
+                            }
+                        }
+                    }
+                    else {
+                        $entry['mode'] = & $read "step9-$($customStepItem.Name)-mode"
+                        foreach ($parameter in @($customStepItem.Parameters | Where-Object -FilterScript { $null -ne $_ })) {
+                            $name = [string]$parameter.Name
+                            $type = [string]$parameter.Type
+                            $entry['parameterTypes'][$name] = $type
+                            $entry['parameters'][$name] = if ($type -eq 'bool') { [bool](& $read "step9-$($customStepItem.Name)-param-$name" 'checked') } else { & $read "step9-$($customStepItem.Name)-param-$name" }
+                        }
+                    }
+                    $entry
+                })
         }
     }
 

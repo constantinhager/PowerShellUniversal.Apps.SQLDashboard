@@ -99,4 +99,29 @@ Describe 'Get-SqlWizardAppStepInput' -Tag 'Unit' {
         $stepInput['profiles'] | Should -Be @('prod-id', '(none)')
         (Get-SqlWizardAppStepInput -Step 1 -NodeCount 1).ContainsKey('profiles') | Should -BeFalse
     }
+
+    It 'Reads the tick, mode, and parameters of the custom steps of step 9, and keeps stored values of hidden fields' {
+        $script:fields['step9-First-on'] = @{ checked = $true }
+        $script:fields['step9-First-mode'] = @{ value = 'Handoff' }
+        $script:fields['step9-First-param-Text'] = @{ value = 'hello' }
+        $script:fields['step9-First-param-Force'] = @{ checked = $true }
+        $script:fields['step9-Old-on'] = @{ checked = $true }
+        $fields = @(
+            [pscustomobject]@{ Name = 'First'; Id = 'v1'; Selected = $true; Parameters = @([pscustomobject]@{ Name = 'Text'; Type = 'string' }, [pscustomobject]@{ Name = 'Force'; Type = 'bool' }) }
+            [pscustomobject]@{ Name = 'Old'; Id = 'v0'; Selected = $false; Parameters = @(@{ Name = 'Count'; Type = 'int' }); Mode = 'Verify'; Values = @{ Count = 4 } }
+            [pscustomobject]@{ Name = 'New'; Id = 'v2'; Selected = $false; Parameters = @() }
+        )
+
+        $stepInput = Get-SqlWizardAppStepInput -Step 9 -CustomStep $fields
+
+        $stepInput.customSteps.Count | Should -Be 3
+        $stepInput.customSteps[0].on | Should -BeTrue
+        $stepInput.customSteps[0].mode | Should -Be 'Handoff'
+        $stepInput.customSteps[0].parameters['Text'] | Should -Be 'hello'
+        $stepInput.customSteps[0].parameters['Force'] | Should -BeTrue
+        $stepInput.customSteps[0].parameterTypes['Force'] | Should -Be 'bool'
+        $stepInput.customSteps[1].mode | Should -Be 'Verify'
+        $stepInput.customSteps[1].parameters['Count'] | Should -Be 4
+        $stepInput.customSteps[2].on | Should -BeFalse
+    }
 }

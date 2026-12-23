@@ -16,6 +16,8 @@ function Get-SqlWizardDraftState {
         draft's choice, otherwise the latest version's) and Layers the
         baseline and those profiles with their current settings, which the
         review merges and the next saved version keeps (phase 2 plan P33).
+        CustomSteps holds the custom steps of wizard step 9, each with
+        stepVersionId, mode, and parameters (plan P38).
         What a chosen profile sets wins over the definition: AppliedAnswers
         holds the answers with those values applied, as the wizard shows and
         checks them, and ProfileAnswers one record per setting the profiles
@@ -72,6 +74,9 @@ function Get-SqlWizardDraftState {
                 })
             answers    = $version.Answers
             profiles   = @($version.Layers.Profiles.ProfileId)
+            customSteps = @(foreach ($customStep in @($version.CustomSteps)) {
+                    @{ stepVersionId = $customStep.StepVersionId; mode = $customStep.Mode; parameters = $customStep.Parameters }
+                })
         }
         $source = 'Version'
         $currentStep = 1
@@ -112,6 +117,7 @@ function Get-SqlWizardDraftState {
         Nodes            = $nodes
         Answers          = $answers
         ProfileIds       = @($layers.Profiles.ProfileId)
+        CustomSteps      = @($document['customSteps'] | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })
         Layers           = $layers
         AppliedAnswers   = Join-SqlWizardProfileAnswer -Answers $answers -Layers $layers
         ProfileAnswers   = @(Join-SqlWizardProfileAnswer -Answers $answers -Layers $layers -Detail)

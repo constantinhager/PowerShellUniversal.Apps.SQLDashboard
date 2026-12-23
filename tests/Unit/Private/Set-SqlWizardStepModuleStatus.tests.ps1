@@ -22,22 +22,6 @@ Describe 'Set-SqlWizardStepModuleStatus' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    It 'Refuses to retire a version the latest version of a definition uses, and names it' {
-        $version = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Uses-Sample'
-        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids; VersionId = $version.Id } -ScriptBlock {
-            param ($Data, $Ids, $VersionId)
-            $connection = Open-SqlWizardConnection -DatabasePath $Data.DatabasePath
-            try {
-                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO StepSelection (DefinitionVersionId, StepVersionId, Hash) SELECT $VersionId, Id, Hash FROM StepVersion WHERE Id = $StepId;' -Parameter @{ VersionId = $VersionId; StepId = $Ids.Step }
-                { Set-SqlWizardStepModuleStatus -Context $Data.Admin -ModuleVersionId $Ids.Module -Status Retired -Confirm:$false } | Should -Throw -ExpectedMessage 'SqlInstallSteps.Sample 1.0.0 is used by Contoso/Uses-Sample*'
-                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'DELETE FROM StepSelection;'
-            }
-            finally {
-                $connection.Dispose()
-            }
-        }
-    }
-
     It 'Retires an unused version and takes it back to Deprecated' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
             param ($Data, $Ids)
@@ -52,6 +36,21 @@ Describe 'Set-SqlWizardStepModuleStatus' -Tag 'Unit' -Skip:(-not $IsWindows) {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
             param ($Data, $Ids)
             { Set-SqlWizardStepModuleStatus -Context $Data.ContosoAuthor -ModuleVersionId $Ids.Module -Status Retired -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+        }
+    }
+
+    It 'Refuses to retire a version the latest version of a definition uses, and names it' {
+        $version = New-SqlWizardTestDefinitionVersion -Context $script:data.ContosoAuthor -CustomerId $script:data.ContosoId -Name 'Uses-Sample'
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids; VersionId = $version.Id } -ScriptBlock {
+            param ($Data, $Ids, $VersionId)
+            $connection = Open-SqlWizardConnection -DatabasePath $Data.DatabasePath
+            try {
+                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -CommandText 'INSERT INTO StepSelection (DefinitionVersionId, StepVersionId, Hash) SELECT $VersionId, Id, Hash FROM StepVersion WHERE Id = $StepId;' -Parameter @{ VersionId = $VersionId; StepId = $Ids.Step }
+                { Set-SqlWizardStepModuleStatus -Context $Data.Admin -ModuleVersionId $Ids.Module -Status Retired -Confirm:$false } | Should -Throw -ExpectedMessage 'SqlInstallSteps.Sample 1.0.0 is used by Contoso/Uses-Sample*'
+            }
+            finally {
+                $connection.Dispose()
+            }
         }
     }
 }

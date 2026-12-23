@@ -106,6 +106,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $script:readCommands = [ordered]@{
             'Get-SqlWizardAppDraft'   = { param ($Ids) Get-SqlWizardAppDraft -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppReview'  = { param ($Ids) Get-SqlWizardAppReview -DefinitionId $Ids.DefinitionId }
+            'Get-SqlWizardAppStepChoice' = { param ($Ids) Get-SqlWizardAppStepChoice -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppPackage' = { param ($Ids) Get-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -IncludeContent }
         }
         $script:writeCommands = [ordered]@{

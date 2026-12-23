@@ -461,14 +461,26 @@ block.
 
 #### Step 9: Custom steps
 
-Pick steps from the library, order them per phase, set their mode and
-parameters.
+Every phase in the order the package runs it. The built-in steps show grey
+for orientation; each custom step the customer has enabled gets a tick box.
+A ticked step opens its mode (the step's `ExecutionModes`) and its
+parameters, typed by the manifest (text, list, whole number, yes or no), in
+place. The order inside a phase comes from the step's `Order`, and a step
+that depends on another needs it ticked and running first; a dependency
+cycle is refused. A step for another topology shows greyed with the reason.
+A definition keeps the step version it pinned: when a newer version is
+enabled, a banner offers **Use <version>**, and parameters with the same
+name keep their values. A version that is retired or turned off blocks
+saving until it is unticked or replaced.
 
 ![Wizard step 9: custom steps](images/wizard-09-custom-steps.svg)
 
 #### Step 10: Review and validate
 
-Policy and topology checks, the changes since the latest saved version, and
+Policy and topology checks, the custom steps of step 9 in run order (phase,
+step, version, mode, parameters, owner team; added, changed, and removed
+steps coloured against the saved version, and a missing required value in
+red with a link to step 9), the changes since the latest saved version, and
 all prerequisite requests with their verification status. The changes show
 counts (changed, added, removed) and a table with the saved version and the
 draft side by side: one row per setting with a readable label, the changed

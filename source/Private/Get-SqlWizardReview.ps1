@@ -15,7 +15,10 @@ function Get-SqlWizardReview {
         saved version, including a changed profile choice and profile values
         that changed since that version was saved: as text lines (Changes) and
         as records for the side by side table (ChangeDetails, with
-        LatestSavedAt, the time the latest version was saved). CanSave is true when
+        LatestSavedAt, the time the latest version was saved). CustomSteps
+        lists the custom steps of step 9 against the saved version
+        (Compare-SqlWizardStepSelection, plan P41); their problems are errors
+        of step 9, and StepChanges counts the changed ones. CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
         customer. Violations lists every broken policy of the baseline and
@@ -87,6 +90,9 @@ function Get-SqlWizardReview {
             }
         })
 
+    # The custom steps of step 9 (plan P38 to P41): the customer's library as it is today decides what may be saved.
+    $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($state.CustomSteps))
+    $stepErrors = @(Test-SqlWizardStepSelection -Choice $stepChoices)
     # Policies of the baseline and the chosen profiles, always the current ones, on every node after the merge (plan P34).
     $violations = @(Get-SqlWizardPolicyViolation -Configuration $configurations -Node $state.Nodes -Layers $layers)
 
@@ -98,6 +104,9 @@ function Get-SqlWizardReview {
     & $addCheck 'Answers of steps 1 to 8' $(if ($draftErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($draftErrors.Count) { "$($draftErrors.Count) error(s)" })
     if ($draftErrors.Count -eq 0) {
         & $addCheck 'Settings per node after the baseline and the chosen profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
+    }
+    if (@($stepChoices | Where-Object -FilterScript { -not $_.BuiltIn -and $_.Selected }).Count -gt 0) {
+        & $addCheck 'Custom steps of step 9' $(if ($stepErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($stepErrors.Count) { "$($stepErrors.Count) error(s)" })
     }
     & $addCheck 'Policies of the baseline and the chosen profiles' $(if ($violations.Count) { 'Failed' } else { 'Passed' }) $(if ($violations.Count) { "$($violations.Count) violation(s)" })
 
@@ -157,7 +166,10 @@ function Get-SqlWizardReview {
             Compare-SqlWizardDefinition -Previous $previousState -Current $state -Detail
         })
 
-    $errors = @($draftErrors) + @($nodeErrors)
+    $stepRows = @(Compare-SqlWizardStepSelection -Choice $stepChoices -Previous @(if ($previous) { $previous.CustomSteps }))
+    $stepChanges = @(if ($previous) { $stepRows | Where-Object -FilterScript { $_.Kind -ne 'Same' } })
+    $changes = @($changes) + $stepChanges
+    $errors = @($draftErrors) + @($nodeErrors) + @($stepErrors)
     [pscustomobject]@{
         PSTypeName     = 'SqlWizard.Review'
         Definition     = $state.Definition
@@ -171,6 +183,8 @@ function Get-SqlWizardReview {
         Sections       = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
         Changes        = $changes
         ChangeDetails  = $changeDetails
+        CustomSteps    = $stepRows
+        StepChanges    = $stepChanges.Count
         LatestSavedAt  = $(if ($previous) { $previous.CreatedAt })
         HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
         CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and $violations.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))

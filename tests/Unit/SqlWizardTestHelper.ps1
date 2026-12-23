@@ -233,3 +233,44 @@ function Set-SqlStep$name {
     }
     $folder
 }
+function Initialize-SqlWizardTestStepChoice {
+    <#
+        Fills the step library of a test database for step 9: the sample
+        module (MarkerFile, off), SqlInstallSteps.Test 1.0.0 with First
+        (Standalone, optional Text) and Second (FCI only), and 1.1.0 with
+        First 1.1.0 (adds the required int Count). First 1.0.0, First 1.1.0,
+        and Second are enabled for Contoso. Returns the step version IDs.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [object]
+        $Data,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Root
+    )
+
+    $modules = Join-Path -Path $Root -ChildPath 'modules'
+    $null = New-SqlWizardTestStepModule -Root $modules -Version '1.0.0' -StepName 'First', 'Second' -ManifestOverride @{ Second = @{ Topologies = "@('FCI')" } }
+    $null = New-SqlWizardTestStepModule -Root $modules -Version '1.1.0' -StepName 'First' -ManifestOverride @{ First = @{ Version = "'1.1.0'"; Parameters = "@(@{ Name = 'Text'; Type = 'string'; Required = `$false }, @{ Name = 'Count'; Type = 'int'; Required = `$true; Label = 'How many' })" } }
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $Data; Root = $Root; Modules = $modules } -ScriptBlock {
+        param ($Data, $Root, $Modules)
+        $cache = Join-Path -Path $Root -ChildPath 'cache'
+        $null = Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath $cache -Confirm:$false
+        $sourceId = (Add-SqlWizardStepSource -Context $Data.Admin -Name 'Folder' -Kind Folder -Location $Modules -Confirm:$false).Id
+        foreach ($version in '1.0.0', '1.1.0') {
+            $null = Import-SqlWizardStepModule -Context $Data.Admin -SourceId $sourceId -ModuleName 'SqlInstallSteps.Test' -Version $version -CachePath $cache -Confirm:$false
+        }
+        $ids = @{}
+        foreach ($module in @(Get-SqlWizardStepLibrary -Context $Data.Admin)) {
+            foreach ($step in @($module.Steps)) {
+                $ids["$($step.Name) $($step.Version)"] = $step.Id
+            }
+        }
+        foreach ($name in 'First 1.0.0', 'First 1.1.0', 'Second 1.0.0') {
+            $null = Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId $ids[$name] -State Enabled -Confirm:$false
+        }
+        $ids
+    }
+}

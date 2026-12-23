@@ -42,6 +42,10 @@ function Add-SqlWizardDefinitionVersionRecord {
     .PARAMETER UserName
         Name of the user recorded as the creator of the version.
 
+    .PARAMETER CustomStep
+        The custom steps the version pins: objects with StepVersionId, Hash,
+        Mode, and Parameters (a hashtable of values by parameter name).
+
     .EXAMPLE
         $versionId = Add-SqlWizardDefinitionVersionRecord -Connection $connection -Transaction $transaction -DefinitionId $id -Topology Standalone -SqlVersion '2022' -Answers @{} -Node @(@{ ComputerName = 'SQL1' }) -Layers $layers -UserName 'alice'
 
@@ -95,7 +99,12 @@ function Add-SqlWizardDefinitionVersionRecord {
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
         [string]
-        $UserName
+        $UserName,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [object[]]
+        $CustomStep = @()
     )
 
     $versionId = [guid]::NewGuid().ToString()
@@ -145,6 +154,16 @@ function Add-SqlWizardDefinitionVersionRecord {
         }
     }
 
+    # The version pins every custom step version with its hash, mode, and parameter values (plan P40).
+    foreach ($customStepItem in @($CustomStep | Where-Object -FilterScript { $null -ne $_ })) {
+        $null = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -As NonQuery -CommandText 'INSERT INTO StepSelection (DefinitionVersionId, StepVersionId, Hash, Mode, Parameters) VALUES ($DefinitionVersionId, $StepVersionId, $Hash, $Mode, $Parameters);' -Parameter @{
+            DefinitionVersionId = $versionId
+            StepVersionId       = [string]$customStepItem.StepVersionId
+            Hash                = [string]$customStepItem.Hash
+            Mode                = [string]$customStepItem.Mode
+            Parameters          = if ($customStepItem.Parameters -is [System.Collections.IDictionary]) { ConvertTo-Json -InputObject $customStepItem.Parameters -Depth 8 -Compress } else { '{}' }
+        }
+    }
     $null = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -As NonQuery -CommandText 'DELETE FROM DefinitionProfile WHERE DefinitionId = $DefinitionId;' -Parameter @{ DefinitionId = $DefinitionId }
     $null = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -As NonQuery -CommandText 'INSERT INTO DefinitionProfile (DefinitionId, LayerId, ProfileId) SELECT $DefinitionId, p.LayerId, p.Id FROM Profile p WHERE p.Id IN (SELECT value FROM json_each($Chosen));' -Parameter @{
         DefinitionId = $DefinitionId

@@ -92,6 +92,7 @@ function Copy-SqlWizardDefinition {
                 Node         = $source.Nodes
                 Layers       = $source.Layers
                 UserName     = $Context.UserName
+                CustomStep   = @($source.CustomSteps)
             }
             $null = Add-SqlWizardDefinitionVersionRecord @versionRecordParameters
 

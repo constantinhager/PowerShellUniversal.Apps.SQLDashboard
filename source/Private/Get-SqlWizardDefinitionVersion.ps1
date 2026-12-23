@@ -9,7 +9,9 @@ function Get-SqlWizardDefinitionVersion {
         result holds the answers as a hashtable, its nodes in install order,
         and Layers: the baseline and the chosen profiles with the settings
         they had when the version was saved (phase 2 plan P33), in the shape
-        of Get-SqlWizardDefinitionLayer.
+        of Get-SqlWizardDefinitionLayer. CustomSteps lists the custom step
+        versions the version pins, in run order, with their hash, mode, and
+        parameter values (phase 2 plan P40).
         The package generator reads versions through this function, so
         generating from a guessed ID of another customer finds nothing. A
         version the caller cannot read is never returned.
@@ -96,6 +98,22 @@ ORDER BY v.Version DESC;
                 }
             }
 
+            $selectionQuery = 'SELECT s.StepVersionId, s.Hash, s.Mode, s.Parameters, v.Name, v.Version, v.Phase, v.OrderNumber, v.OwnerTeam, m.ModuleName FROM StepSelection s JOIN StepVersion v ON v.Id = s.StepVersionId JOIN StepModuleVersion m ON m.Id = v.ModuleVersionId WHERE s.DefinitionVersionId = $Id;'
+            $customSteps = @(foreach ($selectionRow in @(Invoke-SqlWizardQuery -Connection $connection -CommandText $selectionQuery -Parameter @{ Id = $versionRow.Id })) {
+                    [pscustomobject]@{
+                        PSTypeName    = 'SqlWizard.StepSelection'
+                        StepVersionId = $selectionRow.StepVersionId
+                        Name          = $selectionRow.Name
+                        Version       = $selectionRow.Version
+                        ModuleName    = $selectionRow.ModuleName
+                        Phase         = $selectionRow.Phase
+                        Order         = [int]$selectionRow.OrderNumber
+                        OwnerTeam     = $selectionRow.OwnerTeam
+                        Hash          = $selectionRow.Hash
+                        Mode          = $selectionRow.Mode
+                        Parameters    = ConvertFrom-Json -InputObject $selectionRow.Parameters -AsHashtable -Depth 8
+                    }
+                })
             $layerDocument = ConvertFrom-Json -InputObject $versionRow.Layers -AsHashtable -Depth 32
             $layers = [pscustomobject]@{
                 PSTypeName = 'SqlWizard.DefinitionLayer'
@@ -124,6 +142,7 @@ ORDER BY v.Version DESC;
                 Answers      = ConvertFrom-Json -InputObject $versionRow.Answers -AsHashtable -NoEnumerate -Depth 32
                 Nodes        = @($nodes)
                 Layers       = $layers
+                CustomSteps  = @($customSteps | Sort-Object -Property @{ Expression = { [array]::IndexOf((Get-SqlWizardStepManifestRule).Phases, $_.Phase) } }, Order, Name)
                 CreatedAt    = $versionRow.CreatedAt
                 CreatedBy    = $versionRow.CreatedBy
             }
