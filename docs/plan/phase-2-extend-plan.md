@@ -33,6 +33,8 @@ still hold.
 
 ## Starting point
 
+Release: merging a work package to `main` publishes a 0.3.0 preview (0.3.0-preview0003 holds WP10 to WP15). The owner decided on 2026-12-25 not to release 0.3.0 between work packages: 0.3.0 follows the phase 2 acceptance (WP19).
+
 Phase 1 is released as 0.2.0 on the PowerShell Gallery and GitHub. It
 delivers the standalone wizard (steps 1 to 6, 8, 10, 11), the generator, the
 orchestrator with 15 built-in steps, customer roles, the SQL version and
