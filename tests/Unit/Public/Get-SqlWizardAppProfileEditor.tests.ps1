@@ -107,4 +107,20 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         { Get-SqlWizardAppProfileEditor -Kind Profile -Id $id } | Should -Throw -ExceptionType $Exception
     }
+
+    It 'Lists the customer''s owner teams and the modes the profile sets, and none for the baseline' {
+        $User = 'erin'
+        $Roles = @('SqlWizard-User', 'Contoso-Admin')
+        $null = New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'Network' -Confirm:$false
+        $null = New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'AD' -Confirm:$false
+        $null = Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Values @{} -ExecutionMode @{ AD = 'Verify' } -Confirm:$false
+
+        $editor = Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.Prod
+
+        $editor.OwnerTeams | Should -Be @('AD', 'Network')
+        $editor.ExecutionModes['AD'] | Should -Be 'Verify'
+        $User = 'admin'
+        $Roles = @('Administrator')
+        (Get-SqlWizardAppProfileEditor -Kind Baseline).OwnerTeams | Should -BeNullOrEmpty
+    }
 }

@@ -40,7 +40,7 @@ function Test-SqlWizardValue {
     param (
         [Parameter(Mandatory)]
         [ValidateSet(
-            'CustomerName', 'DefinitionName', 'ProfileName', 'ComputerName', 'InstanceName', 'DomainName',
+            'CustomerName', 'DefinitionName', 'ProfileName', 'TeamName', 'ComputerName', 'InstanceName', 'DomainName',
             'UncPath', 'LocalPath', 'TcpPort', 'GmsaAccount', 'DomainUserAccount',
             'WindowsGroup', 'SecretName', 'Collation', 'Thumbprint'
         )]
@@ -84,6 +84,11 @@ function Test-SqlWizardValue {
         'ProfileName' {
             if ($text -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,31}$') {
                 'Use 1 to 32 letters, digits, or hyphens, starting with a letter or digit.'
+            }
+        }
+        'TeamName' {
+            if ($text -cnotmatch '^[A-Za-z][A-Za-z0-9]{0,23}$') {
+                'Use 1 to 24 letters or digits, starting with a letter. The name becomes part of a PSU role and of a script name.'
             }
         }
         'ComputerName' {

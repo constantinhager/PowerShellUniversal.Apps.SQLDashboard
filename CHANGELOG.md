@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Owner teams and execution modes (phase 2 WP14 slice 1): the card **Owner
+  teams** on Customer > Profiles lists `SQL`, the customer's teams, and the
+  teams a step names that are not added yet, with their built-in steps,
+  custom steps, and the profiles that set a mode; the customer's Admin adds,
+  renames, and removes teams (migration `0013`, table `OwnerTeam`). A team a
+  profile sets a mode for is not removed, and the message names the
+  profiles. The profile editor gains the card **Execution modes per owner
+  team** (Not set, `Execute`, `Verify`, `Handoff`; `SQL` fixed at
+  `Execute`), stored in `Profile.ExecutionModes`; a later layer wins and a
+  saved version keeps the modes. Step 9 shows a mode a profile sets
+  read-only with its origin, a saved version pins that mode, and a step
+  that does not offer it blocks saving with the profile's name.
 - Wizard step 9, custom steps (phase 2 WP13 slice 1): every phase in run
   order, the built-in steps grey, and a tick box for each step the customer
   enabled. A ticked step opens its mode and its typed parameters in place; a

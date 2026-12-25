@@ -113,4 +113,26 @@ Describe 'Save-SqlWizardDefinitionVersion' -Tag 'Unit' -Skip:(-not $IsWindows) {
             @(Get-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $DefinitionId).Count | Should -Be 1
         }
     }
+
+    It 'Pins the mode a chosen profile sets for a step''s owner team, and keeps the modes in the version''s copy (P43, P44)' {
+        $teamIds = Initialize-SqlWizardTestTeamStep -Data $script:data -Root (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid()))
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; DefinitionId = $script:definitionId; Answers = $script:answers; Node = $script:node; TeamIds = $teamIds } -ScriptBlock {
+            param ($Data, $DefinitionId, $Answers, $Node, $TeamIds)
+            $null = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'AD' -Confirm:$false
+            $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Prod' -Confirm:$false
+            $null = Set-SqlWizardProfile -Context $Data.Admin -Id $prod.Id -ExecutionMode @{ AD = 'Handoff' } -Confirm:$false
+            $customStep = @(@{ stepVersionId = $TeamIds['AdThing']; mode = 'Execute'; parameters = @{} })
+
+            $saved = Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $DefinitionId -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node) -ProfileId $prod.Id -CustomStep $customStep
+            $saved.CustomSteps[0].Mode | Should -Be 'Handoff'
+            $saved.Layers.Profiles[0].ExecutionModes['AD'] | Should -Be 'Handoff'
+
+            $null = Set-SqlWizardProfile -Context $Data.Admin -Id $prod.Id -ExecutionMode @{ AD = 'Verify' } -Confirm:$false
+            (Get-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -Id $saved.Id).Layers.Profiles[0].ExecutionModes['AD'] | Should -Be 'Handoff' -Because 'a saved version keeps the modes it was saved with'
+
+            $verifierStep = @(@{ stepVersionId = $TeamIds['Verifier']; mode = 'Execute'; parameters = @{} })
+            { Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $DefinitionId -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node) -ProfileId $prod.Id -CustomStep $verifierStep } | Should -Throw -ExpectedMessage '*The profile Environment Prod sets the team AD to Verify, and the step offers only Execute*'
+        }
+    }
 }

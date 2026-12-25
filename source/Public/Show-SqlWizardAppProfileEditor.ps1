@@ -67,6 +67,8 @@ function Show-SqlWizardAppProfileEditor {
     $editorName = $Editor.Name
     $canEdit = [bool]$Editor.CanEdit
     $fields = @($Editor.Fields)
+    $ownerTeams = @($Editor.OwnerTeams | Where-Object -FilterScript { $_ })
+    $executionModes = if ($Editor.ExecutionModes -is [System.Collections.IDictionary]) { $Editor.ExecutionModes } else { @{} }
     $kindLabel = if ($editorKind -eq 'Baseline') { 'Baseline profile' } else { "Layer $($Editor.LayerName)" }
     $introduction = if ($editorKind -eq 'Baseline') {
         "The defaults of the whole service, for every customer. The customers' profiles override them, and an install definition overrides them all."
@@ -102,7 +104,11 @@ function Show-SqlWizardAppProfileEditor {
                         try {
                             $values = Get-SqlWizardAppProfileEditorInput
                             $policy = @(Get-SqlWizardAppProfileEditorPolicy)
-                            $null = Set-SqlWizardAppProfileSetting -Kind $editorKind -Id $editorId -Values $values -Policy $policy -Confirm:$false
+                            $write = @{ Kind = $editorKind; Id = $editorId; Values = $values; Policy = $policy }
+                            if ($editorKind -eq 'Profile') {
+                                $write['ExecutionMode'] = Get-SqlWizardAppProfileEditorMode -Team $ownerTeams
+                            }
+                            $null = Set-SqlWizardAppProfileSetting @write -Confirm:$false
                             Show-UDToast -Message "Saved the settings of $editorName."
                             if ($BackUrl) {
                                 Invoke-UDRedirect -Url $BackUrl
@@ -261,6 +267,59 @@ function Show-SqlWizardAppProfileEditor {
                         New-UDTypography -Text $field.Help -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
                     }
                 }
+            }
+        }
+    }
+
+    # Execution modes per owner team (phase 2 plan P43, mockup 2 of 2026-12-25): a customer's profile only.
+    if ($editorKind -eq 'Profile') {
+        $modeHelp = @{
+            Execute = 'Execute: the package does it; the SQL deploy identity needs the rights, for example by delegation on the SQL OU.'
+            Verify  = 'Verify: the run checks only and stops before any change when the state is missing; no request.'
+            Handoff = 'Handoff: the package carries a request and a script for the team; the run checks only and stops before any change until the team has done it.'
+        }
+        New-UDCard -Content {
+            New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                New-UDChip -Label 'Teams' -Size 'small' -Color 'primary'
+                New-UDTypography -Text 'Execution modes per owner team' -Variant 'h6'
+            }
+            New-UDTypography -Text 'How the package handles the steps of each team in definitions that use this profile. Not set leaves the team to the other profiles; without any, its steps run as Execute. A later layer wins.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '4px' }
+            if ($ownerTeams.Count -eq 0) {
+                New-UDTypography -Text 'This customer has no owner teams yet: every step runs as Execute. Add teams such as AD on Customer > Profiles, card Owner teams.' -Variant 'body2' -Sx @{ marginTop = '12px' }
+            }
+            foreach ($teamName in $ownerTeams) {
+                $teamMode = [string]$executionModes[$teamName]
+                New-UDGrid -Container -Spacing 2 -AlignItems 'flex-start' -Style @{ marginTop = '4px'; paddingTop = '8px'; borderTop = '1px solid #eef0f3' } -Children {
+                    New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 3 -Children {
+                        New-UDTypography -Text $teamName -Variant 'subtitle2' -Sx @{ paddingTop = '8px' }
+                    }
+                    New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
+                        New-UDRadioGroup -Id "profileMode-$teamName" -Value $(if ($teamMode) { $teamMode } else { 'NotSet' }) -Disabled:(-not $canEdit) -Sx @{ flexDirection = 'row' } -Children {
+                            New-UDRadio -Label 'Not set' -Value 'NotSet'
+                            New-UDRadio -Label 'Execute' -Value 'Execute'
+                            New-UDRadio -Label 'Verify' -Value 'Verify'
+                            New-UDRadio -Label 'Handoff' -Value 'Handoff'
+                        }
+                        New-UDTypography -Text 'Baseline: Execute' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '4px' }
+                    }
+                    New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {
+                        New-UDTypography -Text $(if ($teamMode) { $modeHelp[$teamMode] } else { 'Not set: another chosen profile decides, otherwise Execute.' }) -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
+                    }
+                }
+            }
+            New-UDGrid -Container -Spacing 2 -AlignItems 'flex-start' -Style @{ marginTop = '4px'; paddingTop = '8px'; borderTop = '1px solid #eef0f3' } -Children {
+                New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 3 -Children {
+                    New-UDTypography -Text 'SQL' -Variant 'subtitle2' -Sx @{ paddingTop = '8px' }
+                }
+                New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 4 -Children {
+                    New-UDTypography -Text 'Execute, always' -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
+                }
+                New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {
+                    New-UDTypography -Text 'The team that runs the package.' -Variant 'body2' -Sx @{ color = 'text.secondary'; paddingTop = '8px' }
+                }
+            }
+            New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '12px' } } -Content {
+                New-UDAlert -Severity 'info' -Text 'Delegation is the preferred setup: when the AD team grants the SQL deploy identity Create Computer objects on the SQL OU and Validated write to service principal name, set AD to Execute. A step that fails with access denied in Execute names Handoff as the remedy.'
             }
         }
     }

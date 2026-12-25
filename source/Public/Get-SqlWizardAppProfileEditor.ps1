@@ -59,6 +59,8 @@ function Get-SqlWizardAppProfileEditor {
         $policies = @($baselineProfile.Policies)
         $canEdit = [bool]$context.IsAdministrator
         $customerId = ''
+        $ownerTeams = @()
+        $executionModes = @{}
     }
     else {
         if ([string]::IsNullOrWhiteSpace($Id)) {
@@ -76,6 +78,8 @@ function Get-SqlWizardAppProfileEditor {
         $path = "Profiles > $($target.CustomerName) > $layerName > $name"
         $customer = Get-SqlWizardCustomer -Context $context | Where-Object -Property Id -EQ $customerId | Select-Object -First 1
         $canEdit = [bool]$customer.CanAdminister
+        $ownerTeams = @(Get-SqlWizardOwnerTeam -Context $context -CustomerId $customerId | ForEach-Object -Process { [string]$_.Name })
+        $executionModes = if ($target.ExecutionModes -is [System.Collections.IDictionary]) { $target.ExecutionModes } else { @{} }
     }
 
     # The stored rules by setting and type, so each field shows its own (plan P34).
@@ -133,16 +137,18 @@ function Get-SqlWizardAppProfileEditor {
     )
 
     [pscustomobject]@{
-        PSTypeName = 'SqlWizard.ProfileEditor'
-        Kind       = $Kind
-        Id         = [string]$Id
-        Name       = $name
-        LayerName  = $layerName
-        CustomerId = $customerId
-        Path       = $path
-        CanEdit    = $canEdit
-        SetCount   = @($fields | Where-Object -Property IsSet).Count
-        RuleCount  = @($policies | Where-Object -FilterScript { $null -ne $_ }).Count
-        Fields     = @($fields)
+        PSTypeName     = 'SqlWizard.ProfileEditor'
+        Kind           = $Kind
+        Id             = [string]$Id
+        Name           = $name
+        LayerName      = $layerName
+        CustomerId     = $customerId
+        Path           = $path
+        CanEdit        = $canEdit
+        SetCount       = @($fields | Where-Object -Property IsSet).Count
+        RuleCount      = @($policies | Where-Object -FilterScript { $null -ne $_ }).Count
+        Fields         = @($fields)
+        OwnerTeams     = [string[]]$ownerTeams
+        ExecutionModes = $executionModes
     }
 }

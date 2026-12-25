@@ -24,6 +24,7 @@ BeforeAll {
         'New-UDSelectOption' = { param ($Name, $Value) }
         'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value, $Sx, $Style) }
         'New-UDAutocomplete' = { param ($Id, $Variant, $Options, [switch]$FullWidth, [switch]$Disabled, $Value) }
+        'New-UDAlert'        = { param ($Severity, $Text) }
     }
     $script:mocks = [ordered]@{
         'New-UDCard'         = { & $Content }
@@ -42,6 +43,7 @@ BeforeAll {
         'New-UDElement'      = { & $Content }
         'New-UDTextbox'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Textbox'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
         'New-UDAutocomplete' = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Autocomplete'; Id = $Id; Value = $Value; Options = @($Options); Disabled = [bool]$Disabled }) }
+        'New-UDAlert'        = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Alert'; Text = $Text }) }
     }
     $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
@@ -105,9 +107,32 @@ Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
     It 'Draws one card per wizard step with an input for each field' {
         Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
 
-        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDCard -Times 4 -Exactly
+        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDCard -Times 5 -Exactly
         $ids = @($global:SqlWizardTestControls | Where-Object -Property Id).Id
         $ids | Should -Be @('profileSetting-edition', 'profileSetting-tcpPort', 'profileSetting-registerSpn', 'profileSetting-openFirewall', 'profileSetting-optionalTools')
+    }
+
+    It 'Draws one mode per owner team of a profile, Not set where the profile sets none, and SQL fixed at Execute' {
+        $editor = New-TestEditor -CanEdit $true
+        $editor | Add-Member -NotePropertyName 'OwnerTeams' -NotePropertyValue @('AD', 'Network')
+        $editor | Add-Member -NotePropertyName 'ExecutionModes' -NotePropertyValue @{ AD = 'Handoff' }
+
+        Show-SqlWizardAppProfileEditor -Editor $editor -BackUrl '/profiles'
+
+        $groups = @($global:SqlWizardTestControls | Where-Object -FilterScript { $_.Control -eq 'RadioGroup' -and $_.Id -like 'profileMode-*' })
+        $groups.Id | Should -Be @('profileMode-AD', 'profileMode-Network')
+        $groups.Value | Should -Be @('Handoff', 'NotSet')
+        $groups.Disabled | Should -Be @($false, $false)
+        $texts = @($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Typography').Text
+        $texts | Should -Contain 'Execute, always'
+        $texts | Should -Contain 'Execution modes per owner team'
+    }
+
+    It 'Says so when the customer has no owner teams' {
+        Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
+
+        @($global:SqlWizardTestControls | Where-Object -FilterScript { $_.Control -eq 'RadioGroup' -and $_.Id -like 'profileMode-*' }) | Should -BeNullOrEmpty
+        (@($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Typography').Text -like 'This customer has no owner teams yet*') | Should -Not -BeNullOrEmpty
     }
 
     It 'Shows what a field sets, Inherit where it sets nothing, and (none) for an empty list' {

@@ -20,8 +20,8 @@ Describe 'Update-SqlWizardDatabase' -Tag 'Unit' -Skip:(-not $IsWindows) {
     It 'Creates the schema and the seed data in a new database' {
         $result = Update-SqlWizardDatabase -DatabasePath $script:path
 
-        $result.AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql', '0004-customer-ssms-layout.sql', '0005-profile-administration.sql', '0006-customer-admin-role.sql', '0007-profile-layers.sql', '0008-version-layers.sql', '0009-policies.sql', '0010-step-library.sql', '0011-step-maintainer-role.sql', '0012-step-selection-mode.sql')
-        $result.SchemaVersion | Should -Be '0012-step-selection-mode.sql'
+        $result.AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql', '0004-customer-ssms-layout.sql', '0005-profile-administration.sql', '0006-customer-admin-role.sql', '0007-profile-layers.sql', '0008-version-layers.sql', '0009-policies.sql', '0010-step-library.sql', '0011-step-maintainer-role.sql', '0012-step-selection-mode.sql', '0013-owner-teams.sql')
+        $result.SchemaVersion | Should -Be '0013-owner-teams.sql'
         $result.SeedRowsInserted | Should -Be 5
         Get-SqlWizardTestRowCount -DatabasePath $script:path -Table SqlVersion | Should -Be 4
         Get-SqlWizardTestRowCount -DatabasePath $script:path -Table BaselineProfile | Should -Be 1
@@ -34,7 +34,7 @@ Describe 'Update-SqlWizardDatabase' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         $second.AppliedMigrations | Should -BeNullOrEmpty
         $second.SeedRowsInserted | Should -Be 0
-        Get-SqlWizardTestRowCount -DatabasePath $script:path -Table SchemaVersion | Should -Be 12
+        Get-SqlWizardTestRowCount -DatabasePath $script:path -Table SchemaVersion | Should -Be 13
     }
 
     It 'Keeps the data when the database is reopened and migrated again' {
@@ -82,6 +82,6 @@ Describe 'Update-SqlWizardDatabase' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $result = Update-SqlWizardDatabase -DatabasePath $script:path -WhatIf
 
         $result.AppliedMigrations | Should -BeNullOrEmpty
-        (Update-SqlWizardDatabase -DatabasePath $script:path).AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql', '0004-customer-ssms-layout.sql', '0005-profile-administration.sql', '0006-customer-admin-role.sql', '0007-profile-layers.sql', '0008-version-layers.sql', '0009-policies.sql', '0010-step-library.sql', '0011-step-maintainer-role.sql', '0012-step-selection-mode.sql')
+        (Update-SqlWizardDatabase -DatabasePath $script:path).AppliedMigrations | Should -Be @('0001-initial.sql', '0002-customer-deactivation.sql', '0003-software-requirement.sql', '0004-customer-ssms-layout.sql', '0005-profile-administration.sql', '0006-customer-admin-role.sql', '0007-profile-layers.sql', '0008-version-layers.sql', '0009-policies.sql', '0010-step-library.sql', '0011-step-maintainer-role.sql', '0012-step-selection-mode.sql', '0013-owner-teams.sql')
     }
 }

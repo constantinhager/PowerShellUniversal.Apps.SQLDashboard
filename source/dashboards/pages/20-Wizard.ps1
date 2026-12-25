@@ -787,6 +787,12 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                 New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#d97706' } } -Content { New-UDIcon -Icon 'Lock' -Size 'xs' }
                                                 foreach ($builtInStep in $group.Items) {
                                                     New-UDElement -Tag 'span' -Attributes @{ title = $builtInStep.Description } -Content { $builtInStep.Name }
+                                                    # A built-in step of another team shows its team and the mode the profiles give it (plan P44).
+                                                    if ($builtInStep.OwnerTeam -and $builtInStep.OwnerTeam -ne 'SQL') {
+                                                        & $tag "team $($builtInStep.OwnerTeam)"
+                                                        $builtInModeText = if ($builtInStep.ModeLocked) { "$($builtInStep.Mode) · $($builtInStep.ModeOrigin)" } else { "$($builtInStep.Mode) (no profile sets $($builtInStep.OwnerTeam))" }
+                                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ fontSize = '12px'; fontWeight = '600'; color = '#a16207'; backgroundColor = '#fff7e6'; border = '1px solid #f3d38a'; borderRadius = '10px'; padding = '0 8px' } } -Content { $builtInModeText }
+                                                    }
                                                 }
                                                 & $tag 'built in'
                                             }
@@ -862,13 +868,22 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '16px'; marginBottom = '10px' } } -Content {
                                                         New-UDTypography -Text 'Mode' -Variant 'body2' -Style @{ width = '180px'; flexShrink = '0'; fontWeight = '600' }
                                                         New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '340px'; flexShrink = '0' } } -Content {
-                                                            New-UDRadioGroup -Id "step9-$key-mode" -Value $choice.Mode -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row' } -Children {
+                                                            # A mode a chosen profile sets for the step's team wins and shows read-only (plan P44).
+                                                            New-UDRadioGroup -Id "step9-$key-mode" -Value $choice.Mode -Disabled:(-not $isAuthor -or $choice.ModeLocked) -Sx @{ flexDirection = 'row' } -Children {
                                                                 foreach ($executionMode in @($choice.ExecutionModes)) {
                                                                     New-UDRadio -Label $executionMode -Value $executionMode
                                                                 }
                                                             }
+                                                            if ($choice.ModeLocked) {
+                                                                New-UDTypography -Text "From $($choice.ModeOrigin) (team $($choice.OwnerTeam))" -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block' }
+                                                            }
                                                         }
-                                                        New-UDTypography -Text $(@($choice.ExecutionModes | ForEach-Object -Process { $modeNote[$_] }) -join ' ') -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                        if ($choice.ModeLocked) {
+                                                            New-UDTypography -Text "The profile $($choice.ModeOrigin) sets the mode of the team $($choice.OwnerTeam). $($modeNote[$choice.Mode])" -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                        }
+                                                        else {
+                                                            New-UDTypography -Text $(@($choice.ExecutionModes | ForEach-Object -Process { $modeNote[$_] }) -join ' ') -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                        }
                                                     }
                                                     foreach ($parameterDefinition in @($choice.Parameters | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
                                                         $parameterName = [string]$parameterDefinition['Name']

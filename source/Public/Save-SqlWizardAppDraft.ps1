@@ -98,7 +98,8 @@ function Save-SqlWizardAppDraft {
     if ($Step -eq 9) {
         # A step ticked just now runs in Execute when it offers that mode; a parameter the chosen version
         # does not have is dropped, so switching to a newer version keeps the values of same-named ones (plan P40).
-        $choices = @(Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($stepValues.customSteps))
+        $teamModes = Get-SqlWizardExecutionMode -Layers $state.Layers
+        $choices = @(Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($stepValues.customSteps) -ExecutionMode $teamModes)
         foreach ($entry in @($stepValues.customSteps)) {
             $choice = $choices | Where-Object -FilterScript { -not $_.BuiltIn -and $_.Id -eq $entry['stepVersionId'] } | Select-Object -First 1
             if (-not $choice -or $choice.ExecutionModes.Count -eq 0) {
@@ -115,7 +116,7 @@ function Save-SqlWizardAppDraft {
             }
         }
         $document.customSteps = @($stepValues.customSteps)
-        $stepErrors = @(Test-SqlWizardStepSelection -Choice @(Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected $document.customSteps))
+        $stepErrors = @(Test-SqlWizardStepSelection -Choice @(Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected $document.customSteps -ExecutionMode $teamModes))
         $recordedStep = if ($PSCmdlet.ParameterSetName -eq 'Next') {
             if ($stepErrors.Count -eq 0) { $NextStep } else { $Step }
         }

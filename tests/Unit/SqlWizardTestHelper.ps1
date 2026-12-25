@@ -138,7 +138,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam')]
         [string]
         $Table
     )
@@ -277,6 +277,46 @@ function Initialize-SqlWizardTestStepChoice {
         }
         foreach ($name in 'First 1.0.0', 'First 1.1.0', 'Second 1.0.0') {
             $null = Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId $ids[$name] -State Enabled -Confirm:$false
+        }
+        $ids
+    }
+}
+
+function Initialize-SqlWizardTestTeamStep {
+    <#
+        Imports SqlInstallSteps.Team 1.0.0 with the step AdThing of the owner
+        team AD (Execute, Verify, Handoff; PreInstall) and Verifier of the
+        team AD that offers Execute only, enables both for Contoso, and
+        returns their step version IDs by name.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [object]
+        $Data,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Root
+    )
+
+    $modules = Join-Path -Path $Root -ChildPath 'team-modules'
+    $override = @{
+        AdThing  = @{ OwnerTeam = "'AD'"; Phase = "'PreInstall'"; ExecutionModes = "@('Execute', 'Verify', 'Handoff')" }
+        Verifier = @{ OwnerTeam = "'AD'"; ExecutionModes = "@('Execute')" }
+    }
+    $null = New-SqlWizardTestStepModule -Root $modules -ModuleName 'SqlInstallSteps.Team' -StepName 'AdThing', 'Verifier' -ManifestOverride $override
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $Data; Root = $Root; Modules = $modules } -ScriptBlock {
+        param ($Data, $Root, $Modules)
+        $cache = Join-Path -Path $Root -ChildPath 'team-cache'
+        $null = Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath $cache -Confirm:$false
+        $sourceId = (Add-SqlWizardStepSource -Context $Data.Admin -Name 'TeamFolder' -Kind Folder -Location $Modules -Confirm:$false).Id
+        $null = Import-SqlWizardStepModule -Context $Data.Admin -SourceId $sourceId -ModuleName 'SqlInstallSteps.Team' -Version '1.0.0' -CachePath $cache -Confirm:$false
+        $ids = @{}
+        foreach ($module in @(Get-SqlWizardStepLibrary -Context $Data.Admin | Where-Object -Property ModuleName -EQ 'SqlInstallSteps.Team')) {
+            foreach ($step in @($module.Steps)) {
+                $ids[$step.Name] = $step.Id
+                $null = Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId $step.Id -State Enabled -Confirm:$false
+            }
         }
         $ids
     }

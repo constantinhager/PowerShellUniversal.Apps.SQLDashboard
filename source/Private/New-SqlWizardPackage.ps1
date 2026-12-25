@@ -134,7 +134,7 @@ function New-SqlWizardPackage {
     $pinnedSteps = @($version.CustomSteps)
     if ($pinnedSteps.Count -gt 0) {
         $stepEntries = @($pinnedSteps | ForEach-Object -Process { @{ stepVersionId = [string]$_.StepVersionId; mode = [string]$_.Mode; parameters = $_.Parameters } })
-        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definition.CustomerId -Topology $version.Topology -Selected $stepEntries)
+        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definition.CustomerId -Topology $version.Topology -Selected $stepEntries -ExecutionMode (Get-SqlWizardExecutionMode -Layers $version.Layers))
         foreach ($stepError in @(Test-SqlWizardStepSelection -Choice $stepChoices)) {
             $validationErrors.Add($stepError)
         }

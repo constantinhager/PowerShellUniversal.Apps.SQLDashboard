@@ -119,6 +119,7 @@ function Add-SqlWizardDefinitionVersionRecord {
                     profileId   = $layerProfile.ProfileId
                     profileName = $layerProfile.ProfileName
                     settings    = if ($layerProfile.Settings -is [System.Collections.IDictionary]) { $layerProfile.Settings } else { @{} }
+                    modes       = if ($layerProfile.PSObject.Properties['ExecutionModes'] -and $layerProfile.ExecutionModes -is [System.Collections.IDictionary]) { $layerProfile.ExecutionModes } else { @{} }
                 }
             })
     }

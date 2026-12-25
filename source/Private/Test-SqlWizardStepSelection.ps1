@@ -59,7 +59,12 @@ function Test-SqlWizardStepSelection {
             continue
         }
         if ($step.Mode -cnotin @($step.ExecutionModes)) {
-            & $newError $step.Name "The step offers the modes $(@($step.ExecutionModes) -join ', '), not '$($step.Mode)'."
+            if ($step.PSObject.Properties['ModeLocked'] -and $step.ModeLocked) {
+                & $newError $step.Name "The profile $($step.ModeOrigin) sets the team $($step.OwnerTeam) to $($step.Mode), and the step offers only $(@($step.ExecutionModes) -join ', '). Untick the step, or change the mode in the profile."
+            }
+            else {
+                & $newError $step.Name "The step offers the modes $(@($step.ExecutionModes) -join ', '), not '$($step.Mode)'."
+            }
         }
         $values = if ($step.Values -is [System.Collections.IDictionary]) { $step.Values } else { @{} }
         $definitions = @($step.Parameters | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })

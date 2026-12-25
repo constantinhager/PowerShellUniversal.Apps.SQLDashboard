@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-23
+last-verified: 2026-12-25
 owner: active-agent
 source: repository evidence
 ---
@@ -8,6 +8,8 @@ source: repository evidence
 # Active context
 
 ## Current focus
+
+2026-12-25: WP14 slice 1 built and committed (owner teams card, profile modes card, modes in the version copy, step 9 read-only mode; 2215 tests). Next: deploy to LAB, owner checks slice 1, then slice 2 (GmsaAccount, Spn 2.0.0, requests and scripts, prerequisites stage, -CheckOnly, LAB run for criterion 9).
 
 2026-12-25: WP14 designed with mockups (scratchpad mock6: owner teams card, profile modes card, steps 4/9 read-only mode, step 10 requests card, requests.md + Request-AD.ps1 + run console). Owner took all recommendations: owner team names now on Customer > Profiles, roles in WP15 (P42); any profile of any layer sets modes, later layer wins, baseline Execute (P43); profile mode wins over step 9, read-only with origin (P44); prerequisites stage covers Verify/Handoff steps of Validate and PreInstall, later ones wait in place (P45). P46 (mine, owner informed): GmsaAccount built-in (LDAP test, AD module on run host for Execute, setting gMSA OU), Spn 2.0.0 moves to PreInstall with LDAP test, requests.md + Request-<Team>.ps1 plain commands (custom steps: RequestTemplate + optional Request.ps1 template, text substitution only), access denied names Handoff. Slice 1 = app side (migration 0013 OwnerTeam + Profile.ExecutionModes, cards, version copy, step 9 lock); slice 2 = built-in steps, package requests, prerequisites stage, -CheckOnly, LAB.
 

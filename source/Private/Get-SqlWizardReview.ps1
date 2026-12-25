@@ -92,7 +92,7 @@ function Get-SqlWizardReview {
         })
 
     # The custom steps of step 9 (plan P38 to P41): the customer's library as it is today decides what may be saved.
-    $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($state.CustomSteps))
+    $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($state.CustomSteps) -ExecutionMode (Get-SqlWizardExecutionMode -Layers $layers))
     $stepErrors = @(Test-SqlWizardStepSelection -Choice $stepChoices)
     # Policies of the baseline and the chosen profiles, always the current ones, on every node after the merge (plan P34).
     $violations = @(Get-SqlWizardPolicyViolation -Configuration $configurations -Node $state.Nodes -Layers $layers)

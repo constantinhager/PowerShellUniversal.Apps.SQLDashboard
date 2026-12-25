@@ -42,6 +42,11 @@ function Set-SqlWizardAppProfileSetting {
         The rules of the profile, as Get-SqlWizardAppProfileEditorPolicy
         reads them from the editor; they replace the stored rules.
 
+    .PARAMETER ExecutionMode
+        The execution modes per owner team of a profile, as
+        Get-SqlWizardAppProfileEditorMode reads them (phase 2 plan P43); they
+        replace the stored ones. The baseline has none.
+
     .EXAMPLE
         Set-SqlWizardAppProfileSetting -Kind Profile -Id $profile.Id -Name 'maxDop' -Value '8'
 
@@ -84,10 +89,18 @@ function Set-SqlWizardAppProfileSetting {
         [Parameter()]
         [AllowEmptyCollection()]
         [System.Object[]]
-        $Policy
+        $Policy,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [System.Collections.IDictionary]
+        $ExecutionMode
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
+    if ($Kind -eq 'Baseline' -and $PSBoundParameters.ContainsKey('ExecutionMode')) {
+        throw [System.ArgumentException]::new('The baseline has no execution modes: owner teams belong to a customer, and the baseline runs every step as Execute.')
+    }
 
     $changes = [ordered]@{}
     if ($PSCmdlet.ParameterSetName -eq 'One') {
@@ -146,6 +159,9 @@ function Set-SqlWizardAppProfileSetting {
     $write = @{ Context = $context; Settings = $updated; Confirm = $false }
     if ($PSBoundParameters.ContainsKey('Policy')) {
         $write['Policy'] = @($Policy)
+    }
+    if ($PSBoundParameters.ContainsKey('ExecutionMode')) {
+        $write['ExecutionMode'] = $ExecutionMode
     }
     if ($Kind -eq 'Baseline') {
         Set-SqlWizardBaselineProfile @write

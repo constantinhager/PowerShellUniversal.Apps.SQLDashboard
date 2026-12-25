@@ -472,6 +472,11 @@ A definition keeps the step version it pinned: when a newer version is
 enabled, a banner offers **Use <version>**, and parameters with the same
 name keep their values. A version that is retired or turned off blocks
 saving until it is unticked or replaced.
+When a chosen profile sets a mode for the step's owner team, the mode shows
+read-only with its origin, for example `Handoff` from `Environment Prod`,
+and wins over the choice of step 9 (plan P44); a built-in step of another
+team shows the mode as a badge. A step that does not offer the profile's
+mode blocks saving, and the message names the profile.
 
 ![Wizard step 9: custom steps](images/wizard-09-custom-steps.svg)
 
@@ -821,6 +826,22 @@ What the other layers add depends on the profiles a definition chooses, so
 the editor does not show it. An empty field leaves the setting to the other
 layers; a yes-or-no setting offers Yes, No, and Inherit.
 
+The last card of a customer's profile, **Execution modes per owner team**,
+offers Not set, `Execute`, `Verify`, and `Handoff` for each owner team of the
+customer, and shows `SQL` fixed at `Execute` (plan P43). Not set leaves the
+team to the other chosen profiles; without any, its steps run as `Execute`.
+A later layer wins, and a saved version keeps the modes with its copy of the
+profiles. The baseline has no modes.
+
+The card **Owner teams** at the end of Customer > Profiles lists `SQL`, which
+is always there, the teams the customer added, and the teams that a step
+names but the customer has not added yet, each with its built-in steps, its
+custom steps, and the profiles that set a mode for it (plan P42). The
+customer's Admin adds, renames, and removes teams; a name has 1 to 24 letters
+or digits and starts with a letter, because it becomes part of a role and of
+a script name. A team that a profile sets a mode for is not removed, and the
+message names those profiles; renaming a team moves the modes with it.
+
 ## Custom install steps
 
 Environment-specific work, such as antivirus exclusions, CMDB registration,
@@ -1013,8 +1034,11 @@ definition reproduces the old package.
 In many organizations the SQL team cannot create AD objects, register SPNs,
 reserve IP addresses, or create Azure resources. The wizard must still
 produce a complete, honest plan. Every step therefore has an **owner team**
-and an **execution mode**, and the environment profile decides the mode per
-team.
+and an **execution mode**, and the chosen profiles decide the mode per team:
+any profile of any layer may set one, the later layer wins, and a team no
+profile sets runs as `Execute` (plan P43). The customer's Admin names the
+teams on Customer > Profiles; `SQL` is always there and always runs as
+`Execute`, because it runs the package.
 
 | Mode | What the package does | Typical use |
 | --- | --- | --- |
