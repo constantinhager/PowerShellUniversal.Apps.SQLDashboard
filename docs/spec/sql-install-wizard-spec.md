@@ -1368,7 +1368,17 @@ A request is created when a package is generated, because the package
 carries it: `Created` and `Sent` follow at once. A package of a newer version
 carries over a request it still has, by team, step, and objects, with its
 status and timeline; it cancels the requests it no longer has and creates the
-new ones. `Verified` requests are never cancelled.
+new ones. `Verified` requests are never cancelled. Done requests (`Verified`,
+`Attested`) stay with the version that last carried them, and a request of a
+newer version is left alone when an older version is generated again.
+
+The menu entry **Requests** under **Customer** shows the number of open
+requests the user sees; a member of only an owner team role gets the
+**Customer** group with this entry alone. A request in the table shows its
+first details as a summary; opened, it lists each detail as a row, the step,
+and the timeline, oldest first. The download records an event on every
+request in the script. **Upload result** follows with the verification
+channels (phase 2 WP16).
 
 ![Owner team page with prerequisite requests and a timeline](images/requests-owner-team.svg)
 

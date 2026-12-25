@@ -159,9 +159,10 @@ function Get-SqlWizardTestRowCount {
 
 function New-SqlWizardTestRequest {
     <#
-        Stores a prerequisite request with the given status for an owner team,
-        on a new definition version with a package row, straight in the
-        database, and returns its ID. Slice 2 of WP15 creates them on Generate.
+        Stores a prerequisite request with the given status for an owner team
+        straight in the database and returns its ID: on the given definition
+        version, or on a new one, with a package row of that version. Slice 2
+        of WP15 creates requests on Generate; this helper sets up a state.
     #>
     param (
         [Parameter(Mandatory)]
@@ -178,27 +179,95 @@ function New-SqlWizardTestRequest {
 
         [Parameter()]
         [string]
-        $Status = 'Sent'
+        $Status = 'Sent',
+
+        [Parameter()]
+        [object]
+        $Version,
+
+        [Parameter()]
+        [string]
+        $Title = 'Create the gMSA',
+
+        [Parameter()]
+        [string]
+        $Script = ''
     )
 
-    $version = New-SqlWizardTestDefinitionVersion -Context $Context -CustomerId $CustomerId -Name "Req-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; Version = $version; OwnerTeamId = $OwnerTeamId; Status = $Status } -ScriptBlock {
-        param ($Context, $Version, $OwnerTeamId, $Status)
+    if (-not $Version) {
+        $Version = New-SqlWizardTestDefinitionVersion -Context $Context -CustomerId $CustomerId -Name "Req-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    }
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; Version = $Version; OwnerTeamId = $OwnerTeamId; Status = $Status; Title = $Title; Script = $Script } -ScriptBlock {
+        param ($Context, $Version, $OwnerTeamId, $Status, $Title, $Script)
 
         $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
         try {
             $now = [datetime]::UtcNow.ToString('o')
-            $packageId = [guid]::NewGuid().ToString()
+            $packageId = [string](Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ VersionId = $Version.Id } -CommandText 'SELECT Id FROM Package WHERE DefinitionVersionId = $VersionId LIMIT 1;')
+            if (-not $packageId) {
+                $packageId = [guid]::NewGuid().ToString()
+                $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $packageId; VersionId = $Version.Id; Now = $now } -CommandText "INSERT INTO Package (Id, DefinitionVersionId, ContentHash, GeneratorVersion, FilePath, CreatedAt, CreatedBy) VALUES (`$Id, `$VersionId, 'HASH', '0.0.0', 'none.zip', `$Now, 'test');"
+            }
             $requestId = [guid]::NewGuid().ToString()
             $teamName = [string](Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ Id = $OwnerTeamId } -CommandText 'SELECT Name FROM OwnerTeam WHERE Id = $Id;')
-            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $packageId; VersionId = $Version.Id; Now = $now } -CommandText "INSERT INTO Package (Id, DefinitionVersionId, ContentHash, GeneratorVersion, FilePath, CreatedAt, CreatedBy) VALUES (`$Id, `$VersionId, 'HASH', '0.0.0', 'none.zip', `$Now, 'test');"
-            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $requestId; DefinitionId = $Version.DefinitionId; VersionId = $Version.Id; PackageId = $packageId; TeamId = $OwnerTeamId; TeamName = $teamName; Status = $Status; Now = $now } -CommandText "INSERT INTO PrerequisiteRequest (Id, DefinitionId, DefinitionVersionId, PackageId, OwnerTeamId, TeamName, StepName, Status, RequestKey, Title, Objects, Markdown, Script, CreatedAt, UpdatedAt) VALUES (`$Id, `$DefinitionId, `$VersionId, `$PackageId, `$TeamId, `$TeamName, 'GmsaAccount', `$Status, 'key', 'Create the gMSA', '{}', '', '', `$Now, `$Now);"
+            $objects = ConvertTo-SqlWizardCanonicalJson -Value ([ordered]@{ title = $Title; details = @('OU: OU=SQL gMSAs') })
+            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $requestId; DefinitionId = $Version.DefinitionId; VersionId = $Version.Id; PackageId = $packageId; TeamId = $OwnerTeamId; TeamName = $teamName; Status = $Status; Key = $requestId; Title = $Title; Objects = $objects; Script = $Script; Now = $now } -CommandText "INSERT INTO PrerequisiteRequest (Id, DefinitionId, DefinitionVersionId, PackageId, OwnerTeamId, TeamName, StepName, Status, RequestKey, Title, Objects, Markdown, Script, CreatedAt, UpdatedAt) VALUES (`$Id, `$DefinitionId, `$VersionId, `$PackageId, `$TeamId, `$TeamName, 'GmsaAccount', `$Status, `$Key, `$Title, `$Objects, '', `$Script, `$Now, `$Now);"
             $requestId
         }
         finally {
             $connection.Dispose()
         }
     }
+}
+
+function Initialize-SqlWizardTestRequestData {
+    <#
+        Creates a test database where Contoso has the owner teams AD (role
+        Contoso-OwnerTeam-AD) and Network (role Contoso-OwnerTeam-Network),
+        the role Contoso-Admin, and one definition version with the requests
+        GmsaRequest and SpnRequest of AD (Sent, with commands), IpRequest of
+        Network (Sent, no commands), and DoneRequest of AD (Attested).
+        Returns the database data with the contexts AdMember, NetworkMember,
+        and ContosoAdmin, the team IDs, the version, and the request IDs.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $DatabasePath
+    )
+
+    $data = Initialize-SqlWizardTestDatabase -DatabasePath $DatabasePath
+    $teams = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $data } -ScriptBlock {
+        param ($Data)
+        $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.ContosoId -RoleName 'Contoso-Admin' -Permission Admin -IdentityGroup 'LAB\Contoso-Admins'
+        $ad = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'AD' -Confirm:$false
+        $network = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Network' -Confirm:$false
+        $null = Set-SqlWizardOwnerTeamGroup -Context $Data.Admin -Id $ad.Id -IdentityGroup 'LAB\AD-Team' -Confirm:$false
+        $null = Set-SqlWizardOwnerTeamGroup -Context $Data.Admin -Id $network.Id -IdentityGroup 'LAB\Network-Team' -Confirm:$false
+        @{ AdId = $ad.Id; NetworkId = $network.Id }
+    }
+    $version = New-SqlWizardTestDefinitionVersion -Context $data.Admin -CustomerId $data.ContosoId -Name 'SQL-REQ'
+    $requestIds = @{
+        GmsaRequest = New-SqlWizardTestRequest -Context $data.Admin -CustomerId $data.ContosoId -OwnerTeamId $teams.AdId -Version $version -Title 'Create the gMSA sqlreq$' -Script "Write-Output 'gmsa'"
+        SpnRequest  = New-SqlWizardTestRequest -Context $data.Admin -CustomerId $data.ContosoId -OwnerTeamId $teams.AdId -Version $version -Title 'Register the SPNs on sqlreq$' -Script "Write-Output 'spn'"
+        IpRequest   = New-SqlWizardTestRequest -Context $data.Admin -CustomerId $data.ContosoId -OwnerTeamId $teams.NetworkId -Version $version -Title 'Reserve the IP address'
+        DoneRequest = New-SqlWizardTestRequest -Context $data.Admin -CustomerId $data.ContosoId -OwnerTeamId $teams.AdId -Version $version -Title 'Old request' -Status 'Attested' -Script "Write-Output 'old'"
+    }
+    $contexts = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ DatabasePath = $DatabasePath } -ScriptBlock {
+        param ($DatabasePath)
+        @{
+            AdMember      = New-SqlWizardDataContext -UserName 'adteam1' -Role 'SqlWizard-User', 'Contoso-OwnerTeam-AD' -DatabasePath $DatabasePath
+            NetworkMember = New-SqlWizardDataContext -UserName 'net1' -Role 'SqlWizard-User', 'Contoso-OwnerTeam-Network' -DatabasePath $DatabasePath
+            ContosoAdmin  = New-SqlWizardDataContext -UserName 'erin' -Role 'SqlWizard-User', 'Contoso-Admin' -DatabasePath $DatabasePath
+        }
+    }
+    foreach ($name in $contexts.Keys) {
+        $data | Add-Member -NotePropertyName $name -NotePropertyValue $contexts[$name]
+    }
+    $data | Add-Member -NotePropertyName 'AdTeamId' -NotePropertyValue $teams.AdId
+    $data | Add-Member -NotePropertyName 'NetworkTeamId' -NotePropertyValue $teams.NetworkId
+    $data | Add-Member -NotePropertyName 'Version' -NotePropertyValue $version
+    $data | Add-Member -NotePropertyName 'RequestIds' -NotePropertyValue $requestIds -PassThru
 }
 
 function New-SqlWizardTestStepModule {

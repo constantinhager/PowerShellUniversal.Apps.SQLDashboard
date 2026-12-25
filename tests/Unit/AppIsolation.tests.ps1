@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -76,6 +76,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $emptyLayerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Spare' -Confirm:$false).Id
         $profileId = (New-SqlWizardAppProfile -LayerId $layerId -Name 'Prod' -Confirm:$false).Id
         $teamId = (New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'AD' -Confirm:$false).Id
+        # An open request of Contoso's AD team (WP15), which only Contoso's roles and the team see.
+        $requestId = New-SqlWizardTestRequest -Context $script:data.Admin -CustomerId $script:data.ContosoId -OwnerTeamId $teamId -Status 'Sent'
 
         $script:ids = @{
             CustomerId   = $script:data.ContosoId
@@ -84,14 +86,24 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             LayerId      = $layerId
             EmptyLayerId = $emptyLayerId
             TeamId       = $teamId
+            RequestId    = $requestId
         }
         $script:unknownIds = @{
+            RequestId    = [guid]::NewGuid().ToString()
             CustomerId   = [guid]::NewGuid().ToString()
             DefinitionId = [guid]::NewGuid().ToString()
             ProfileId    = [guid]::NewGuid().ToString()
             LayerId      = [guid]::NewGuid().ToString()
             EmptyLayerId = [guid]::NewGuid().ToString()
             TeamId       = [guid]::NewGuid().ToString()
+        }
+
+        # Commands on the prerequisite requests of a customer (WP15): only its roles and its owner teams see them.
+        $script:requestCommands = [ordered]@{
+            'Get-SqlWizardAppRequestCustomer'          = { param ($Ids) Get-SqlWizardAppRequestCustomer }
+            'Get-SqlWizardAppPrerequisiteRequest'      = { param ($Ids) Get-SqlWizardAppPrerequisiteRequest -CustomerId $Ids.CustomerId }
+            'Complete-SqlWizardAppPrerequisiteRequest' = { param ($Ids) Complete-SqlWizardAppPrerequisiteRequest -Id $Ids.RequestId -Confirm:$false }
+            'Get-SqlWizardAppRequestScript'            = { param ($Ids) Get-SqlWizardAppRequestScript -Id $Ids.RequestId }
         }
 
         # Commands that change a customer's profiles: they need the customer's Admin role (plan P30).
@@ -169,7 +181,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam') + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam') + @($script:requestCommands.Keys) + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -190,6 +202,21 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppProfileLayer | Should -BeNullOrEmpty
             Get-SqlWizardAppProfileLayer -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
             Get-SqlWizardAppOwnerTeam -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+        }
+
+        It 'Sees no Contoso request and cannot mark one done or download its script' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $before = & $script:getState
+
+            @(Get-SqlWizardAppRequestCustomer).Name | Should -Be @('Fabrikam')
+            Get-SqlWizardAppPrerequisiteRequest -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+            foreach ($command in 'Complete-SqlWizardAppPrerequisiteRequest', 'Get-SqlWizardAppRequestScript') {
+                $unknownError = { & $script:requestCommands[$command] $script:unknownIds } | Should -Throw -PassThru
+                { & $script:requestCommands[$command] $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+            }
+
+            & $script:getState | Should -BeExactly $before
         }
 
         It 'Gets the same error from the profile editor for a Contoso profile as for an unknown one' {
@@ -254,7 +281,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             $User = $script:caller.User
             $Roles = $script:caller.Roles
 
-            @(Get-SqlWizardAppDefinition).Name | Should -Be @('SQL-Contoso')
+            # Req-* is the definition that carries the test request.
+            @(Get-SqlWizardAppDefinition | Where-Object -Property Name -NotLike 'Req-*').Name | Should -Be @('SQL-Contoso')
             (Get-SqlWizardAppDraft -DefinitionId $script:ids.DefinitionId).Permission | Should -Be 'Read'
             (Get-SqlWizardAppReview -DefinitionId $script:ids.DefinitionId).CanSave | Should -BeFalse
             @(Get-SqlWizardAppPackage -DefinitionId $script:ids.DefinitionId).Count | Should -Be 1

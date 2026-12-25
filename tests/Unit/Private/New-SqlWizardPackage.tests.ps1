@@ -398,6 +398,21 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             @($manifest.files | Where-Object -FilterScript { $_ -like 'prerequisites/*' }).Count | Should -Be 2
         }
 
+        It 'Stores the requests of the AD team as Sent with the package, and again generates none twice (WP15)' {
+            $requests = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Version = $script:requestVersion } -ScriptBlock {
+                param ($Data, $Version)
+                @(Get-SqlWizardPrerequisiteRequest -Context $Data.ContosoReader -DefinitionVersionId $Version.Id)
+            }
+            @($requests.Title | Sort-Object) | Should -Be @('Create the gMSA sqldev01$', 'Register the SPNs on sqldev01$')
+            @($requests | Where-Object -Property Status -NE 'Sent').Count | Should -Be 0
+            @($requests | Where-Object -Property PackageId -NE $script:requestPackage.Id).Count | Should -Be 0
+
+            $again = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:requestVersion.Id -OutputPath (Join-Path -Path $TestDrive -ChildPath 'request-packages') -TemplatePath $script:template
+            $again.Id | Should -Be $script:requestPackage.Id
+            Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table PrerequisiteRequest | Should -Be 2
+            Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table RequestEvent | Should -Be 4
+        }
+
         It 'Writes no prerequisites folder and no team modes without them' {
             Test-Path -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'prerequisites') | Should -BeFalse
             (Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'Definition.psd1')).ContainsKey('ExecutionModes') | Should -BeFalse
