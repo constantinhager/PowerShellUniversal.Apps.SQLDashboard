@@ -12,18 +12,20 @@ function ConvertTo-SqlWizardStepValue {
         of losing the input. Node memory accepts a unit, so "4096 MB" is read
         as 4 GB. Node volumes come from the volume table of step 5: one row
         per node, drive letter to size in GB; an empty size leaves the volume
-        out. Steps 1 to 6 and 8 are supported; the keys topology,
-        sqlVersion, nodes, and nodeVolumes are draft fields, every other key
-        is an answer. Step 4 applies one account type to both services; an
+        out. Steps 1 to 6, 8, and 9 are supported; the keys topology,
+        sqlVersion, nodes, nodeVolumes, and profiles are draft fields, every
+        other key is an answer. Profiles are the chosen profile IDs, one per
+        layer; (none) and empty choices are left out. Step 9 returns customSteps, the
+        ticked steps with their mode and typed parameter values. Step 4 applies one account type to both services; an
         empty SQL Agent account takes the Database Engine's.
 
     .PARAMETER Step
-        Wizard step the input belongs to: 1 to 6, or 8.
+        Wizard step the input belongs to: 1 to 6, 8, or 9.
 
     .PARAMETER Value
         Raw input of the step, keyed by field name. Step 1 takes topology,
-        domain, and nodes (each with ComputerName, MemoryGB, and
-        LogicalCores); step 2 sqlVersion, edition, mediaPath, updatePath, and
+        domain, nodes (each with ComputerName, MemoryGB, and LogicalCores),
+        and optionally profiles (the chosen profile IDs); step 2 sqlVersion, edition, mediaPath, updatePath, and
         productKeySecret; step 3 features, instanceType (Default or Named),
         instanceName, and collation; step 4 accountType (Gmsa, DomainUser,
         or Virtual), engineAccountName, engineAccountSecret, agentAccountName,
@@ -31,7 +33,9 @@ function ConvertTo-SqlWizardStepValue {
         sysadminGroups (a list, or text separated by commas or lines); step 5
         the four paths and optionally checkAllocationUnit and nodeVolumes; step 6 tcpPort,
         openFirewall, tlsThumbprint, and registerSpn; step 8 the six numeric
-        overrides, optionalTools, and installSsms.
+        overrides, optionalTools, and installSsms; step 9 customSteps, a
+        list of stepVersionId, on, mode, parameters (raw values by name), and
+        parameterTypes (string, string[], int, or bool by name).
 
     .EXAMPLE
         ConvertTo-SqlWizardStepValue -Step 1 -Value @{ domain = ' contoso.com '; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '4096 MB' }) }
@@ -45,7 +49,7 @@ function ConvertTo-SqlWizardStepValue {
     [OutputType([hashtable])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet(1, 2, 3, 4, 5, 6, 8)]
+        [ValidateSet(1, 2, 3, 4, 5, 6, 8, 9)]
         [int]
         $Step,
 
@@ -106,6 +110,14 @@ function ConvertTo-SqlWizardStepValue {
         1 {
             $result['topology'] = & $toText $Value['topology']
             $result['domain'] = & $toText $Value['domain']
+            if ($Value.Contains('profiles')) {
+                $result['profiles'] = @(foreach ($profileId in @($Value['profiles'])) {
+                        $text = & $toText $profileId
+                        if ($text -and $text -ne '(none)') {
+                            $text
+                        }
+                    })
+            }
             # Volumes belong to step 5; Save-SqlWizardAppDraft keeps them for nodes that stay.
             $result['nodes'] = @(foreach ($node in @($Value['nodes'])) {
                     if ($null -eq $node) {
@@ -196,6 +208,35 @@ function ConvertTo-SqlWizardStepValue {
             if ($Value.Contains('installSsms')) {
                 $result['installSsms'] = & $toFlag $Value['installSsms']
             }
+        }
+        9 {
+            # Only ticked steps are kept; an empty parameter is left out, so the step uses its own default.
+            $result['customSteps'] = @(foreach ($entry in @($Value['customSteps'] | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
+                    $on = & $toFlag $entry['on']
+                    $stepVersionId = & $toText $entry['stepVersionId']
+                    if ($on -ne $true -or -not $stepVersionId) {
+                        continue
+                    }
+                    $types = if ($entry['parameterTypes'] -is [System.Collections.IDictionary]) { $entry['parameterTypes'] } else { @{} }
+                    $rawParameters = if ($entry['parameters'] -is [System.Collections.IDictionary]) { $entry['parameters'] } else { @{} }
+                    $parameters = @{}
+                    foreach ($name in @($rawParameters.Keys)) {
+                        $converted = switch ([string]$types[$name]) {
+                            'string[]' { $list = & $toList $rawParameters[$name]; if ($list.Count -gt 0) { ,[string[]]$list } }
+                            'int' { & $toInteger $rawParameters[$name] }
+                            'bool' { & $toFlag $rawParameters[$name] }
+                            default { & $toText $rawParameters[$name] }
+                        }
+                        if ($null -ne $converted) {
+                            $parameters[$name] = $converted
+                        }
+                    }
+                    @{
+                        stepVersionId = $stepVersionId
+                        mode          = & $toText $entry['mode']
+                        parameters    = $parameters
+                    }
+                })
         }
     }
 

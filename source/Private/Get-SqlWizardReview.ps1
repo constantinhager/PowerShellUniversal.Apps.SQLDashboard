@@ -6,16 +6,25 @@ function Get-SqlWizardReview {
     .DESCRIPTION
         Checks the user's draft of an install definition as a whole, the way
         saving a version does, and then checks the settings of every node after
-        the baseline, environment, and site profiles are merged in, the way
-        generating a package does. Returns the errors (Step, Field, Message),
+        the baseline and the chosen profiles are merged in with their current
+        settings, the way the next saved version keeps them. Returns the errors (Step, Field, Message),
         a list of policy checks with the result Passed, Warning, or Failed,
         the effective settings per node with the layer each value comes from,
         the same settings grouped by wizard step as readable text (Sections,
         from Get-SqlWizardReviewSection), and the changes since the latest
-        saved version. CanSave is true when
+        saved version, including a changed profile choice and profile values
+        that changed since that version was saved: as text lines (Changes) and
+        as records for the side by side table (ChangeDetails, with
+        LatestSavedAt, the time the latest version was saved). CustomSteps
+        lists the custom steps of step 9 against the saved version
+        (Compare-SqlWizardStepSelection, plan P41); their problems are errors
+        of step 9. A changed custom step is also a row of Changes and
+        ChangeDetails, labelled Custom step <name>; StepChanges counts them. CanSave is true when
         the user has the Author permission, nothing is invalid, and something
         changed. The caller needs the Read permission on the definition's
-        customer.
+        customer. Violations lists every broken policy of the baseline and
+        the chosen profiles (Get-SqlWizardPolicyViolation, plan P34); a
+        violation, like an error, keeps CanSave false.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext; its permissions apply.
@@ -48,17 +57,15 @@ function Get-SqlWizardReview {
     $state = Get-SqlWizardDraftState -Context $Context -DefinitionId $DefinitionId
     $supportedVersions = [string[]]@((Get-SqlWizardSqlVersion -Context $Context).Version)
 
-    $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.Answers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
+    $draftErrors = @(Test-SqlWizardDefinition -Topology $state.Topology -SqlVersion $state.SqlVersion -Answers $state.AppliedAnswers -Node $state.Nodes -SupportedSqlVersion $supportedVersions)
 
-    $layers = Get-SqlWizardProfileLayer -Context $Context -DefinitionId $DefinitionId
+    $layers = $state.Layers
     $configurations = @(foreach ($node in $state.Nodes) {
             $mergeParameters = @{
-                Baseline    = $layers.Baseline
-                Environment = $layers.Environment
-                Site        = $layers.Site
-                Definition  = $state.Answers
-                Node        = $node
-                MediaMode   = $layers.MediaMode
+                Baseline     = $layers.Baseline
+                ProfileLayer = $layers.Profiles
+                Definition   = $state.Answers
+                Node         = $node
             }
             Merge-SqlWizardConfiguration @mergeParameters
         })
@@ -84,6 +91,12 @@ function Get-SqlWizardReview {
             }
         })
 
+    # The custom steps of step 9 (plan P38 to P41): the customer's library as it is today decides what may be saved.
+    $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($state.CustomSteps))
+    $stepErrors = @(Test-SqlWizardStepSelection -Choice $stepChoices)
+    # Policies of the baseline and the chosen profiles, always the current ones, on every node after the merge (plan P34).
+    $violations = @(Get-SqlWizardPolicyViolation -Configuration $configurations -Node $state.Nodes -Layers $layers)
+
     $checks = [System.Collections.Generic.List[object]]::new()
     $addCheck = {
         param ([string]$Name, [string]$Result, [string]$Detail)
@@ -91,8 +104,12 @@ function Get-SqlWizardReview {
     }
     & $addCheck 'Answers of steps 1 to 8' $(if ($draftErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($draftErrors.Count) { "$($draftErrors.Count) error(s)" })
     if ($draftErrors.Count -eq 0) {
-        & $addCheck 'Settings per node after baseline, environment, and site profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
+        & $addCheck 'Settings per node after the baseline and the chosen profiles' $(if ($nodeErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($nodeErrors.Count) { "$($nodeErrors.Count) error(s)" })
     }
+    if (@($stepChoices | Where-Object -FilterScript { -not $_.BuiltIn -and $_.Selected }).Count -gt 0) {
+        & $addCheck 'Custom steps of step 9' $(if ($stepErrors.Count) { 'Failed' } else { 'Passed' }) $(if ($stepErrors.Count) { "$($stepErrors.Count) error(s)" })
+    }
+    & $addCheck 'Policies of the baseline and the chosen profiles' $(if ($violations.Count) { 'Failed' } else { 'Passed' }) $(if ($violations.Count) { "$($violations.Count) violation(s)" })
 
     foreach ($configuration in $configurations) {
         $node = $state.Nodes | Where-Object -FilterScript { $_['ComputerName'] -eq $configuration.ComputerName } | Select-Object -First 1
@@ -132,19 +149,51 @@ function Get-SqlWizardReview {
     $previous = if ($latestVersion -gt 0) {
         Get-SqlWizardDefinitionVersion -Context $Context -DefinitionId $DefinitionId -Version $latestVersion
     }
-    $changes = @(if ($previous) {
-            $previousState = [pscustomobject]@{
-                Topology   = $previous.Topology
-                SqlVersion = $previous.SqlVersion
-                Answers    = $previous.Answers
-                Nodes      = @(foreach ($node in $previous.Nodes) {
-                        @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
-                    })
-            }
+    $previousState = if ($previous) {
+        [pscustomobject]@{
+            Topology   = $previous.Topology
+            SqlVersion = $previous.SqlVersion
+            Answers    = $previous.Answers
+            Layers     = $previous.Layers
+            Nodes      = @(foreach ($node in $previous.Nodes) {
+                    @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
+                })
+        }
+    }
+    $changes = @(if ($previousState) {
             Compare-SqlWizardDefinition -Previous $previousState -Current $state
         })
+    $changeDetails = @(if ($previousState) {
+            Compare-SqlWizardDefinition -Previous $previousState -Current $state -Detail
+        })
 
-    $errors = @($draftErrors) + @($nodeErrors)
+    $stepRows = @(Compare-SqlWizardStepSelection -Choice $stepChoices -Previous @(if ($previous) { $previous.CustomSteps }))
+    # A changed custom step is one row of the change table, like any other setting (owner, 2026-12-23).
+    $stepSummary = {
+        param ($Version, $Mode, $Pairs)
+        (@($Version, $Mode) + @($Pairs) | Where-Object -FilterScript { $_ }) -join ', '
+    }
+    $stepChanges = @(if ($previous) {
+            foreach ($stepRow in @($stepRows | Where-Object -FilterScript { $_.Kind -ne 'Same' })) {
+                $before = if ($stepRow.BeforeVersion) { & $stepSummary $stepRow.BeforeVersion $stepRow.BeforeMode @($stepRow.Parameters | Where-Object -FilterScript { $_.Before } | ForEach-Object -Process { "$($_.Name): $($_.Before)" }) } else { '' }
+                $after = if ($stepRow.Version) { & $stepSummary $stepRow.Version $stepRow.Mode @($stepRow.Parameters | Where-Object -FilterScript { $_.Value } | ForEach-Object -Process { "$($_.Name): $($_.Value)" }) } else { '' }
+                [pscustomobject]@{
+                    PSTypeName = 'SqlWizard.Change'
+                    Kind       = $stepRow.Kind
+                    Name       = "customStep:$($stepRow.Name)"
+                    Label      = "Custom step $($stepRow.Name)"
+                    Before     = $before
+                    After      = $after
+                    From       = if ($after) { 'Definition' } else { '' }
+                    Note       = "$($stepRow.Phase) $($stepRow.Order)"
+                    NoEffect   = ''
+                    Winner     = ''
+                }
+            }
+        })
+    $changes = @($changes) + $stepChanges
+    $changeDetails = @($changeDetails) + $stepChanges
+    $errors = @($draftErrors) + @($nodeErrors) + @($stepErrors)
     [pscustomobject]@{
         PSTypeName     = 'SqlWizard.Review'
         Definition     = $state.Definition
@@ -152,11 +201,16 @@ function Get-SqlWizardReview {
         Source         = $state.Source
         LatestVersion  = $latestVersion
         Errors         = $errors
+        Violations     = $violations
         Checks         = $checks.ToArray()
         Configurations = $configurations
         Sections       = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
         Changes        = $changes
+        ChangeDetails  = $changeDetails
+        CustomSteps    = $stepRows
+        StepChanges    = $stepChanges.Count
+        LatestSavedAt  = $(if ($previous) { $previous.CreatedAt })
         HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
-        CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
+        CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and $violations.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
     }
 }

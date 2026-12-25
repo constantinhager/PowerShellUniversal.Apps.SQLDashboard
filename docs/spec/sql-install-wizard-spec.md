@@ -14,8 +14,8 @@ before implementation starts.
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.14 |
-| Date | 2026-12-17 |
+| Status | Draft 0.15 |
+| Date | 2026-12-18 |
 | Product | `PowerShellUniversal.Apps.SQLDashboard` |
 | Working name | SQL Install Wizard |
 
@@ -130,7 +130,8 @@ Answers to the open questions of Drafts 0.1 and 0.2, recorded on
 | AG | Always On availability group: databases replicated across replicas |
 | Replica | One SQL instance that hosts a copy of an AG |
 | Listener | The virtual network name clients use to reach the AG primary |
-| Environment profile | Defaults and policies for an environment, such as Prod |
+| Profile layer | A level of defaults a customer defines, such as Environment, Application, or Site; layers merge in the customer's order |
+| Profile | Defaults of one layer, such as Prod in the layer Environment; a definition picks at most one per layer |
 | Policy | A rule that locks, limits, requires, or forbids a value |
 | Install step | One unit of work in the generated script |
 | Built-in step | An install step shipped with the app |
@@ -200,9 +201,10 @@ flowchart LR
 | Reader | View definitions and generated packages | `<Customer>-Reader` |
 | Author | Run the wizard, save, generate, download | `<Customer>-Author` |
 | Publisher | Author rights plus publish pull requests | `<Customer>-Publisher` |
-| Step maintainer | Import, enable, and retire step versions | `<Customer>-StepMaintainer` |
+| Customer admin | Author rights plus change the customer's profile layers, profiles, and their policies, and its software settings when the customer manages its software; optional per customer (decision 2026-12-18) | `<Customer>-Admin` |
+| Step maintainer | Enable, deprecate, retire, and turn off the step versions of the customer under **Customer > Steps**, and read its definitions; optional per customer, without it the MSP maintains the steps (decision 2026-12-23) | `<Customer>-StepMaintainer` |
 | Owner team member | See and fulfil the prerequisite requests of the own team, mark them done | `<Customer>-OwnerTeam-<Team>` |
-| Administrator | Manage customers, profiles, policies, version lifecycle, publish targets, ticket connectors | `Administrator` |
+| Administrator | Manage customers, the baseline profile and its policies, every customer's profiles, the step library and every customer's steps, version lifecycle, publish targets, ticket connectors | `Administrator` |
 
 Roles are scoped per customer. Every customer environment maps to its own PSU
 roles, for example `Contoso-Author` and `Contoso-OwnerTeam-AD`. The app
@@ -389,7 +391,10 @@ internal shares; the product key is a secret reference.
 #### Step 3: Features and instance
 
 Features, instance name, and collation are entered once and applied to every
-node.
+node. The collation is chosen from the list SQL Server 2022 offers
+(`sys.fn_helpcollations()`), in its exact spelling; the profile editor uses
+the same list, so neither a profile nor a definition can carry a name that
+setup would reject.
 
 ![Wizard step 3: features and instance](images/wizard-03-features-instance.svg)
 
@@ -456,17 +461,39 @@ block.
 
 #### Step 9: Custom steps
 
-Pick steps from the library, order them per phase, set their mode and
-parameters.
+Every phase in the order the package runs it. The built-in steps show grey
+for orientation; each custom step the customer has enabled gets a tick box.
+A ticked step opens its mode (the step's `ExecutionModes`) and its
+parameters, typed by the manifest (text, list, whole number, yes or no), in
+place. The order inside a phase comes from the step's `Order`, and a step
+that depends on another needs it ticked and running first; a dependency
+cycle is refused. A step for another topology shows greyed with the reason.
+A definition keeps the step version it pinned: when a newer version is
+enabled, a banner offers **Use <version>**, and parameters with the same
+name keep their values. A version that is retired or turned off blocks
+saving until it is unticked or replaced.
 
 ![Wizard step 9: custom steps](images/wizard-09-custom-steps.svg)
 
 #### Step 10: Review and validate
 
-Policy and topology checks, the diff to the previous draft, and all
-prerequisite requests with their verification status. The effective settings
-after the profile merge are grouped by wizard step, one card per step with a
-link back to it. Values read as words (for example "Virtual account", "Yes",
+Policy and topology checks, the changes since the latest saved version, and
+all prerequisite requests with their verification status. The changes show
+counts (changed, added, removed) and a table with the saved version and the
+draft side by side: one row per setting with a readable label, the changed
+cells coloured, and a tag for where the new value comes from (Definition,
+Baseline, or a profile such as Environment Prod). A value a chosen profile
+sets is compared after the profile applies. The table and the counts hold
+only changes that reach the server; a change without effect, such as an own
+value that **Use the profile values** removed while the profile's value
+still applies, follows in one grey note below the table. A changed custom
+step is one row of that table, `Custom step <name>` with its phase and order,
+and its version, mode, and parameter values before and after. The effective
+settings after the profile merge are grouped by wizard step, one card per step
+with a link back to it; the custom steps of step 9 follow card 8 as one
+full-width card with a table (phase, step, version, mode, parameters, owner
+team), a tag for an added or changed step, a removed one struck through, and
+a missing required value in red. Values read as words (for example "Virtual account", "Yes",
 "2048 MB"), not as JSON; each node gets a column, a value shared by all nodes
 shows once, and a tag names the layer each value comes from.
 
@@ -700,19 +727,29 @@ one at a time.
 ## Configuration layering
 
 Environment differences are solved with layered data, not with branches in
-code. The generator merges layers from general to specific; a later layer wins
-unless an earlier layer locked the value.
+code. The generator merges the layers in a fixed order and a later layer wins
+unless an earlier layer locked the value. The global baseline holds the
+defaults, the install definition and its node overrides come next, and the
+chosen profiles come last: what a chosen profile sets always wins, over the
+definition and the node as well.
+
+Each customer defines its own profile layers in merge order, for example
+Environment (Dev, Test, Prod), Application (ERP, CRM), and Site (a data
+center or a domain). A definition picks at most one profile per layer, so
+Prod with ERP and Dev with ERP are two definitions that share the ERP
+profile. A customer that works with environments only defines one layer.
 
 ```mermaid
 flowchart TB
     base["Global baseline<br/>company standards"]
-    env["Environment profile<br/>Dev, Test, Prod"]
-    site["Site or domain profile<br/>datacenter, AD domain, network"]
+    l1["Layer 1 of the customer<br/>for example Environment: Prod"]
+    l2["Layer 2 of the customer<br/>for example Application: ERP"]
+    ln["Further layers<br/>for example Site: Frankfurt"]
     def["Install definition<br/>topology and shared answers"]
     node["Node overrides<br/>per-node differences"]
     eff["Effective configuration<br/>per node, written to the package"]
 
-    base --> env --> site --> def --> node --> eff
+    base --> def --> node --> l1 --> l2 --> ln --> eff
 
     pol{{"Policies<br/>lock, range, required, forbidden"}}
     pol -. "evaluated on every layer" .-> eff
@@ -729,13 +766,71 @@ flowchart TB
 A policy violation blocks **Generate**. The review step lists each violation
 with the layer that caused it.
 
+The baseline and every profile store their own rules next to their values
+(decision 2026-12-20). **Lock** is a switch on a value the profile sets
+itself and keeps exactly that value. **Range** sets a minimum, a maximum,
+or both on a whole-number setting; the rule *Memory left for Windows* is a
+range on the node's memory minus max server memory. **Required** needs a
+value. **Forbidden** names choices, list items, or account types, for
+example the mixed authentication mode or the virtual account. A rule may
+carry a reason, which the review step shows instead of the message the app
+writes. Policies always apply as they are today: the review, saving a
+version, and **Generate** check the current rules of the baseline and of the
+chosen profiles, also for a version saved before a rule changed. A violation
+blocks saving a version and **Generate**; a draft can always be saved. Rules
+on the AG replicas and on the support dates of SQL Server versions come
+later.
+
+The profile editor shows a **Locked** switch next to each value; while it
+is on, a box in the same row takes the reason of the lock. Every other rule of a
+setting is its own small box under the value, with its inputs, an optional
+reason, and **Remove**; **+ Rule** offers the rules the setting allows.
+Step 8 of the editor ends with *Memory left for Windows*, which takes a
+minimum. One Save writes the values and the rules. A lock of the baseline
+works like a value a chosen profile sets: the wizard shows the field
+read-only, and the definition's own value has no effect. A locked field's
+tag reads *Locked by* and the layer, with the reason of the lock beside it. Next to a field the wizard shows the other rules that apply, such
+as `Rule: 1 to 8 (Environment Prod)`, and greys out forbidden choices.
+Step 10 lists every violation with the nodes, the setting, the value and
+the layer it comes from, and the rule with its layer and reason.
+
+Every profile, and the baseline, offers every setting of the wizard, plus
+the setup media access `mediaMode` (copy to the node, the default, or
+CredSSP). The customer's Admin role manages the layers: add one at the end,
+rename it, move it up or down, and remove it while it holds no profiles.
+Step 1 offers one choice per layer, `(none)` included. A field whose setting
+a chosen profile sets is read-only in the wizard and shows the profile's
+value, with a lock tag naming the profile next to the field; one line at the
+top of the step counts such values. A value the definition stored itself
+before stays stored but has no effect; step 1 lists such values as the own
+value crossed out, the profile value, and the profile's tag, and **Use the
+profile values** removes them from the draft. An own value that only
+repeats the profile value changes nothing and is not listed. A saved version
+keeps a copy of the baseline and of its profiles' settings, so its package
+stays the same when a profile changes later (rule W4); step 10 lists such a
+change, and the next saved version picks it up.
+Moving a layer changes which profile wins from the next saved version on.
+It also adds, renames, and removes profiles; a profile that install
+definitions use is not removed, and the message names those definitions so
+they can choose another profile first.
+Step 10 names the origin of each value, for example `Environment Prod`.
+
+The profile editor shows one card per wizard step and a row per setting: the
+label, the input, the value of the baseline, and a one-line explanation.
+What the other layers add depends on the profiles a definition chooses, so
+the editor does not show it. An empty field leaves the setting to the other
+layers; a yes-or-no setting offers Yes, No, and Inherit.
+
 ## Custom install steps
 
 Environment-specific work, such as antivirus exclusions, CMDB registration,
 backup agent install, pre-staging cluster computer objects, or hardening,
 lives in the step library as custom steps. The app treats built-in and custom
-steps the same way. The library starts empty apart from one disabled sample
-step that serves as a template.
+steps the same way. The library starts with the sample module
+`SqlInstallSteps.Sample`: one harmless step, `MarkerFile`, that writes a text
+file on each node. It is enabled for no customer, a step maintainer may enable
+it to try the library, and it serves as the template for a team's own module
+(plan P37).
 
 ### Step anatomy
 
@@ -746,9 +841,9 @@ and a script:
 SqlInstallSteps.Contoso/             # step module, published to the feed
   SqlInstallSteps.Contoso.psd1
   Steps/
-    Set-AvExclusion/
+    AvExclusion/
       step.psd1                      # manifest: metadata, parameters, rules
-      Set-AvExclusion.ps1            # implementation: Test and Set functions
+      AvExclusion.ps1                # Test-SqlStepAvExclusion, Set-SqlStepAvExclusion
       README.md
 ```
 
@@ -765,7 +860,7 @@ The manifest declares:
 | `Parameters` | Typed inputs; the wizard renders a form from them |
 | `DependsOn` | Steps that must run first |
 | `RequiresReboot` | Whether the orchestrator must restart afterwards |
-| `Idempotent` | Must be `$true`; checked in review |
+| `Idempotent` | Must be `$true`; the import refuses `$false` |
 | `OwnerTeam` | The team that holds the rights, for example `SQL`, `AD`, `Network` |
 | `ExecutionModes` | Modes the step supports: `Execute`, `Verify`, `Handoff` |
 | `RequestTemplate` | Text for the prerequisite request when run as `Handoff` |
@@ -774,6 +869,90 @@ Each script exposes a **Test** function (is the desired state already there?)
 and a **Set** function (make it so). The orchestrator calls Set only when Test
 returns `$false`, so a rerun is safe. In `Verify` and `Handoff` mode only Test
 runs.
+
+The package carries each custom step version that the definition version
+pinned. The generator copies it from the step cache, checks it against the
+pinned hash, and writes its mode and parameter values as `CustomSteps` into
+`Definition.psd1`. While a step runs, its values are in `$Context.Parameters`.
+A `FirstNode` or `Cluster` step runs once, on the node with the lowest node
+order; when a package has such a step, that node runs to the end before the
+other nodes start. In `Verify` mode a missing state fails the step. In
+`Handoff` mode the step fails with the filled `RequestTemplate` for the owner
+team (`{ComputerName}`, parameter names, and setting names are replaced), and
+the next run passes once the team has done it. The generator also checks the
+pinned steps against today's step library: a version that was retired or
+turned off for the customer since the version was saved stops the package
+with an error of step 9. The step script runs on the run host in PowerShell
+7.4; a script block it sends to a node with `Invoke-Command` runs there in
+Windows PowerShell 5.1 and may use only what 5.1 knows.
+
+### Importing a step module
+
+An administrator registers the sources of step modules: a repository by the
+name PSResourceGet knows for the PSU service account, or a folder that holds
+`<Module>\<Version>\` or `<Module>\` (for example a working copy of the step
+repository). The library lists the stable versions of every module named
+`SqlInstallSteps.<Name>` in a source and imports the version the administrator
+picks. The import never loads or runs step code (plan P18):
+
+1. The version is copied into a staging folder: `Save-PSResource` only
+   downloads and unpacks it, a folder is copied.
+2. Every manifest is read with `Import-PowerShellDataFile`, which accepts data
+   only. The checks: every field of the table above, allowed values, the step
+   name equal to its folder, `Idempotent = $true`, a `RequestTemplate` for
+   `Handoff`, typed parameters (`string`, `string[]`, `int`, `bool`), and a
+   `DependsOn` that names steps of the module or built-in steps without a
+   cycle.
+3. Each script is parsed, not run: it may hold function definitions only,
+   because the package dot-sources it, and it must define
+   `Test-SqlStep<Name>` and `Set-SqlStep<Name>`. PSScriptAnalyzer runs on it:
+   an error refuses the version, a warning is shown with it. PSScriptAnalyzer
+   must be installed on the PSU host next to the app.
+4. The secret scan of the package generator runs over every file; a finding
+   refuses the version and names the file and line, never the text.
+5. A version that passes is copied into the step cache
+   `SqlInstallWizard.Step.CachePath\<Module>\<Version>`, which gets the folder
+   ACL of the other data folders. A cached version is never changed, so the
+   same version cannot be imported twice; a fix needs a new version.
+6. SQLite records the module version with its source and content hash, and
+   every step with its manifest and its own hash.
+
+A refused version leaves nothing behind and lists every reason. Importing a
+newer version marks the older ones `Deprecated`; an administrator can still
+import an older version, which starts as `Deprecated`.
+
+An imported version is available to every customer but enabled for none
+(plan P36). For each customer its step maintainer enables a step version,
+deprecates it (definitions that use it keep it, new choices are not
+offered), or retires it or turns it off again. Retiring or turning off is
+refused while the latest saved version of one of the customer's definitions
+uses the step, and the message names those definitions.
+
+The page **Administration > Step library** holds both parts. The card
+**Sources** lists the sources with the number of versions imported from each;
+**Add source** takes a name, the kind, and the repository name or folder, and
+**Remove** is refused while versions came from the source. **Find versions**
+opens a dialog with the stable versions of the source, each marked `New` or
+with its library status, and **Check and import** on a new one. The result
+dialog lists every reason of a refused version, grouped by the module and by
+step, with the warnings that do not block next to them, and **Copy as text**
+for the module's maintainer; for an imported version it lists the steps with
+phase, order, scope, and owner team. The card **Imported step modules** shows
+each module version with its status, source, import date, user, and hash, and
+its steps with the customers that use them. A step opens its details: the
+manifest fields, the parameters, the hash, and the README as plain text.
+**Retire** takes a module version out of every customer's choices; it is
+refused while the latest version of a definition uses one of its steps, and
+**Take back** returns a retired version as `Deprecated`.
+
+The page **Customer > Steps** shows the steps of one customer to its step
+maintainers and to administrators, one card per step in run order, grouped
+by phase. A card names the module, the owner team, the order, and the scope,
+and lists the step's versions with their state and the definitions that use
+them. When the newest version is off while an older one is enabled, the card
+offers **Enable <new>, deprecate <old>** and **Enable <new> only**. **Retire**
+and **Turn off** stay disabled while a definition uses the version, and the
+tooltip names the definitions.
 
 ### Execution order
 
@@ -822,7 +1001,7 @@ stateDiagram-v2
     Review --> Published: merged, module published to feed
     Published --> Imported: administrator imports version in app
     Imported --> Deprecated: newer version imported
-    Deprecated --> Retired: no definition uses it
+    Deprecated --> Retired: no latest definition version uses it
     Retired --> [*]
 ```
 
@@ -984,7 +1163,10 @@ Result payload and signature rules:
   name, outcome, observed values, collector identity, timestamp, and a nonce.
 - **V2:** Results are signed with an HMAC key per environment and channel.
   The key lives in the customer secret store (pipeline variable group or
-  relay host) and in the PSU vault, and is rotated every 90 days.
+  relay host) and in the PSU vault, and is rotated every 90 days. The admin
+  page shows when each key was created and when it expires, and warns from
+  14 days before the expiry; a key past its expiry signs nothing that PSU
+  accepts (decision 2026-12-18).
 - **V3:** PSU rejects results with a bad signature, an unknown package hash,
   a request ID from another environment, a reused nonce, or a timestamp older
   than 24 hours.
@@ -1279,14 +1461,15 @@ Design rules:
 
 ```mermaid
 erDiagram
-    CUSTOMER ||--o{ ENVIRONMENT_PROFILE : owns
+    CUSTOMER ||--o{ PROFILE_LAYER : "defines in order"
     CUSTOMER ||--o{ INSTALL_DEFINITION : owns
     CUSTOMER ||--|{ CUSTOMER_ROLE : "grants access through"
-    BASELINE_PROFILE ||--o{ ENVIRONMENT_PROFILE : "refined by"
+    PROFILE_LAYER ||--o{ PROFILE : holds
+    BASELINE_PROFILE ||--o{ PROFILE : "refined by"
     INSTALL_DEFINITION ||--o{ DEFINITION_DRAFT : "edited as"
-    ENVIRONMENT_PROFILE ||--o{ POLICY : defines
-    SITE_PROFILE }o--|| ENVIRONMENT_PROFILE : refines
-    INSTALL_DEFINITION }o--|| SITE_PROFILE : uses
+    PROFILE ||--o{ POLICY : "defines (stored with the profile)"
+    INSTALL_DEFINITION ||--o{ DEFINITION_PROFILE : "chooses one per layer"
+    DEFINITION_PROFILE }o--|| PROFILE : uses
     INSTALL_DEFINITION ||--|{ DEFINITION_VERSION : has
     DEFINITION_VERSION ||--|{ NODE : contains
     DEFINITION_VERSION ||--o| CLUSTER : "may define"
@@ -1299,12 +1482,15 @@ erDiagram
     STEP_SELECTION ||--o| PREREQUISITE_REQUEST : "hands off"
     PREREQUISITE_REQUEST }o--|| OWNER_TEAM : "assigned to"
     OWNER_TEAM }o--o| TICKET_CONNECTOR : uses
-    SITE_PROFILE ||--o| VERIFICATION_CHANNEL : "verified through"
+    PROFILE ||--o| VERIFICATION_CHANNEL : "verified through"
     PREREQUISITE_REQUEST ||--o{ CHECK_RESULT : "proven by"
     VERIFICATION_CHANNEL ||--o{ CHECK_RESULT : delivers
     PREREQUISITE_REQUEST ||--o{ REQUEST_EVENT : logs
     STEP_SELECTION }o--|| STEP_VERSION : pins
-    STEP ||--|{ STEP_VERSION : has
+    STEP_SOURCE ||--o{ STEP_MODULE_VERSION : provides
+    STEP_MODULE_VERSION ||--|{ STEP_VERSION : contains
+    CUSTOMER ||--o{ CUSTOMER_STEP : enables
+    CUSTOMER_STEP }o--|| STEP_VERSION : "sets the state of"
     DEFINITION_VERSION ||--o{ PACKAGE : produces
     PACKAGE ||--o{ PUBLICATION : "published as"
     PUBLICATION }o--|| PUBLISH_TARGET : targets
@@ -1355,6 +1541,7 @@ erDiagram
         datetime CreatedAt
         string CreatedBy
         json Answers
+        json Layers
     }
     NODE {
         string ComputerName
@@ -1399,11 +1586,21 @@ erDiagram
         string Version
         date ExtendedEnd
     }
+    STEP_MODULE_VERSION {
+        string ModuleName
+        string Version
+        string Hash
+        string Status
+    }
     STEP_VERSION {
         string Name
         string Version
         string Phase
+        json Manifest
         string Hash
+    }
+    CUSTOMER_STEP {
+        string State
     }
     PACKAGE {
         string ContentHash
@@ -1730,10 +1927,11 @@ standalone installs reach pipelines through the downloaded package first.
 
 ## Open questions
 
-No open questions remain as of Draft 0.14. All answers are recorded in
+No open questions remain as of Draft 0.15. All answers are recorded in
 [Decisions taken](#decisions-taken). The detailed plan for phase 1, the
 standalone MVP, is in the
-[phase 1 plan](../plan/phase-1-standalone-mvp-plan.md).
+[phase 1 plan](../plan/phase-1-standalone-mvp-plan.md); phase 2, extend, is
+planned in the [phase 2 plan](../plan/phase-2-extend-plan.md).
 
 ## See also
 

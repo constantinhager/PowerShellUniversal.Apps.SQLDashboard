@@ -96,7 +96,11 @@ function New-SqlWizardTestDefinitionVersion {
 
         [Parameter()]
         [hashtable]
-        $AnswerOverride = @{}
+        $AnswerOverride = @{},
+
+        [Parameter()]
+        [object[]]
+        $CustomStep = @()
     )
 
     $answers = New-SqlWizardTestAnswers
@@ -105,8 +109,8 @@ function New-SqlWizardTestDefinitionVersion {
     }
     $node = New-SqlWizardTestNode -ComputerName "$Name-N1"
 
-    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node } -ScriptBlock {
-        param ($Context, $CustomerId, $Name, $Answers, $Node)
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node; CustomStep = $CustomStep } -ScriptBlock {
+        param ($Context, $CustomerId, $Name, $Answers, $Node, $CustomStep)
 
         $definition = New-SqlWizardDefinition -Context $Context -CustomerId $CustomerId -Name $Name -Owner 'DBA team'
         $saveParameters = @{
@@ -116,6 +120,9 @@ function New-SqlWizardTestDefinitionVersion {
             SqlVersion   = '2022'
             Answers      = $Answers
             Node         = @($Node)
+        }
+        if (@($CustomStep).Count -gt 0) {
+            $saveParameters['CustomStep'] = @($CustomStep)
         }
         Save-SqlWizardDefinitionVersion @saveParameters
     }
@@ -131,7 +138,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection')]
         [string]
         $Table
     )
@@ -147,5 +154,130 @@ function Get-SqlWizardTestRowCount {
         finally {
             $connection.Dispose()
         }
+    }
+}
+
+function New-SqlWizardTestStepModule {
+    <#
+        Writes a step module to <Root>\<ModuleName>\<Version> with one valid
+        step per name, and returns that folder. Manifest overrides and a
+        Script replace the parts of one step, so a test can break one rule.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Root,
+
+        [Parameter()]
+        [string]
+        $ModuleName = 'SqlInstallSteps.Test',
+
+        [Parameter()]
+        [string]
+        $Version = '1.0.0',
+
+        [Parameter()]
+        [string[]]
+        $StepName = @('First'),
+
+        [Parameter()]
+        [hashtable]
+        $ManifestOverride = @{},
+
+        [Parameter()]
+        [hashtable]
+        $Script = @{}
+    )
+
+    $folder = Join-Path -Path $Root -ChildPath "$ModuleName\$Version"
+    $null = New-Item -Path $folder -ItemType Directory -Force
+    Set-Content -LiteralPath (Join-Path -Path $folder -ChildPath "$ModuleName.psd1") -Value "@{ ModuleVersion = '$Version'; GUID = '$([guid]::NewGuid())'; Author = 'Test'; Description = 'Test steps'; FunctionsToExport = @() }"
+    foreach ($name in $StepName) {
+        $stepFolder = Join-Path -Path $folder -ChildPath "Steps\$name"
+        $null = New-Item -Path $stepFolder -ItemType Directory -Force
+        $manifest = [ordered]@{
+            Name            = "'$name'"
+            Version         = "'1.0.0'"
+            Owner           = "'Test'"
+            OwnerTeam       = "'SQL'"
+            Description     = "'Test step $name.'"
+            Phase           = "'PostInstall'"
+            Order           = '500'
+            Scope           = "'EveryNode'"
+            Topologies      = "@('Standalone')"
+            Parameters      = "@(@{ Name = 'Text'; Type = 'string'; Required = `$false })"
+            DependsOn       = '@()'
+            RequiresReboot  = '$false'
+            Idempotent      = '$true'
+            ExecutionModes  = "@('Execute', 'Handoff')"
+            RequestTemplate = "'Please do $name.'"
+        }
+        if ($ManifestOverride.ContainsKey($name)) {
+            foreach ($key in $ManifestOverride[$name].Keys) {
+                if ($null -eq $ManifestOverride[$name][$key]) { $manifest.Remove($key) } else { $manifest[$key] = $ManifestOverride[$name][$key] }
+            }
+        }
+        $lines = foreach ($key in $manifest.Keys) { "    $key = $($manifest[$key])" }
+        Set-Content -LiteralPath (Join-Path -Path $stepFolder -ChildPath 'step.psd1') -Value (@('@{') + $lines + '}')
+        $code = if ($Script.ContainsKey($name)) { $Script[$name] } else {
+            @"
+function Test-SqlStep$name {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param ([Parameter(Mandatory)][object]`$Context)
+    [bool]`$Context.Done
+}
+
+function Set-SqlStep$name {
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([hashtable])]
+    param ([Parameter(Mandatory)][object]`$Context)
+    if (`$PSCmdlet.ShouldProcess(`$Context.ComputerName, 'Do $name')) { @{ Status = 'Succeeded' } }
+}
+"@
+        }
+        Set-Content -LiteralPath (Join-Path -Path $stepFolder -ChildPath "$name.ps1") -Value $code
+    }
+    $folder
+}
+function Initialize-SqlWizardTestStepChoice {
+    <#
+        Fills the step library of a test database for step 9: the sample
+        module (MarkerFile, off), SqlInstallSteps.Test 1.0.0 with First
+        (Standalone, optional Text) and Second (FCI only), and 1.1.0 with
+        First 1.1.0 (adds the required int Count). First 1.0.0, First 1.1.0,
+        and Second are enabled for Contoso. Returns the step version IDs.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [object]
+        $Data,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Root
+    )
+
+    $modules = Join-Path -Path $Root -ChildPath 'modules'
+    $null = New-SqlWizardTestStepModule -Root $modules -Version '1.0.0' -StepName 'First', 'Second' -ManifestOverride @{ Second = @{ Topologies = "@('FCI')" } }
+    $null = New-SqlWizardTestStepModule -Root $modules -Version '1.1.0' -StepName 'First' -ManifestOverride @{ First = @{ Version = "'1.1.0'"; Parameters = "@(@{ Name = 'Text'; Type = 'string'; Required = `$false }, @{ Name = 'Count'; Type = 'int'; Required = `$true; Label = 'How many' })" } }
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $Data; Root = $Root; Modules = $modules } -ScriptBlock {
+        param ($Data, $Root, $Modules)
+        $cache = Join-Path -Path $Root -ChildPath 'cache'
+        $null = Initialize-SqlWizardStepLibrary -DatabasePath $Data.DatabasePath -CachePath $cache -Confirm:$false
+        $sourceId = (Add-SqlWizardStepSource -Context $Data.Admin -Name 'Folder' -Kind Folder -Location $Modules -Confirm:$false).Id
+        foreach ($version in '1.0.0', '1.1.0') {
+            $null = Import-SqlWizardStepModule -Context $Data.Admin -SourceId $sourceId -ModuleName 'SqlInstallSteps.Test' -Version $version -CachePath $cache -Confirm:$false
+        }
+        $ids = @{}
+        foreach ($module in @(Get-SqlWizardStepLibrary -Context $Data.Admin)) {
+            foreach ($step in @($module.Steps)) {
+                $ids["$($step.Name) $($step.Version)"] = $step.Id
+            }
+        }
+        foreach ($name in 'First 1.0.0', 'First 1.1.0', 'Second 1.0.0') {
+            $null = Set-SqlWizardCustomerStep -Context $Data.Admin -CustomerId $Data.ContosoId -StepVersionId $ids[$name] -State Enabled -Confirm:$false
+        }
+        $ids
     }
 }

@@ -5,7 +5,9 @@ function Get-SqlWizardCustomer {
 
     .DESCRIPTION
         Returns every customer the caller can read, or one customer by ID. Each
-        result carries the caller's permission on it, Read or Author, and its
+        result carries the caller's permission on it, Read or Author,
+        whether the caller may administer it (CanAdminister: the PSU role
+        Administrator or the customer's Admin role, plan P30), and its
         status, Active or Deactivated. A customer the caller cannot access is
         never returned, also not by ID; a deactivated one only to an
         Administrator with -IncludeDeactivated.
@@ -50,6 +52,8 @@ function Get-SqlWizardCustomer {
         if ($access.Count -eq 0) {
             return
         }
+        $administered = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -IncludeDeactivated:$IncludeDeactivated -Administered
+        $stepMaintained = Get-SqlWizardCustomerAccess -Context $Context -Connection $connection -IncludeDeactivated:$IncludeDeactivated -StepMaintained
 
         $queryParameters = @{
             Allowed = ConvertTo-Json -InputObject @($access.Keys) -Compress
@@ -63,6 +67,8 @@ function Get-SqlWizardCustomer {
                         Id            = $row.Id
                         Name          = $row.Name
                         Permission    = $access[$row.Id]
+                        CanAdminister = $administered.ContainsKey($row.Id)
+                        CanMaintainSteps = $stepMaintained.ContainsKey($row.Id)
                         Status        = if ($row.DeactivatedAt) { 'Deactivated' } else { 'Active' }
                         CreatedAt     = $row.CreatedAt
                         CreatedBy     = $row.CreatedBy

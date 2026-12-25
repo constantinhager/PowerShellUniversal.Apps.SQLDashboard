@@ -7,7 +7,10 @@ function New-SqlWizardPackage {
         Builds the package of one definition version (plan WP4, package
         content rules). Needs the Author permission on the version's
         customer. Validates every node's effective configuration against
-        today's supported SQL Server versions, then stages the package:
+        today's supported SQL Server versions and against today's policies
+        of the baseline and of the version's profiles (plan P34; a violation
+        throws an InvalidOperationException whose Data['PolicyViolations']
+        holds them), then stages the package:
         Definition.psd1, one Nodes/<ComputerName>.psd1 per node with
         settings, origins, and facts, RequiredModules.psd1 with the pinned
         modules, README.md, the files of the package template, Tools/<Tool>.zip
@@ -15,7 +18,13 @@ function New-SqlWizardPackage {
         archive is missing), the required SSMS version as ssmsRequiredVersion
         in every node and, when a node installs SSMS, the customer's SSMS
         layout share as ssmsPath (generation stops when either is missing),
-        and manifest.json with the content hash. Every rendered file is parsed
+        the custom steps the version pins (plan WP13), each copied from the
+        step cache into Steps/<Name> and checked against the pinned hash,
+        with their mode and parameter values as CustomSteps in
+        Definition.psd1, and manifest.json with the content hash. The pinned
+        steps are checked against today's step library like in step 9: a
+        retired version or one turned off for the customer stops the
+        generation with an error of step 9. Every rendered file is parsed
         and scanned for secrets; any finding stops the generation and leaves
         no package. The staged folder is zipped to
         <DefinitionName>-v<Version>-<first 12 hash characters>.zip. When a
@@ -42,6 +51,10 @@ function New-SqlWizardPackage {
     .PARAMETER ToolArchivePath
         Folder with the archives of the optional tools. Defaults to the
         setting SqlInstallWizard.ToolArchive.Path.
+
+    .PARAMETER StepCachePath
+        Folder of the step cache with <Module>\<Version> below it; empty
+        means the default folder of Copy-SqlWizardPackageStep.
 
     .EXAMPLE
         New-SqlWizardPackage -Context $context -DefinitionVersionId $version.Id
@@ -77,7 +90,11 @@ function New-SqlWizardPackage {
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [string]
-        $ToolArchivePath = (Get-PSFConfigValue -FullName 'SqlInstallWizard.ToolArchive.Path')
+        $ToolArchivePath = (Get-PSFConfigValue -FullName 'SqlInstallWizard.ToolArchive.Path'),
+
+        [Parameter()]
+        [string]
+        $StepCachePath
     )
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
@@ -113,10 +130,29 @@ function New-SqlWizardPackage {
                 })
         }
     }
+    # The pinned custom steps meet today's library like in step 9: a retired or turned-off version stops the package.
+    $pinnedSteps = @($version.CustomSteps)
+    if ($pinnedSteps.Count -gt 0) {
+        $stepEntries = @($pinnedSteps | ForEach-Object -Process { @{ stepVersionId = [string]$_.StepVersionId; mode = [string]$_.Mode; parameters = $_.Parameters } })
+        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definition.CustomerId -Topology $version.Topology -Selected $stepEntries)
+        foreach ($stepError in @(Test-SqlWizardStepSelection -Choice $stepChoices)) {
+            $validationErrors.Add($stepError)
+        }
+    }
     if ($validationErrors.Count -gt 0) {
         $exception = [System.ArgumentException]::new("Definition version $($version.Version) of '$($definition.Name)' cannot be packaged: $($validationErrors.Count) setting(s) are invalid.")
         $exception.Data['ValidationErrors'] = $validationErrors.ToArray()
         Write-PSFMessage -Level Verbose -Message $exception.Message -Tag 'Package', 'Validation' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName; ErrorCount = $validationErrors.Count }
+        throw $exception
+    }
+
+    # Policies are always the current ones (plan P34): a version saved before a rule changed is checked against today's rules.
+    $policyLayers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $definition.CustomerId -ProfileId @($version.Layers.Profiles | ForEach-Object -Process { [string]$_.ProfileId })
+    $violations = @(Get-SqlWizardPolicyViolation -Configuration $configurations -Node @($version.Nodes) -Layers $policyLayers)
+    if ($violations.Count -gt 0) {
+        $exception = [System.InvalidOperationException]::new("Definition version $($version.Version) of '$($definition.Name)' cannot be packaged: it breaks $($violations.Count) policy rule(s). $(@($violations | Select-Object -First 3 | ForEach-Object -Process { "$($_.ComputerName): $($_.Message)" }) -join ' ')")
+        $exception.Data['PolicyViolations'] = $violations
+        Write-PSFMessage -Level Verbose -Message $exception.Message -Tag 'Package', 'Policy' -Data @{ DefinitionVersionId = $DefinitionVersionId; UserName = $Context.UserName; ViolationCount = $violations.Count }
         throw $exception
     }
 
@@ -175,15 +211,29 @@ function New-SqlWizardPackage {
         }
 
         $nodeNames = @($version.Nodes | ForEach-Object -Process { [string]$_.ComputerName })
-        & $writeFile 'Definition.psd1' (ConvertTo-SqlWizardPsd1 -InputObject @{
-                PackageFormat  = 1
-                CustomerName   = [string]$definition.CustomerName
-                DefinitionName = [string]$definition.Name
-                Version        = [int]$version.Version
-                Topology       = [string]$version.Topology
-                SqlVersion     = [string]$version.SqlVersion
-                Nodes          = $nodeNames
-            })
+        $definitionData = @{
+            PackageFormat  = 1
+            CustomerName   = [string]$definition.CustomerName
+            DefinitionName = [string]$definition.Name
+            Version        = [int]$version.Version
+            Topology       = [string]$version.Topology
+            SqlVersion     = [string]$version.SqlVersion
+            Nodes          = $nodeNames
+        }
+        if ($pinnedSteps.Count -gt 0) {
+            $customStepTable = @{}
+            foreach ($pinnedStep in $pinnedSteps) {
+                $customStepTable[[string]$pinnedStep.Name] = @{
+                    Module        = [string]$pinnedStep.ModuleName
+                    ModuleVersion = [string]$pinnedStep.ModuleVersion
+                    Version       = [string]$pinnedStep.Version
+                    Mode          = [string]$pinnedStep.Mode
+                    Parameters    = if ($pinnedStep.Parameters -is [System.Collections.IDictionary]) { $pinnedStep.Parameters } else { @{} }
+                }
+            }
+            $definitionData['CustomSteps'] = $customStepTable
+        }
+        & $writeFile 'Definition.psd1' (ConvertTo-SqlWizardPsd1 -InputObject $definitionData)
 
         foreach ($configuration in $configurations) {
             $node = $version.Nodes | Where-Object -FilterScript { $_.ComputerName -eq $configuration.ComputerName }
@@ -248,6 +298,14 @@ function New-SqlWizardPackage {
             }
         }
 
+        # Each pinned step comes from the cache; the copy in the package must have the hash the version pinned.
+        foreach ($pinnedStep in $pinnedSteps) {
+            foreach ($relativePath in @(Copy-SqlWizardPackageStep -Step $pinnedStep -Destination $stagingPath -CachePath $StepCachePath)) {
+                if (-not $writtenFiles.Add($relativePath)) {
+                    throw [System.InvalidOperationException]::new("The package file '$relativePath' would be written twice.")
+                }
+            }
+        }
         foreach ($toolArchive in $toolArchives) {
             $relativePath = "Tools/$($toolArchive.Name).zip"
             if (-not $writtenFiles.Add($relativePath)) {

@@ -28,6 +28,7 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
         Mock -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -MockWith { }
         Mock -ModuleName $script:moduleName -CommandName Update-SqlWizardDatabase -MockWith { }
         Mock -ModuleName $script:moduleName -CommandName Set-SqlWizardDataFolderAcl -MockWith { }
+        Mock -ModuleName $script:moduleName -CommandName Initialize-SqlWizardStepLibrary -MockWith { }
 
         Mock -ModuleName $script:moduleName -CommandName New-UDPage -MockWith {
             "page:$Name"
@@ -48,7 +49,16 @@ Describe 'New-UDSQLDashboardApp' -Tag 'Unit' {
         Should -Invoke -ModuleName $script:moduleName -CommandName New-UDApp -Times 1 -Exactly
         Should -Invoke -ModuleName $script:moduleName -CommandName Enable-SqlWizardLogging -Times 1 -Exactly
         Should -Invoke -ModuleName $script:moduleName -CommandName Update-SqlWizardDatabase -Times 1 -Exactly
-        Should -Invoke -ModuleName $script:moduleName -CommandName Set-SqlWizardDataFolderAcl -Times 1 -Exactly -ParameterFilter { $Path.Count -eq 4 }
+        Should -Invoke -ModuleName $script:moduleName -CommandName Set-SqlWizardDataFolderAcl -Times 1 -Exactly -ParameterFilter { $Path.Count -eq 5 }
+        Should -Invoke -ModuleName $script:moduleName -CommandName Initialize-SqlWizardStepLibrary -Times 1 -Exactly
+    }
+
+    It 'Starts the app with a warning when the sample step module cannot be imported' {
+        Mock -ModuleName $script:moduleName -CommandName Initialize-SqlWizardStepLibrary -MockWith { throw 'Cache folder locked' }
+        Mock -ModuleName $script:moduleName -CommandName Write-PSFMessage -MockWith { } -ParameterFilter { $Level -eq 'Warning' }
+
+        (New-UDSQLDashboardApp).Title | Should -Be 'SQL Server Install Wizard'
+        Should -Invoke -ModuleName $script:moduleName -CommandName Write-PSFMessage -Times 1 -Exactly -ParameterFilter { $Level -eq 'Warning' -and $Message -like '*sample step module*Cache folder locked*' }
     }
 
     It 'Starts the app with a warning when the data folder ACL cannot be set' {

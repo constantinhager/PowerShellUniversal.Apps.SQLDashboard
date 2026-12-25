@@ -5,6 +5,156 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Wizard step 9, custom steps (phase 2 WP13 slice 1): every phase in run
+  order, the built-in steps grey, and a tick box for each step the customer
+  enabled. A ticked step opens its mode and its typed parameters in place; a
+  step for another topology shows greyed with the reason. A newer enabled
+  version is offered with **Use <version>**, keeping same-named parameter
+  values. The checks refuse a retired or turned-off version, a missing
+  required value, a wrong type, a missing dependency, a dependency that runs
+  later, and a dependency cycle. Saving a version pins each step version with
+  its hash, mode, and values (migration `0012`, rows immutable). Step 10
+  shows them as a full-width card 9 after card 8, and a changed custom step
+  as a row of the change table.
+- The package carries the custom steps a definition version pins: each is
+  copied from the step cache and checked against its pinned hash, with its
+  mode and parameter values in `Definition.psd1`. The orchestrator gives a
+  step its values in `$Context.Parameters`, runs `Verify` and `Handoff` as
+  test only (`Handoff` names the owner team and the filled request), runs
+  `FirstNode` and `Cluster` steps once on the first node, and refuses a
+  missing or later `DependsOn`. A step retired or turned off since the
+  version was saved stops the package with an error of step 9.
+- Lab extension for phase 2 (LAB2): `lab/Initialize-SqlWizardLab2.ps1`
+  builds an OU structure under `OU=SqlWizardLab` and moves the lab's
+  servers, gMSAs, users, and groups there. It creates the AD team
+  (`AD-SqlServiceAccounts`, delegated to create gMSAs and set their SPNs in
+  `OU=SQL gMSAs`), the deploy identity `svc-sqldeploy` without AD rights,
+  and the user `lab-outsider`, with random passwords kept in the local
+  vault. It publishes the sample step module `lab/SqlInstallSteps.Lab`
+  (step `AvExclusion`) to the lab feed and installs smtp4dev as a test
+  mail server. It checks each part and can run again.
+- Step library pages (phase 2 WP12 slice 2): **Administration > Step
+  library** registers sources, finds versions in a dialog, and imports them
+  with **Check and import**; a refused version shows every reason grouped by
+  the module and by step, with **Copy as text**. The imported modules list
+  their steps and the customers that use them, open a step's manifest,
+  parameters, and README, and **Retire** or take back a module version.
+  **Customer > Steps** shows a customer's steps as cards in run order, with
+  each version's state and the definitions that use it, and enables,
+  deprecates, retires, or turns off a version, or moves to a new version in
+  one click. A customer gets an optional step maintainer group: its PSU role
+  `<Customer>-StepMaintainer` (migration `0011`) changes the customer's steps
+  and reads its definitions.
+- Step library, engine (phase 2 WP12 slice 1, plan P18, P19, P35 to P37):
+  migration `0010` stores step sources, imported step module versions,
+  their steps with manifest and hash, and the state of each step per
+  customer. An administrator registers a repository or folder, lists its
+  `SqlInstallSteps.*` versions, and imports one: the app reads the
+  manifests as data, parses the scripts without running them, runs
+  PSScriptAnalyzer and the secret scan, and refuses a version with every
+  reason. A version that passes is copied once into the step cache
+  (`SqlInstallWizard.Step.CachePath`) and is enabled for no customer; a
+  newer version deprecates the older ones. Retiring a step for a customer
+  is refused while a definition's latest version uses it. The app imports
+  its sample module `SqlInstallSteps.Sample` (step `MarkerFile`) on start.
+  The PSU host needs PSScriptAnalyzer 1.24.0 or later to import step
+  modules.
+- Policies, engine (phase 2 WP11, plan P34): the baseline and every
+  profile store rules next to their values (migration `0009`): Lock keeps
+  the value the profile sets, Range limits a whole number or the memory
+  left for Windows, Required needs a value, and Forbidden names choices,
+  list items, or account types, each with an optional reason. The review
+  lists every violation per node with the value's and the rule's layer,
+  and saving a version and generating a package refuse a draft or version
+  that breaks today's rules.
+- Policies, pages (phase 2 WP11): the profile and baseline editors show a
+  Locked switch next to each value, with the reason of the lock in the same row,
+  and each other rule as a box with its reason and Remove, added with
+  + Rule, plus the minimum memory left for Windows on card 8. Step 10
+  lists every violation with the nodes, the value and its layer, and the
+  rule with its layer and reason; Generate stays disabled while the
+  latest version breaks a rule. The wizard shows a baseline lock as a
+  read-only field, a locked field's tag as "Locked by" the layer with the
+  reason of the lock, the other rules as hints next to the fields, and
+  greys out forbidden choices.
+
+- Phase 2 plan (`docs/plan/phase-2-extend-plan.md`, draft 0.6): work packages
+  WP10 to WP20 for profiles, policies, step modules, handoff mode, requests,
+  the direct and manual verification channels, node inventory, email, and
+  role members, with the decisions P16 to P31 and the owner's answers to
+  its open questions.
+- Profiles, data layer (phase 2 WP10, slice 1): functions to read, add,
+  rename, and change environment and site profiles and the global baseline;
+  profile settings pass the same checks as the wizard answers of the same
+  name. Migration `0005` records who changed a profile and when.
+- Customer admin role (phase 2 plan P30): a customer role may hold the
+  permission Admin, which includes every Author right and lets the role add,
+  rename, and change its own customer's profiles. Migration `0006` allows
+  the new permission.
+- Customer > Profiles page (phase 2 WP10, plan P29, P33): the profile
+  layers of one customer in merge order, such as Environment, Application,
+  and Site, and the profiles of each layer, each with a line of what it
+  sets. The customer's Admin role and PSU Administrators add, rename, move,
+  and remove layers (only empty ones) and add, rename, and remove profiles
+  (only unused ones; the message names the definitions that use one);
+  Readers and Authors see them only. A user
+  with roles in several customers chooses the customer; a user of one
+  customer sees no selector.
+- Profile editor (plan P32): one page per profile with a card per wizard
+  step. Each row shows the input, the value the field inherits and from
+  which layer, and a one-line explanation; one Save writes the whole
+  profile. Every profile offers every setting, the setup media access
+  included; the editor shows the baseline value under each field. Adding a
+  profile asks only for its name.
+- Profile layers (plan P33): a definition uses at most one profile per
+  layer, and the merge runs baseline, definition, node, then the chosen
+  profiles in layer order, so what a profile sets always wins; step 10
+  names the origin as layer and profile, such as `Environment Prod`. The
+  wizard shows a field that a chosen profile sets read-only with the
+  profile's value, and step 1 lists the definition's own values a profile
+  overrides, with **Use the profile values** to remove them. Migration
+  `0007` turns environment profiles into the layer Environment and site
+  profiles into the layer Site, keeps the
+  definitions' choices, and moves the CredSSP media mode into the setting
+  `mediaMode`. Step 1 chooses one profile per layer, and the definitions
+  list shows the chosen profiles.
+- A saved definition version keeps a copy of the baseline and of its
+  profiles' settings (migration `0008`), so its package no longer changes
+  when a profile changes later; step 10 lists profile changes since the
+  latest version, and saving a new version picks them up.
+- Easier to read profile values and changes (owner's choice from mockups):
+  a wizard field that a chosen profile sets shows a lock tag with the
+  profile's name instead of a list at the top of the step, and step 1 shows
+  an overridden own value crossed out next to the profile value. Step 10
+  shows the changes since the latest version as counts and a side by side
+  table with readable labels and values and the source of each new value,
+  instead of a list of text lines. Own values removed by **Use the profile
+  values**, which do not change the server, follow in one grey note instead
+  of red rows.
+- Administration > Baseline profile page: the same editor with every
+  setting, for PSU Administrators.
+- The customers page takes an optional Admin group when a customer is added
+  or its groups are edited; it creates the PSU role `<Customer>-Admin`.
+- Menu group **Customer** for the pages of one customer, shown to every
+  user with a customer role; **Administration** keeps what applies to every
+  customer (plan P29).
+
+### Fixed
+
+- The sample step MarkerFile 1.0.1 writes its file with .NET: version 1.0.0
+  failed on the node, where the script block runs in Windows PowerShell 5.1
+  and `Set-Content` knows no `-Encoding utf8NoBOM`. The app imports 1.0.1 on
+  start; it is off for every customer until enabled.
+- A collation must be one of the collations SQL Server offers, in its exact
+  spelling. The profile editor picks it from the same list as step 3 of the
+  wizard; before, a profile accepted any name, for example `Test`.
+- Step 1 no longer offers to remove an own value that only repeats the
+  value a chosen profile sets: it changes nothing on the server.
+- A setting value that came from a pipeline showed as JSON in readable
+  texts, for example `"Mixed"` instead of the mixed authentication mode.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

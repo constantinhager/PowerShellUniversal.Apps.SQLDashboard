@@ -13,6 +13,7 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
     It 'Accepts <Kind> <Value>' -ForEach @(
         @{ Kind = 'CustomerName'; Value = 'Contoso-EU' }
         @{ Kind = 'DefinitionName'; Value = 'PRD-SQL-01' }
+        @{ Kind = 'ProfileName'; Value = 'Prod-Frankfurt' }
         @{ Kind = 'ComputerName'; Value = 'SQL01' }
         @{ Kind = 'ComputerName'; Value = 'SQL-PRD-NODE-01' }
         @{ Kind = 'InstanceName'; Value = 'MSSQLSERVER' }
@@ -41,6 +42,8 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         @{ Kind = 'DefinitionName'; Case = 'starting with a hyphen'; Value = '-PRD' }
         @{ Kind = 'DefinitionName'; Case = 'of 64 characters'; Value = ('A' * 64) }
         @{ Kind = 'DefinitionName'; Case = 'with an injection'; Value = "x'; Remove-Item C:\ -Recurse; '" }
+        @{ Kind = 'ProfileName'; Case = 'of 33 characters'; Value = ('A' * 33) }
+        @{ Kind = 'ProfileName'; Case = 'with a space'; Value = 'Prod Frankfurt' }
         @{ Kind = 'ComputerName'; Case = 'of 16 characters'; Value = ('S' * 16) }
         @{ Kind = 'ComputerName'; Case = 'of digits only'; Value = '12345' }
         @{ Kind = 'ComputerName'; Case = 'ending with a hyphen'; Value = 'SQL01-' }
@@ -69,6 +72,8 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         @{ Kind = 'WindowsGroup'; Case = 'with a trailing space'; Value = 'CONTOSO\SQL Admins ' }
         @{ Kind = 'SecretName'; Case = 'looking like a password'; Value = 'P@ssw0rd!' }
         @{ Kind = 'Collation'; Case = 'with a space'; Value = 'Latin1 General' }
+        @{ Kind = 'Collation'; Case = 'that SQL Server does not know'; Value = 'Test' }
+        @{ Kind = 'Collation'; Case = 'in the wrong case'; Value = 'latin1_general_ci_as' }
         @{ Kind = 'Thumbprint'; Case = 'of 39 characters'; Value = ('A' * 39) }
         @{ Kind = 'SecretName'; Case = 'that is empty'; Value = '' }
         @{ Kind = 'ComputerName'; Case = 'that is null'; Value = $null }
@@ -77,6 +82,20 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Kind = $Kind; Value = $Value } -ScriptBlock {
             param ($Kind, $Value)
             Test-SqlWizardValue -Kind $Kind -Value $Value | Should -Not -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'Test-SqlWizardValue collations' -Tag 'Unit' {
+    It 'Names the right spelling of a collation written in another case' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            Test-SqlWizardValue -Kind Collation -Value 'latin1_general_ci_as' | Should -BeExactly 'Write the collation as Latin1_General_CI_AS.'
+        }
+    }
+
+    It 'Says that an unknown name is no collation and points to the list' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            Test-SqlWizardValue -Kind Collation -Value 'Test' | Should -BeExactly 'Test is not a SQL Server collation. Choose one from the list, for example Latin1_General_CI_AS.'
         }
     }
 }

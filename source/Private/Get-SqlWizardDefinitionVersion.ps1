@@ -6,7 +6,12 @@ function Get-SqlWizardDefinitionVersion {
     .DESCRIPTION
         Returns one definition version by ID, or the versions of one install
         definition, newest first, optionally only one version number. Each
-        result holds the answers as a hashtable and its nodes in install order.
+        result holds the answers as a hashtable, its nodes in install order,
+        and Layers: the baseline and the chosen profiles with the settings
+        they had when the version was saved (phase 2 plan P33), in the shape
+        of Get-SqlWizardDefinitionLayer. CustomSteps lists the custom step
+        versions the version pins, in run order, with their hash, mode, and
+        parameter values (phase 2 plan P40).
         The package generator reads versions through this function, so
         generating from a guessed ID of another customer finds nothing. A
         version the caller cannot read is never returned.
@@ -69,7 +74,7 @@ function Get-SqlWizardDefinitionVersion {
             Version      = if ($PSBoundParameters.ContainsKey('Version')) { $Version } else { $null }
         }
         $versionRows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters -CommandText @'
-SELECT v.Id, v.DefinitionId, d.CustomerId, v.Version, v.Topology, v.SqlVersion, v.Answers, v.CreatedAt, v.CreatedBy
+SELECT v.Id, v.DefinitionId, d.CustomerId, v.Version, v.Topology, v.SqlVersion, v.Answers, v.Layers, v.CreatedAt, v.CreatedBy
 FROM DefinitionVersion v
 JOIN InstallDefinition d ON d.Id = v.DefinitionId
 WHERE d.CustomerId IN (SELECT value FROM json_each($Allowed))
@@ -93,6 +98,40 @@ ORDER BY v.Version DESC;
                 }
             }
 
+            $selectionQuery = 'SELECT s.StepVersionId, s.Hash, s.Mode, s.Parameters, v.Name, v.Version, v.Phase, v.OrderNumber, v.OwnerTeam, m.ModuleName, m.Version AS ModuleVersion FROM StepSelection s JOIN StepVersion v ON v.Id = s.StepVersionId JOIN StepModuleVersion m ON m.Id = v.ModuleVersionId WHERE s.DefinitionVersionId = $Id;'
+            $customSteps = @(foreach ($selectionRow in @(Invoke-SqlWizardQuery -Connection $connection -CommandText $selectionQuery -Parameter @{ Id = $versionRow.Id })) {
+                    [pscustomobject]@{
+                        PSTypeName    = 'SqlWizard.StepSelection'
+                        StepVersionId = $selectionRow.StepVersionId
+                        Name          = $selectionRow.Name
+                        Version       = $selectionRow.Version
+                        ModuleName    = $selectionRow.ModuleName
+                        ModuleVersion = $selectionRow.ModuleVersion
+                        Phase         = $selectionRow.Phase
+                        Order         = [int]$selectionRow.OrderNumber
+                        OwnerTeam     = $selectionRow.OwnerTeam
+                        Hash          = $selectionRow.Hash
+                        Mode          = $selectionRow.Mode
+                        Parameters    = ConvertFrom-Json -InputObject $selectionRow.Parameters -AsHashtable -Depth 8
+                    }
+                })
+            $layerDocument = ConvertFrom-Json -InputObject $versionRow.Layers -AsHashtable -Depth 32
+            $layers = [pscustomobject]@{
+                PSTypeName = 'SqlWizard.DefinitionLayer'
+                Baseline   = if ($layerDocument['baseline'] -is [System.Collections.IDictionary]) { $layerDocument['baseline'] } else { @{} }
+                Profiles   = @(foreach ($layerProfile in @($layerDocument['profiles'] | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
+                        [pscustomobject]@{
+                            LayerId     = $layerProfile['layerId']
+                            LayerName   = $layerProfile['layerName']
+                            ProfileId   = $layerProfile['profileId']
+                            ProfileName = $layerProfile['profileName']
+                            Origin      = "$($layerProfile['layerName']) $($layerProfile['profileName'])"
+                            Settings    = if ($layerProfile['settings'] -is [System.Collections.IDictionary]) { $layerProfile['settings'] } else { @{} }
+                        }
+                    })
+                Ignored    = @()
+            }
+
             [pscustomobject]@{
                 PSTypeName   = 'SqlWizard.DefinitionVersion'
                 Id           = $versionRow.Id
@@ -103,6 +142,8 @@ ORDER BY v.Version DESC;
                 SqlVersion   = $versionRow.SqlVersion
                 Answers      = ConvertFrom-Json -InputObject $versionRow.Answers -AsHashtable -NoEnumerate -Depth 32
                 Nodes        = @($nodes)
+                Layers       = $layers
+                CustomSteps  = @($customSteps | Sort-Object -Property @{ Expression = { [array]::IndexOf((Get-SqlWizardStepManifestRule).Phases, $_.Phase) } }, Order, Name)
                 CreatedAt    = $versionRow.CreatedAt
                 CreatedBy    = $versionRow.CreatedBy
             }

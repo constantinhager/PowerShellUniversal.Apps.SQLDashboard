@@ -4,25 +4,25 @@ function Merge-SqlWizardConfiguration {
         Merges the configuration layers into the effective configuration of one node.
 
     .DESCRIPTION
-        Merges the baseline, environment, site, definition, and node layers
-        from general to specific: a later layer replaces a setting of an
-        earlier one as a whole. Max memory, MAXDOP, and the TempDB file count
-        that no layer sets are computed from the node's facts (spec rule W1);
-        without the fact they stay empty for the orchestrator to compute at run
-        time. The media mode comes from the environment profile and defaults
-        to Copy. For every setting the result records its origin: Baseline,
-        Environment, Site, Definition, Node, Computed, RunTime, or Default.
-        A layer that sets an unknown setting is refused. Policies follow in
-        phase 2.
+        Merges the baseline, the definition, the node, and the chosen profiles
+        in the order of their layers: a later layer replaces a setting of an
+        earlier one as a whole (phase 2 plan P33). The baseline holds the
+        defaults; what a chosen profile sets always wins, over the definition
+        and the node as well (decision 2026-12-20).
+        Max memory, MAXDOP, and the TempDB file count that no layer sets are
+        computed from the node's facts (spec rule W1); without the fact they
+        stay empty for the orchestrator to compute at run time. The media
+        mode is the profile setting mediaMode and defaults to Copy. For every
+        setting the result records its origin: Baseline, the origin label of
+        a profile such as Environment Prod, Definition, Node, Computed,
+        RunTime, or Default. A layer that sets an unknown setting is refused.
 
     .PARAMETER Baseline
         Settings of the global baseline profile.
 
-    .PARAMETER Environment
-        Settings of the environment profile, for example Dev or Prod.
-
-    .PARAMETER Site
-        Settings of the site profile.
+    .PARAMETER ProfileLayer
+        The profiles the definition chose, in layer order, each with Origin,
+        the label recorded for its values, and Settings.
 
     .PARAMETER Definition
         Answers of the definition version.
@@ -31,8 +31,6 @@ function Merge-SqlWizardConfiguration {
         Node of the definition version, with ComputerName, MemoryGB,
         LogicalCores, and Overrides, the node layer.
 
-    .PARAMETER MediaMode
-        Media mode of the environment profile: Copy or CredSsp.
 
     .EXAMPLE
         Merge-SqlWizardConfiguration -Baseline @{ costThreshold = 50 } -Definition $version.Answers -Node $version.Nodes[0]
@@ -51,14 +49,10 @@ function Merge-SqlWizardConfiguration {
         $Baseline,
 
         [Parameter()]
+        [AllowEmptyCollection()]
         [AllowNull()]
-        [System.Collections.IDictionary]
-        $Environment,
-
-        [Parameter()]
-        [AllowNull()]
-        [System.Collections.IDictionary]
-        $Site,
+        [System.Object[]]
+        $ProfileLayer = @(),
 
         [Parameter(Mandatory)]
         [System.Collections.IDictionary]
@@ -67,29 +61,21 @@ function Merge-SqlWizardConfiguration {
         [Parameter(Mandatory)]
         [ValidateNotNull()]
         [System.Object]
-        $Node,
-
-        [Parameter()]
-        [AllowEmptyString()]
-        [AllowNull()]
-        [ValidateSet('', 'Copy', 'CredSsp')]
-        [string]
-        $MediaMode
+        $Node
     )
 
-    $knownSettings = @(Get-SqlWizardAnswerName)
+    $knownSettings = @(Get-SqlWizardAnswerName) + 'mediaMode'
     $retiredSettings = @(Get-SqlWizardAnswerName -Retired)
 
     # Ordinal key order keeps the rendered package deterministic (plan: package content rules).
     $settings = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal)
     $origin = [System.Collections.Generic.SortedDictionary[string, string]]::new([System.StringComparer]::Ordinal)
 
-    $layers = [ordered]@{
-        Baseline    = $Baseline
-        Environment = $Environment
-        Site        = $Site
-        Definition  = $Definition
-        Node        = $Node.Overrides
+    $layers = [ordered]@{ Baseline = $Baseline }
+    $layers['Definition'] = $Definition
+    $layers['Node'] = $Node.Overrides
+    foreach ($profileItem in @($ProfileLayer | Where-Object -FilterScript { $null -ne $_ })) {
+        $layers[[string]$profileItem.Origin] = $profileItem.Settings
     }
 
     foreach ($layerName in $layers.Keys) {
@@ -116,11 +102,7 @@ function Merge-SqlWizardConfiguration {
         }
     }
 
-    if ($MediaMode) {
-        $settings['mediaMode'] = $MediaMode
-        $origin['mediaMode'] = 'Environment'
-    }
-    else {
+    if (-not $settings.ContainsKey('mediaMode')) {
         $settings['mediaMode'] = 'Copy'
         $origin['mediaMode'] = 'Default'
     }

@@ -12,8 +12,17 @@ function Get-SqlWizardDraftState {
         the computed defaults per node (max memory, MAXDOP, TempDB files, or
         $null where a node fact is missing), the wizard step to show, where
         the state came from (Draft, Version, or New), the definition, and the
-        caller's permission. A definition the caller cannot access is
-        reported as not found.
+        caller's permission. ProfileIds holds the chosen profiles (the
+        draft's choice, otherwise the latest version's) and Layers the
+        baseline and those profiles with their current settings, which the
+        review merges and the next saved version keeps (phase 2 plan P33).
+        CustomSteps holds the custom steps of wizard step 9, each with
+        stepVersionId, mode, and parameters (plan P38).
+        What a chosen profile sets wins over the definition: AppliedAnswers
+        holds the answers with those values applied, as the wizard shows and
+        checks them, and ProfileAnswers one record per setting the profiles
+        set, marked Overridden where the definition stores its own value. A
+        definition the caller cannot access is reported as not found.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -64,6 +73,10 @@ function Get-SqlWizardDraftState {
                     @{ ComputerName = $node.ComputerName; MemoryGB = $node.MemoryGB; LogicalCores = $node.LogicalCores; Volumes = @($node.Volumes) }
                 })
             answers    = $version.Answers
+            profiles   = @($version.Layers.Profiles.ProfileId)
+            customSteps = @(foreach ($customStep in @($version.CustomSteps)) {
+                    @{ stepVersionId = $customStep.StepVersionId; mode = $customStep.Mode; parameters = $customStep.Parameters }
+                })
         }
         $source = 'Version'
         $currentStep = 1
@@ -81,6 +94,9 @@ function Get-SqlWizardDraftState {
         $updatedAt = $null
     }
 
+    # A draft from before slice 3 has no profile choice: it keeps the definition's profiles.
+    $profileIds = if ($document.Contains('profiles')) { @($document['profiles'] | Where-Object -FilterScript { $_ }) } else { @($definition.Profiles.ProfileId | Where-Object -FilterScript { $_ }) }
+    $layers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $definition.CustomerId -ProfileId $profileIds
     $answers = if ($document['answers'] -is [System.Collections.IDictionary]) { $document['answers'] } else { @{} }
     $nodes = @($document['nodes'] | Where-Object -FilterScript { $null -ne $_ })
     $computed = @(foreach ($node in $nodes) {
@@ -100,6 +116,11 @@ function Get-SqlWizardDraftState {
         SqlVersion       = $document['sqlVersion']
         Nodes            = $nodes
         Answers          = $answers
+        ProfileIds       = @($layers.Profiles.ProfileId)
+        CustomSteps      = @($document['customSteps'] | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })
+        Layers           = $layers
+        AppliedAnswers   = Join-SqlWizardProfileAnswer -Answers $answers -Layers $layers
+        ProfileAnswers   = @(Join-SqlWizardProfileAnswer -Answers $answers -Layers $layers -Detail)
         ComputedDefaults = $computed
         UpdatedAt        = $updatedAt
     }

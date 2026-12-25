@@ -4,9 +4,10 @@ function Copy-SqlWizardDefinition {
         Clones a saved definition version into a new install definition.
 
     .DESCRIPTION
-        Creates a new install definition for the same customer and site profile
-        and saves the source version's topology, SQL Server version, answers,
-        and nodes as its version 1, in one transaction (spec rule W3). The
+        Creates a new install definition for the same customer and saves the
+        source version's topology, SQL Server version, answers, nodes, and
+        copy of its profile layers as its version 1, in one transaction (spec
+        rule W3); the copy uses the same profiles. The
         caller needs the Author permission on the source's customer; a source
         version the caller cannot access is reported as not found.
 
@@ -70,16 +71,15 @@ function Copy-SqlWizardDefinition {
                 throw [System.Management.Automation.ItemNotFoundException]::new("Definition version '$DefinitionVersionId' was not found.")
             }
 
-            $sourceDefinition = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -CommandText 'SELECT CustomerId, SiteProfileId, Owner FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $source.DefinitionId }
+            $sourceDefinition = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -CommandText 'SELECT CustomerId, Owner FROM InstallDefinition WHERE Id = $Id;' -Parameter @{ Id = $source.DefinitionId }
 
-            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO InstallDefinition (Id, CustomerId, SiteProfileId, Name, Owner, CreatedAt, CreatedBy) VALUES ($Id, $CustomerId, $SiteProfileId, $Name, $Owner, $CreatedAt, $CreatedBy);' -Parameter @{
-                Id            = $newDefinitionId
-                CustomerId    = $sourceDefinition.CustomerId
-                SiteProfileId = $sourceDefinition.SiteProfileId
-                Name          = $Name
-                Owner         = if ($Owner) { $Owner } else { $sourceDefinition.Owner }
-                CreatedAt     = [datetime]::UtcNow.ToString('o')
-                CreatedBy     = $Context.UserName
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -CommandText 'INSERT INTO InstallDefinition (Id, CustomerId, Name, Owner, CreatedAt, CreatedBy) VALUES ($Id, $CustomerId, $Name, $Owner, $CreatedAt, $CreatedBy);' -Parameter @{
+                Id         = $newDefinitionId
+                CustomerId = $sourceDefinition.CustomerId
+                Name       = $Name
+                Owner      = if ($Owner) { $Owner } else { $sourceDefinition.Owner }
+                CreatedAt  = [datetime]::UtcNow.ToString('o')
+                CreatedBy  = $Context.UserName
             }
 
             $versionRecordParameters = @{
@@ -90,7 +90,9 @@ function Copy-SqlWizardDefinition {
                 SqlVersion   = $source.SqlVersion
                 Answers      = $source.Answers
                 Node         = $source.Nodes
+                Layers       = $source.Layers
                 UserName     = $Context.UserName
+                CustomStep   = @($source.CustomSteps)
             }
             $null = Add-SqlWizardDefinitionVersionRecord @versionRecordParameters
 

@@ -15,6 +15,14 @@ function Get-SqlWizardCustomerAccess {
         uses this result, so the customer check lives in one place (spec A6).
         A deactivated customer (plan P15) grants nothing, also not to an
         Administrator, unless an Administrator asks with -IncludeDeactivated.
+        A role with the permission Admin (plan P30) counts as Author here;
+        with -Administered the function returns instead only the customers
+        the caller may administer, each with the value Admin: every customer
+        for an Administrator, otherwise those of the caller's Admin roles.
+        A role with the permission StepMaintainer (plan P35) counts as Read
+        here; with -StepMaintained the function returns instead only the
+        customers whose steps the caller maintains, each with the value
+        StepMaintainer: every customer for an Administrator.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -29,6 +37,13 @@ function Get-SqlWizardCustomerAccess {
         Also returns deactivated customers, for an Administrator only; the
         customer admin page uses it to list and reactivate them.
 
+    .PARAMETER Administered
+        Returns only the customers the caller may administer: change their
+        profiles and, when they manage their software, their software.
+
+    .PARAMETER StepMaintained
+        Returns only the customers whose custom steps the caller may enable,
+        deprecate, and retire.
     .EXAMPLE
         $access = Get-SqlWizardCustomerAccess -Context $context -Connection $connection
 
@@ -56,7 +71,15 @@ function Get-SqlWizardCustomerAccess {
 
         [Parameter()]
         [switch]
-        $IncludeDeactivated
+        $IncludeDeactivated,
+
+        [Parameter()]
+        [switch]
+        $Administered,
+
+        [Parameter()]
+        [switch]
+        $StepMaintained
     )
 
     $access = @{}
@@ -64,7 +87,7 @@ function Get-SqlWizardCustomerAccess {
     if ($Context.IsAdministrator) {
         $administratorQuery = @{ All = [int]$IncludeDeactivated.IsPresent }
         foreach ($row in Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -Parameter $administratorQuery -CommandText 'SELECT Id FROM Customer WHERE $All = 1 OR DeactivatedAt IS NULL;') {
-            $access[$row.Id] = 'Author'
+            $access[$row.Id] = if ($Administered) { 'Admin' } elseif ($StepMaintained) { 'StepMaintainer' } else { 'Author' }
         }
         return $access
     }
@@ -101,8 +124,26 @@ function Get-SqlWizardCustomerAccess {
         if (-not $granted) {
             continue
         }
-        if ($row.Permission -eq 'Author' -or -not $access.ContainsKey($row.CustomerId)) {
-            $access[$row.CustomerId] = $row.Permission
+        if ($Administered) {
+            if ($row.Permission -eq 'Admin') {
+                $access[$row.CustomerId] = 'Admin'
+            }
+            continue
+        }
+        if ($StepMaintained) {
+            if ($row.Permission -eq 'StepMaintainer') {
+                $access[$row.CustomerId] = 'StepMaintainer'
+            }
+            continue
+        }
+        # Admin includes every Author right (plan P30); a step maintainer reads the customer (P35).
+        $permission = switch ($row.Permission) {
+            'Admin' { 'Author' }
+            'StepMaintainer' { 'Read' }
+            default { $row.Permission }
+        }
+        if ($permission -eq 'Author' -or -not $access.ContainsKey($row.CustomerId)) {
+            $access[$row.CustomerId] = $permission
         }
     }
 

@@ -42,4 +42,26 @@ Describe 'Get-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         { Get-SqlWizardAppDraft -DefinitionId $script:version.DefinitionId } | Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
     }
+
+    It 'Returns the customer''s profile layers to choose from and the chosen profiles' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $ids = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $environment = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            $application = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Application' -Confirm:$false
+            $null = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Dev' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Prod' -Confirm:$false
+            $definition = New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Choice' -Owner 'x' -ProfileId $prod.Id -Confirm:$false
+            @{ DefinitionId = $definition.Id; Prod = $prod.Id; Application = $application.Id }
+        }
+
+        $state = Get-SqlWizardAppDraft -DefinitionId $ids.DefinitionId
+
+        $state.ProfileLayers.Name | Should -Be @('Environment', 'Application')
+        $state.ProfileLayers[0].Profiles.Name | Should -Be @('Dev', 'Prod')
+        $state.ProfileLayers[1].Profiles | Should -BeNullOrEmpty
+        $state.ProfileIds | Should -Be @($ids.Prod)
+        $state.Layers.Profiles.Origin | Should -Be @('Environment Prod')
+    }
 }

@@ -96,7 +96,7 @@ per definition.
 
 | Where | What |
 | --- | --- |
-| PowerShell Universal server | PowerShell Universal 5 (tested with 5.6.2) and PowerShell 7.4 or later. The module [PSFramework](https://www.powershellgallery.com/packages/PSFramework) 1.15.479 or later must be installed next to the app; it is not installed automatically. |
+| PowerShell Universal server | PowerShell Universal 5 (tested with 5.6.2) and PowerShell 7.4 or later. The modules [PSFramework](https://www.powershellgallery.com/packages/PSFramework) 1.15.479 or later and, to import step modules into the step library, [PSScriptAnalyzer](https://www.powershellgallery.com/packages/PSScriptAnalyzer) 1.24.0 or later must be installed next to the app; they are not installed automatically. |
 | Run host | Windows with PowerShell 7.4 or later, WinRM to every node, an account that is a local administrator on the nodes, read access to the media share, and the modules dbatools 2.9.3 or later, Pester 6.3.0, and PSFramework 1.15.479 or later. The package names any missing module before it starts. |
 | SQL Server nodes | Windows Server reachable from the run host over WinRM. |
 
@@ -112,7 +112,8 @@ Preview versions are prereleases: include prereleases to find them.
 1. Search for `PowerShellUniversal.Apps.SQLDashboard`. For a preview, open
    **Advanced** and select **Include Prerelease**.
 1. Select **Install**.
-1. Install **PSFramework** the same way.
+1. Install **PSFramework** the same way, and **PSScriptAnalyzer** if you
+   import step modules into the step library.
 1. Restart the PowerShell Universal service: PowerShell Universal loads a
    new module only when it starts.
 
@@ -124,6 +125,7 @@ In an elevated PowerShell 7 session:
 $modules = 'C:\ProgramData\UniversalAutomation\Repository\Modules'
 Save-PSResource -Name PowerShellUniversal.Apps.SQLDashboard -Repository PSGallery -Prerelease -Path $modules
 Save-PSResource -Name PSFramework -Repository PSGallery -Path $modules
+Save-PSResource -Name PSScriptAnalyzer -Repository PSGallery -Path $modules
 Restart-Service -Name PowerShellUniversal
 ```
 

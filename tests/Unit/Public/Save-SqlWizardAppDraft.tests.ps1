@@ -115,4 +115,47 @@ Describe 'Save-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         { Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ edition = 'Express' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
     }
+
+    It 'Saves the profile choice of step 1, keeps it when another step is saved, and flags a profile that no longer exists' {
+        $ids = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $layer = @(Get-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId)[0]
+            if (-not $layer) {
+                $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            }
+            @{ Prod = (New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name "P$([guid]::NewGuid().ToString('N').Substring(0, 6))" -Confirm:$false).Id }
+        }
+        $stepOne = @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL01'; MemoryGB = '16'; LogicalCores = '4' }) }
+
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value ($stepOne + @{ profiles = @($ids.Prod, '(none)') }) -Confirm:$false
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 2 -Value @{ sqlVersion = '2022'; edition = 'Developer' } -Confirm:$false
+        (Get-SqlWizardAppDraft -DefinitionId $script:definition.Id).ProfileIds | Should -Be @($ids.Prod)
+
+        $result = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value ($stepOne + @{ profiles = @('removed-profile') }) -Confirm:$false
+        $result.Valid | Should -BeFalse
+        $result.Errors.Field | Should -Contain 'Profiles'
+        (Get-SqlWizardAppDraft -DefinitionId $script:definition.Id).ProfileIds | Should -BeNullOrEmpty
+    }
+
+    It 'Keeps the own value of a setting the chosen profile sets, and checks the step with the profile''s value' {
+        $prodId = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $layer = @(Get-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId)[0]
+            if (-not $layer) {
+                $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+            }
+            (New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name "P$([guid]::NewGuid().ToString('N').Substring(0, 6))" -Settings @{ tcpPort = 5000 } -Confirm:$false).Id
+        }
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 6 -Value @{ tcpPort = '1433' } -Confirm:$false
+        $null = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 1 -Value @{ topology = 'Standalone'; domain = 'contoso.com'; nodes = @(@{ ComputerName = 'SQL01' }); profiles = @($prodId) } -Confirm:$false
+
+        # The read-only field sends the shown value, here an invalid one: it is neither stored nor checked.
+        $result = Save-SqlWizardAppDraft -DefinitionId $script:definition.Id -Step 6 -Value @{ tcpPort = '99999'; openFirewall = $false } -Confirm:$false
+
+        $result.Errors.Field | Should -Not -Contain 'tcpPort'
+        $state = Get-SqlWizardAppDraft -DefinitionId $script:definition.Id
+        $state.Answers['tcpPort'] | Should -Be 1433
+        $state.Answers['openFirewall'] | Should -BeFalse
+        $state.AppliedAnswers['tcpPort'] | Should -Be 5000
+    }
 }

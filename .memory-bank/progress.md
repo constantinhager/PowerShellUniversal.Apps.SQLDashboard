@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-17
+last-verified: 2026-12-20
 owner: active-agent
 source: repository evidence
 ---
@@ -372,3 +372,112 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
   manifest IconUri (raw GitHub URL on main). Edge screenshot needs a wait
   loop after the launcher returns (skill renderer lacks it).
 - 2026-12-18: README rewritten for users (why, features, requirements, Gallery install, getting started, roadmap); the old README moved to docs/administration-guide.md.
+- 2026-12-18: release 0.2.0 published (Gallery and GitHub, tag v0.2.0;
+  preview 0.2.0-preview0001 first). CI resolves dependencies with ModuleFast
+  (PSResourceGet 1.3.1 got "Not Found" from the Gallery v2 download URL on
+  GitHub runners; ModuleFast lags the newest release by one version, so the
+  dbatools QA test may skip).
+- 2026-12-18: phase 2 plan draft 0.1 (docs/plan/phase-2-extend-plan.md).
+- 2026-12-18: phase 2 plan draft 0.2: user answered Q2-1 (shared step
+  library), Q2-2 (yes, plus automatic rotation -> P24 now ECDSA key pair per
+  run host, public key approved by fingerprint, in-band rotation every 90
+  days; spec V2 change pending confirmation), Q2-3 (gMSA + SPN handoffs
+  enough), Q2-4 (no mail server yet; LAB2 adds a test SMTP server), Q2-5
+  (SSMS version per customer, P26 confirmed).
+- 2026-12-18: user took back the key pair: P24 is again the shared HMAC key
+  shown once (confirmed), plus the dashboard must show each key's creation
+  and expiry date with a warning from 14 days before (spec V2, Draft 0.15;
+  plan draft 0.3, table SigningKey).
+- 2026-12-18: phase 2 plan draft 0.4: P16-P27 confirmed. P22 owner teams
+  optional (no team = phase 1 behavior). New P28 (proposed): role members
+  per app role as Windows group, OIDC group claim (Entra ID), or named user,
+  for MSPs outside the customer's AD; WP20 Role members. P23: direct
+  channel only with line of sight. Open Q2-6: Entra ID tenant for LAB.
+- 2026-12-18: phase 2 plan draft 0.5: P28 confirmed; Q2-6 answered (user
+  has an Entra ID tenant and sets up the app registration for LAB when
+  WP20 needs it). User: no merge to main; keep committing to
+  ai/phase-2-plan.
+- 2026-12-18: plan draft 0.6: P29 (Administration = MSP-wide; new menu
+  group Customer for one customer's pages; no selector for single-customer
+  users), P30 (optional <Customer>-Admin role, permission Admin > Author,
+  edits own profiles/policies/software), P31 (Customer.SoftwareManagedBy
+  MSP|Customer; Customer > Software only when the customer manages it).
+  Baseline stays in Administration. LAB2 approved by the user.
+- 2026-12-18: WP10 slice 2 on ai/phase-2-plan (commits 9d3f6e3, 23ee4b8):
+  Admin permission (migration 0006), Customer > Profiles, Administration >
+  Baseline profile, optional Admin group on the customers page. 1487 tests
+  green. Deployed 0.3.0 to SQLLabPSU1 with lab/Copy-SqlWizardModule.ps1:
+  migrations 0005 and 0006 applied to the lab DB, app log clean; the
+  owner's UI check is open. LAB2 approved by the owner; planned at the
+  start of WP12, which brings the sample step module it needs.
+- 2026-12-18: branch renamed to phase-2-WP10-slice2. Owner's LAB check of
+  slice 2: customers, Admin group, and the reader view passed; the profile
+  UI was rejected. Plan draft 0.7 adds P32 (editor page per profile with
+  step cards; each layer offers only fitting settings), chosen from
+  mockups. Profile editor built; the old settings table and dialog are
+  removed.
+- 2026-12-18/20: owner asked for more general profiles (environment-only
+  customers need accounts; Prod+ERP and Dev+ERP). Mockups 6-8; owner chose
+  "layers you combine" (plan P33, draft 0.8). Implemented on
+  phase-2-WP10-slice2: migration 0007 (ProfileLayer, Profile,
+  DefinitionProfile; old rows moved, IDs kept), every profile offers every
+  setting incl. mediaMode, layer add/rename/move/remove, editor per profile,
+  merge in layer order with origin "Layer Profile". Spec layering section,
+  ER diagram, glossary, and CHANGELOG updated. 1585 tests; deployed to LAB
+  and the lab DB migrated. Next: owner check, then slice 3 (step 1 picks a
+  profile per layer).
+- 2026-12-20: owner accepted the layers page and asked to remove profiles
+  (e.g. an environment). Decision: removing a profile that definitions use
+  is refused and the message names them (Remove-SqlWizardProfile,
+  Remove-SqlWizardAppProfile, Remove button with confirmation). 1605
+  tests; deployed to LAB.
+- 2026-12-20: WP10 slice 3: step 1 chooses one profile per layer (draft),
+  saved versions keep a copy of baseline and profile settings (migration
+  0008, DefinitionVersion.Layers), packages use the copy, step 10 lists
+  profile changes since the latest version. 1615 tests; LAB migrated.
+- 2026-12-20: owner LAB check of slice 3: profile values did not apply
+  because definition values won. Decision: profiles always win; wizard
+  fields a profile sets are read-only; step 1 cleanup button removes the
+  definition's overridden own values. 1635 tests; LAB deployed.
+- 2026-12-20: WP10 look: owner picked mockups A (lock tag per field) and C
+  (side by side changes in step 10); built with Compare -Detail records.
+- 2026-12-20: step 10 changes: cleaned-up own values (no effect on the
+  server) moved from red rows into one grey note (owner feedback).
+- 2026-12-20: owner accepted WP10 on LAB ("Everything passes"); plan
+  draft 0.9 records it.
+- 2026-12-20: WP11 design from mockups of every rule: Lock as a switch on
+  the profile's own value, inline rule box, Memory left for Windows as a
+  minimum, greyed-out forbidden choices, optional reason (plan P34).
+- 2026-12-20: WP11 slice 1: migration 0009 (Policies columns), catalog,
+  rule check and normalizer, violation engine, review Violations and
+  CanSave, version save and package refuse violations. 1740 tests.
+- 2026-12-20: WP11 slice 2 (UI): editor Locked switch and rule box,
+  memory left for Windows, step 10 violations table, Generate blocked,
+  wizard hints and greyed-out forbidden choices, baseline locks applied
+  like profile values. 1762 tests.
+- 2026-12-20: owner feedback on the rule editor: rebuilt as one box per
+  rule with Remove (mockup), lock reason beside the switch, wizard shows
+  "Locked by <layer>" with the reason. 1773 tests.
+- 2026-12-20: owner feedback: lock reason in the switch row; step 1 hides
+  own values that only repeat the profile value (SameValue). 1786 tests.
+- 2026-12-20: lock reason layout: grid max-content | 1fr (New-UDSwitch's
+  label control takes all free width in a flex row). Step 1 box still shown
+  on Contoso-01 was correct: Prod collation "Test" differs from the
+  definition's Latin1_General_CI_AS; five equal copies were hidden.
+
+- 2026-12-20: owner accepted WP11 on LAB.
+- 2026-12-20: spec image wizard-10-review.svg redrawn with the failed
+  policy check, the Policy violations table and Generate disabled.
+- 2026-12-23: collations only from the SQL Server list, in profiles and the wizard. 1791 tests.
+- 2026-12-23: LAB2 built and checked: OU structure, AD team delegation, deploy identity denied, step module from the feed, smtp4dev; second run changes nothing.
+- 2026-12-23: WP12 slice 1 (step library engine): migration 0010, sources, find, validate, import into the cache, library, per-customer state, sample module imported on start; QA test that step library code never dot-sources, imports, or invokes step files. 1914 tests.
+- 2026-12-23: WP12 slice 1 on LAB (dry run as SYSTEM): sample imported at app start, cache ACL SYSTEM + Administrators, SqlInstallSteps.Lab 1.0.0 from SqlWizardFeed valid with PSScriptAnalyzer 1.25.0; the real import is left for the owner on the slice 2 page. Fix: Copy-SqlWizardStepModuleSource creates the staging folder (Save-PSResource -Path needs it).
+- 2026-12-23: WP12 slice 2 (step library pages, Customer > Steps, StepMaintainer role, migration 0011, Retire/Take back of module versions). 2045 tests.
+- 2026-12-23: WP12 slice 2 fixes after the owner's LAB check: Customer > Steps buttons failed with an empty CustomerId because New-UDTableColumn -OnRender cannot see page variables (the row now carries CustomerId, CustomerName, StepName); step details redesigned (fact grid, chips, parameter cards, README as Markdown with HTML escaped outside code); every New-UDSelect gets inner padding via -Sx '& .MuiSelect-select'. LAB2 adds Contoso-StepMaintainer with user contoso-steps (vault SqlWizardLab-contoso-steps).
+- 2026-12-23: WP12 accepted on LAB by the owner: SqlInstallSteps.Lab 1.0.0 imported from the Lab feed on the Step library page without a restart, steps enabled for Contoso on Customer > Steps; details dialog and dropdowns approved. Pitfall: New-UDChip -Variant accepts outlined and default only.
+- 2026-12-23: WP13 slice 1 (wizard step 9 layout A, step 10 custom step table): migration 0012 adds Mode and Parameters to StepSelection and makes it immutable; the draft keeps customSteps (stepVersionId, mode, parameters) outside the answers so it never reaches node settings; Get-SqlWizardStepChoice, Test-SqlWizardStepSelection (incl. dependency cycle and run order), Compare-SqlWizardStepSelection; saving a version pins hash, mode, values. Pitfall: a loop variable $step inside a function with a $Step parameter takes the parameter's [int] type (PowerShell names are case-insensitive). 2085 tests.
+- 2026-12-23: WP13 step 10 layout (owner chose mockup B): custom steps follow card 8 as a full-width card 9 with the table; a changed custom step is a row 'Custom step <name>' of the change table; the separate custom step table at the top is gone. 2085 tests.
+- 2026-12-23: WP13 slice 1 accepted on LAB by the owner (step 9 tick, mode, parameters; step 10 card 9 and change table rows).
+- 2026-12-23: WP13 slice 2 built: Copy-SqlWizardPackageStep (cache copy with hash check, kept out of New-SqlWizardPackage because the QA rule bans Add-Type in files that touch the step cache), CustomSteps in Definition.psd1, orchestrator modes/scope/DependsOn/Context.Parameters, first node runs alone first when once-steps exist. Turning off a step used by the latest version is refused by design; tests turn it off after a newer version drops it. Pester mocks keep mandatory parameter checks (Resolve-SqlInstallSecret -Settings). 2112 tests.
+- 2026-12-23: WP13 LAB run 1 (WP8-Gmsa-v5-2AF2C20947CE on SQLLabSQL2): AvExclusion Changed then NoChange (C:\Temp from ExtraPaths applied); MarkerFile 1.0.0 failed: Invoke-Command script blocks run in Windows PowerShell 5.1 on the node (no -Encoding utf8NoBOM). Fixed as sample 1.0.1 (cache never changes); tests now pick sample 1.0.0 explicitly. Results in lab/results/wp13.
+- 2026-12-23: WP13 accepted on LAB: WP8-Gmsa-v6-0C120F621CEE (AvExclusion 1.0.0, MarkerFile 1.0.1 via the Use 1.0.1 banner) generated twice with the same hash; run 1 changed MarkerFile only, run 2 changed nothing, end-state tests and secret scan passed. Results in lab/results/wp13 (git-ignored).

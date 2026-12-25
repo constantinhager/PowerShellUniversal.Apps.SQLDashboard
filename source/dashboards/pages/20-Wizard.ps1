@@ -10,7 +10,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         @{ Number = 6; Label = 'Network'; Ready = $true }
         @{ Number = 7; Label = 'HA'; Ready = $false }
         @{ Number = 8; Label = 'Configuration'; Ready = $true }
-        @{ Number = 9; Label = 'Custom steps'; Ready = $false }
+        @{ Number = 9; Label = 'Custom steps'; Ready = $true }
         @{ Number = 10; Label = 'Review'; Ready = $true }
         @{ Number = 11; Label = 'Generate'; Ready = $true }
     )
@@ -38,18 +38,89 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $isAuthor = $state.Permission -eq 'Author'
         $current = $Session:SqlWizardStep[$DefinitionId]
         # Steps 10 and 11 have no input of their own; only the steps before them save the form.
-        $savesInput = $isAuthor -and $current -le 8
+        $savesInput = $isAuthor -and $current -le 9
         $nodes = @($state.Nodes)
         $nodeCount = [Math]::Max(1, $nodes.Count)
+        # Step 1 offers one profile choice per layer of the customer (phase 2 plan P33).
+        $profileLayerIds = [string[]]@($state.ProfileLayers | ForEach-Object -Process { $_.Id })
+        # Step 9 lists the built-in steps and the custom steps of the customer in run order (phase 2 plan P38). A ticked step
+        # shows its mode and parameters; a ticked step that cannot run now keeps its stored values until it is unticked.
+        $stepChoices = @(if ($current -eq 9) { Get-SqlWizardAppStepChoice -DefinitionId $DefinitionId })
+        $customStepFields = @(foreach ($stepChoice in @($stepChoices | Where-Object -FilterScript { -not $_.BuiltIn -and ($_.Selected -or ($_.Applicable -and $_.Choosable)) })) {
+                [pscustomobject]@{
+                    Name       = $stepChoice.Key
+                    Id         = $stepChoice.Id
+                    Selected   = $stepChoice.Selected -and $stepChoice.Applicable -and $stepChoice.Choosable
+                    Parameters = @(foreach ($parameterDefinition in @($stepChoice.Parameters | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
+                            [pscustomobject]@{ Name = [string]$parameterDefinition['Name']; Type = [string]$parameterDefinition['Type'] }
+                        })
+                    Mode       = $stepChoice.Mode
+                    Values     = $stepChoice.Values
+                }
+            })
         # While errors are shown, leaving a text field saves the step and checks it again, so fixed fields drop out of the list without Next.
         $recheckOnBlur = {
             if ($savesInput -and @($Session:SqlWizardErrors[$DefinitionId]).Count -gt 0) {
-                $recheck = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
+                $recheck = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds -CustomStep $customStepFields) -CurrentStep $current -Confirm:$false
                 $Session:SqlWizardErrors[$DefinitionId] = @($recheck.Errors)
                 Sync-UDElement -Id 'wizardErrors'
             }
         }
-        $answers = $state.Answers
+        # What a chosen profile sets wins over the definition: the fields show the profile's value read-only (decision 2026-12-20).
+        $answers = $state.AppliedAnswers
+        $profileSet = @{}
+        foreach ($profileAnswer in @($state.ProfileAnswers)) {
+            $profileSet[$profileAnswer.Name] = $profileAnswer
+        }
+        # Rules of the baseline and the chosen profiles (plan P34): a lock shows as the lock tag, because a locked value is applied;
+        # the other rules show as a hint next to the field, and forbidden choices are greyed out. The rule on the memory left for
+        # Windows shows at max server memory, which decides it.
+        $ruleHints = @{}
+        $forbiddenBy = @{}
+        $lockRules = @{}
+        $ruleSources = @(
+            foreach ($rule in @($state.Layers.BaselinePolicies | Where-Object -FilterScript { $null -ne $_ })) { @{ Rule = $rule; Origin = 'Baseline' } }
+            foreach ($chosenProfile in @($state.Layers.Profiles | Where-Object -FilterScript { $null -ne $_ })) {
+                foreach ($rule in @($chosenProfile.Policies | Where-Object -FilterScript { $null -ne $_ })) { @{ Rule = $rule; Origin = $chosenProfile.Origin } }
+            }
+        )
+        foreach ($ruleSource in $ruleSources) {
+            $rule = $ruleSource.Rule
+            $ruleSetting = [string]$rule['setting']
+            if ([string]$rule['type'] -eq 'Lock') {
+                if (-not $lockRules.ContainsKey($ruleSetting)) { $lockRules[$ruleSetting] = [System.Collections.Generic.List[object]]::new() }
+                $lockRules[$ruleSetting].Add(@{ Origin = $ruleSource.Origin; Reason = [string]$rule['reason'] })
+            }
+            $hintText = switch ([string]$rule['type']) {
+                'Range' {
+                    $bounds = if ($null -ne $rule['min'] -and $null -ne $rule['max']) { "$($rule['min']) to $($rule['max'])" } elseif ($null -ne $rule['min']) { "at least $($rule['min'])" } else { "at most $($rule['max'])" }
+                    if ($ruleSetting -eq 'memoryLeftMB') { "$bounds MB left for Windows" } else { $bounds }
+                }
+                'Required' { 'required' }
+                'Forbidden' {
+                    if (-not $forbiddenBy.ContainsKey($ruleSetting)) { $forbiddenBy[$ruleSetting] = @{} }
+                    foreach ($forbiddenValue in @($rule['values'])) { $forbiddenBy[$ruleSetting][[string]$forbiddenValue] = $ruleSource.Origin }
+                    "not $(@($rule['values']) -join ', ')"
+                }
+            }
+            if ($hintText) {
+                $hintSetting = if ($ruleSetting -eq 'memoryLeftMB') { 'maxMemoryMB' } else { $ruleSetting }
+                if (-not $ruleHints.ContainsKey($hintSetting)) { $ruleHints[$hintSetting] = [System.Collections.Generic.List[object]]::new() }
+                $ruleHints[$hintSetting].Add(@{ Text = $hintText; Origin = $ruleSource.Origin; Reason = [string]$rule['reason'] })
+            }
+        }
+        $isForbidden = {
+            param ([string]$Setting, [string]$Value)
+            $forbiddenBy.ContainsKey($Setting) -and $forbiddenBy[$Setting].ContainsKey($Value)
+        }
+        $showValue = {
+            param ($Value)
+            if ($Value -is [bool]) { if ($Value) { 'Yes' } else { 'No' } }
+            elseif ($Value -is [System.Collections.IDictionary]) { @($Value['type'], $Value['name'] | Where-Object -FilterScript { $_ }) -join ' ' }
+            elseif ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) { $items = @($Value | Where-Object -FilterScript { $null -ne $_ }); if ($items.Count) { $items -join ', ' } else { '(none)' } }
+            elseif ($null -eq $Value -or "$Value" -eq '') { '(empty)' }
+            else { [string]$Value }
+        }
         $instanceName = if ($null -ne $answers['instanceName']) { [string]$answers['instanceName'] } else { 'MSSQLSERVER' }
 
         # Columns of the volume table of step 5: the drives of the paths and of the volumes entered so far.
@@ -60,13 +131,53 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $volumeLetters = @(@($pathLetters) + $nodeLetters | Where-Object -FilterScript { $_ -match '^[A-Z]$' } | Sort-Object -Unique)
 
         # Layout helpers; they run while the page renders, so loop variables keep their current values.
+        # A field a chosen profile sets carries a lock and the profile's name next to it (look A, chosen 2026-12-20).
+        # A layer that also locks the setting reads "Locked by <layer>", with the reason of the lock beside the tag (plan P34).
+        $lockTag = {
+            param ([string[]]$Origin, [string[]]$Setting)
+            $locks = @($Setting | Where-Object -FilterScript { $_ -and $lockRules.ContainsKey($_) } | ForEach-Object -Process { $lockRules[$_] } | Where-Object -FilterScript { $_.Origin -in $Origin })
+            New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; flexWrap = 'wrap'; gap = '6px'; alignItems = 'center' } } -Content {
+                foreach ($tagOrigin in $Origin) {
+                    $lockedHere = @($locks | Where-Object -FilterScript { $_.Origin -eq $tagOrigin }).Count -gt 0
+                    if ($lockedHere) { $tagOrigin = "Locked by $tagOrigin" }
+                    New-UDElement -Tag 'span' -Attributes @{ title = 'Set by this layer; change it on the Profiles page or, for the baseline, on the Baseline profile page.'; style = @{ display = 'inline-flex'; alignItems = 'center'; gap = '5px'; backgroundColor = '#e8eef6'; color = '#1f3a5f'; borderRadius = '10px'; padding = '2px 9px'; fontSize = '12px'; whiteSpace = 'nowrap' } } -Content {
+                        New-UDIcon -Icon 'Lock' -Size 'xs'
+                        $tagOrigin
+                    }
+                }
+                foreach ($lockReason in @($locks | Where-Object -FilterScript { $_.Reason } | ForEach-Object -Process { $_.Reason } | Select-Object -Unique)) {
+                    New-UDTypography -Text $lockReason -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                }
+            }
+        }
+        $ruleChip = {
+            param ([string[]]$Setting)
+            foreach ($hint in @($Setting | Where-Object -FilterScript { $_ -and $ruleHints.ContainsKey($_) } | ForEach-Object -Process { $ruleHints[$_] })) {
+                New-UDElement -Tag 'span' -Attributes @{ title = $(if ($hint.Reason) { $hint.Reason } else { 'A rule of this layer; step 10 blocks a value that breaks it.' }); style = @{ display = 'inline-flex'; alignItems = 'center'; gap = '5px'; backgroundColor = '#fef3c7'; color = '#92400e'; borderRadius = '10px'; padding = '2px 9px'; fontSize = '12px'; whiteSpace = 'nowrap'; marginLeft = '6px' } } -Content {
+                    "Rule: $($hint.Text) ($($hint.Origin))"
+                }
+            }
+        }
+        $lockedBy = {
+            param ([string[]]$Setting)
+            @($Setting | Where-Object -FilterScript { $_ -and $profileSet.Contains($_) } | ForEach-Object -Process { $profileSet[$_].Origin } | Select-Object -Unique)
+        }
         $fieldRow = {
-            param ([string]$Label, [scriptblock]$Control, [string]$Note)
+            param ([string]$Label, [scriptblock]$Control, [string]$Note, [string[]]$Setting)
+            $lockedOrigins = & $lockedBy $Setting
             New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '16px'; marginBottom = '12px' } } -Content {
                 New-UDTypography -Text $Label -Variant 'body2' -Style @{ width = '200px'; flexShrink = '0'; fontWeight = '600' }
                 New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '340px'; flexShrink = '0' } } -Content $Control
-                if ($Note) {
-                    New-UDTypography -Text $Note -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                if ($lockedOrigins.Count -gt 0) {
+                    & $lockTag $lockedOrigins $Setting
+                }
+                else {
+                    New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; flexWrap = 'wrap'; alignItems = 'center'; gap = '4px' } } -Content {
+                        if ($Note) {
+                            New-UDTypography -Text $Note -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                        }
+                        & $ruleChip $Setting
+                    }
                 }
             }
         }
@@ -77,12 +188,21 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         # Check boxes and radio buttons in the same label and control columns as the fields, one per line. PSU draws them a few
         # pixels left of its container (the negative label margin of Material UI); the padding lines it up with the fields.
         $optionRow = {
-            param ([string]$Label, [scriptblock]$Boxes, [string]$Note)
+            param ([string]$Label, [scriptblock]$Boxes, [string]$Note, [string[]]$Setting)
+            $lockedOrigins = & $lockedBy $Setting
             New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'flex-start'; gap = '16px'; marginBottom = '12px' } } -Content {
                 New-UDTypography -Text $Label -Variant 'body2' -Style @{ width = '200px'; flexShrink = '0'; fontWeight = '600'; paddingTop = '9px' }
                 New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexDirection = 'column'; alignItems = 'flex-start'; paddingLeft = '5px' } } -Content $Boxes
-                if ($Note) {
-                    New-UDTypography -Text $Note -Variant 'caption' -Style @{ paddingTop = '11px' } -Sx @{ color = 'text.secondary' }
+                if ($lockedOrigins.Count -gt 0) {
+                    New-UDElement -Tag 'div' -Attributes @{ style = @{ paddingTop = '9px' } } -Content { & $lockTag $lockedOrigins $Setting }
+                }
+                else {
+                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; flexWrap = 'wrap'; alignItems = 'center'; gap = '4px'; paddingTop = '9px' } } -Content {
+                        if ($Note) {
+                            New-UDTypography -Text $Note -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                        }
+                        & $ruleChip $Setting
+                    }
                 }
             }
         }
@@ -113,7 +233,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                     if ($wizardStep.Ready -and -not $isCurrent) {
                         New-UDLink -Underline 'none' -Children $stepContent -OnClick {
                             if ($savesInput) {
-                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $target -Confirm:$false
+                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds -CustomStep $customStepFields) -CurrentStep $target -Confirm:$false
                             }
                             $Session:SqlWizardStep[$DefinitionId] = $target
                             $Session:SqlWizardErrors[$DefinitionId] = @()
@@ -147,6 +267,15 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         }
                     }
 
+                    $stepProfileAnswers = @($state.ProfileAnswers | Where-Object -FilterScript { $_.Step -eq $current })
+                    if ($current -le 8 -and $stepProfileAnswers.Count -gt 0) {
+                        $valueText = if ($stepProfileAnswers.Count -eq 1) { '1 value of this step comes from' } else { "$($stepProfileAnswers.Count) values of this step come from" }
+                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; flexWrap = 'wrap'; gap = '8px'; backgroundColor = '#f5f8fc'; border = '1px solid #d7e0ec'; borderRadius = '6px'; padding = '7px 12px'; marginBottom = '12px'; fontSize = '13px'; color = '#1f3a5f' } } -Content {
+                            New-UDElement -Tag 'span' -Content { $valueText }
+                            & $lockTag @($stepProfileAnswers.Origin | Select-Object -Unique)
+                            New-UDElement -Tag 'span' -Content { 'and cannot be changed here.' }
+                        }
+                    }
                     switch ($current) {
                         1 {
                             New-UDTypography -Text '1  Topology and nodes' -Variant 'h6' -GutterBottom
@@ -159,8 +288,62 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             & $fieldRow 'Definition name' { New-UDTypography -Text $state.Definition.Name -Variant 'body2' }
-                            & $fieldRow 'Environment' { New-UDTypography -Text $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'none (profiles follow later)' }) -Variant 'body2' }
-                            & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor) } 'DNS domain of the nodes'
+                            if ($profileLayerIds.Count -eq 0) {
+                                & $fieldRow 'Profiles' { New-UDTypography -Text 'none' -Variant 'body2' } 'The customer has no profile layers yet; the baseline applies.'
+                            }
+                            for ($layerIndex = 0; $layerIndex -lt $profileLayerIds.Count; $layerIndex++) {
+                                $profileLayer = @($state.ProfileLayers)[$layerIndex]
+                                $chosenProfile = @($state.Layers.Profiles | Where-Object -FilterScript { $_.LayerId -eq $profileLayer.Id }) | Select-Object -First 1
+                                $chosenValue = if ($chosenProfile) { $chosenProfile.ProfileId } else { '(none)' }
+                                $layerNote = if ($layerIndex -eq 0) { 'Settings of a chosen profile apply over the baseline; a later layer wins over an earlier one.' }
+                                & $fieldRow $profileLayer.Name {
+                                    New-UDSelect -Id "wizard-profile-$($profileLayer.Id)" -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -FullWidth -Disabled:(-not $isAuthor) -DefaultValue $chosenValue -Option {
+                                        New-UDSelectOption -Name '(none)' -Value '(none)'
+                                        foreach ($layerProfile in @($profileLayer.Profiles)) {
+                                            New-UDSelectOption -Name $layerProfile.Name -Value $layerProfile.Id
+                                        }
+                                    } -OnChange {
+                                        # The side panel shows the chosen profiles, so the choice is saved at once.
+                                        $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
+                                        $profileChoice = @($stepInput['profiles'])
+                                        $profileChoice[$layerIndex] = $EventData
+                                        $stepInput['profiles'] = $profileChoice
+                                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $stepInput -CurrentStep 1 -Confirm:$false
+                                        Sync-UDElement -Id 'wizardBody'
+                                    }
+                                } $layerNote
+                            }
+                            # An own value that only repeats the profile value changes nothing, so it is not listed (owner, 2026-12-20).
+                            $overriddenAnswers = @($state.ProfileAnswers | Where-Object -FilterScript { $_.Overridden -and -not $_.SameValue })
+                            if ($overriddenAnswers.Count -gt 0) {
+                                $overrideTitle = if ($overriddenAnswers.Count -eq 1) { '1 own value has no effect' } else { "$($overriddenAnswers.Count) own values have no effect" }
+                                New-UDAlert -Severity 'warning' -Title $overrideTitle -Children {
+                                    foreach ($overriddenAnswer in $overriddenAnswers) {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; flexWrap = 'wrap'; gap = '8px'; margin = '4px 0'; fontSize = '14px' } } -Content {
+                                            New-UDElement -Tag 'span' -Content { $overriddenAnswer.Label }
+                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af'; textDecoration = 'line-through' } } -Content { & $showValue $overriddenAnswer.DefinitionValue }
+                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#6b7280' } } -Content { [string][char]0x2192 }
+                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ fontWeight = '600' } } -Content { & $showValue $overriddenAnswer.Value }
+                                            & $lockTag @($overriddenAnswer.Origin) @($overriddenAnswer.Name)
+                                        }
+                                    }
+                                    New-UDTypography -Text 'The chosen profiles override them. They would come back if the profile were no longer chosen.' -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                    if ($isAuthor) {
+                                        New-UDButton -Text 'Use the profile values' -Variant 'outlined' -Size 'small' -Style @{ marginTop = '8px' } -OnClick {
+                                            try {
+                                                $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value (Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds) -CurrentStep 1 -Confirm:$false
+                                                $removedAnswers = @(Remove-SqlWizardAppProfileOverride -DefinitionId $DefinitionId -Confirm:$false)
+                                                Show-UDToast -Message "Removed the own values of $($removedAnswers -join ', '); the profile values apply."
+                                                Sync-UDElement -Id 'wizardBody'
+                                            }
+                                            catch {
+                                                Show-UDToast -Message "The own values were not removed: $($_.Exception.Message)" -Duration 10000
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            & $fieldRow 'Domain' { New-UDTextbox -Id 'wizard-domain' -OnBlur $recheckOnBlur -Value $answers['domain'] -Placeholder 'contoso.com' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('domain')) } 'DNS domain of the nodes' -Setting 'domain'
 
                             & $sectionTitle 'Nodes'
                             $largeMemoryNodes = @($nodes | Where-Object -FilterScript { ($_['MemoryGB'] -is [int] -or $_['MemoryGB'] -is [long]) -and $_['MemoryGB'] -ge 1024 })
@@ -195,7 +378,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-logicalCores" -Properties @{ value = [string]$facts.LogicalCores }
                                                             Set-UDElement -Id "wizard-node-$nodeIndex-status" -Content { "Reachable - $($facts.OperatingSystem)" }
                                                             # Keep the facts at once and check the step again while errors are shown; the fields may not hold the new values yet, so they are set here.
-                                                            $lookupInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                                            $lookupInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
                                                             $lookupInput['nodes'][$nodeIndex]['ComputerName'] = $computerName
                                                             $lookupInput['nodes'][$nodeIndex]['MemoryGB'] = [string]$facts.MemoryGB
                                                             $lookupInput['nodes'][$nodeIndex]['LogicalCores'] = [string]$facts.LogicalCores
@@ -213,7 +396,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     }
                                                     if ($nodeCount -gt 1) {
                                                         New-UDButton -Text 'Remove' -Variant 'text' -Size 'small' -Color 'error' -OnClick {
-                                                            $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                                            $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
                                                             $stepInput['nodes'] = @(for ($other = 0; $other -lt $nodeCount; $other++) { if ($other -ne $nodeIndex) { $stepInput['nodes'][$other] } })
                                                             $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $stepInput -CurrentStep 1 -Confirm:$false
                                                             Sync-UDElement -Id 'wizardBody'
@@ -227,7 +410,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             if ($isAuthor) {
                                 New-UDButton -Text '+ Add node' -Variant 'text' -OnClick {
-                                    $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount
+                                    $stepInput = Get-SqlWizardAppStepInput -Step 1 -NodeCount $nodeCount -ProfileLayerId $profileLayerIds
                                     $stepInput['nodes'] = @($stepInput['nodes']) + @(@{})
                                     $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 1 -Value $stepInput -CurrentStep 1 -Confirm:$false
                                     Sync-UDElement -Id 'wizardBody'
@@ -251,28 +434,28 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             & $sectionTitle 'Edition and media'
                             & $fieldRow 'Edition' {
-                                New-UDSelect -Id 'wizard-edition' -Variant 'outlined' -DefaultValue $answers['edition'] -FullWidth -Disabled:(-not $isAuthor) -Option {
+                                New-UDSelect -Id 'wizard-edition' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Variant 'outlined' -DefaultValue $answers['edition'] -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('edition')) -Option {
                                     foreach ($edition in 'Developer', 'Express', 'Evaluation', 'Standard', 'Enterprise') {
-                                        New-UDSelectOption -Name $edition -Value $edition
+                                        New-UDSelectOption -Name $(if (& $isForbidden 'edition' $edition) { "$edition (forbidden by $($forbiddenBy['edition'][$edition]))" } else { $edition }) -Value $edition -Disabled:(& $isForbidden 'edition' $edition)
                                     }
                                 }
-                            }
-                            & $fieldRow 'Setup media' { New-UDTextbox -Id 'wizard-mediaPath' -OnBlur $recheckOnBlur -Value $answers['mediaPath'] -Placeholder '\\fileserver\media\SQL2022' -FullWidth -Disabled:(-not $isAuthor) } 'UNC path of the extracted setup media'
-                            & $fieldRow 'Cumulative update' { New-UDTextbox -Id 'wizard-updatePath' -OnBlur $recheckOnBlur -Value $answers['updatePath'] -Placeholder '\\fileserver\media\SQL2022-CU' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; UNC path of the update folder'
-                            & $fieldRow 'Product key' { New-UDTextbox -Id 'wizard-productKeySecret' -OnBlur $recheckOnBlur -Value $answers['productKeySecret'] -Placeholder 'sql2022-ent-pid' -FullWidth -Disabled:(-not $isAuthor) } 'Optional; name of the secret on the run host'
+                            } -Setting 'edition'
+                            & $fieldRow 'Setup media' { New-UDTextbox -Id 'wizard-mediaPath' -OnBlur $recheckOnBlur -Value $answers['mediaPath'] -Placeholder '\\fileserver\media\SQL2022' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('mediaPath')) } 'UNC path of the extracted setup media' -Setting 'mediaPath'
+                            & $fieldRow 'Cumulative update' { New-UDTextbox -Id 'wizard-updatePath' -OnBlur $recheckOnBlur -Value $answers['updatePath'] -Placeholder '\\fileserver\media\SQL2022-CU' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('updatePath')) } 'Optional; UNC path of the update folder' -Setting 'updatePath'
+                            & $fieldRow 'Product key' { New-UDTextbox -Id 'wizard-productKeySecret' -OnBlur $recheckOnBlur -Value $answers['productKeySecret'] -Placeholder 'sql2022-ent-pid' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('productKeySecret')) } 'Optional; name of the secret on the run host' -Setting 'productKeySecret'
                         }
                         3 {
                             New-UDTypography -Text '3  Features and instance' -Variant 'h6' -GutterBottom
                             $features = @($answers['features'])
                             & $optionRow 'Features' {
                                 New-UDCheckBox -Id 'wizard-feature-Engine' -Label 'Database Engine (required)' -Checked $true -Disabled
-                                New-UDCheckBox -Id 'wizard-feature-Replication' -Label 'Replication' -Checked ('Replication' -in $features) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-feature-FullText' -Label 'Full-Text Search' -Checked ('FullText' -in $features) -Disabled:(-not $isAuthor)
-                            }
+                                New-UDCheckBox -Id 'wizard-feature-Replication' -Label 'Replication' -Checked ('Replication' -in $features) -Disabled:(-not $isAuthor -or $profileSet.Contains('features') -or ('Replication' -notin $features -and (& $isForbidden 'features' 'Replication')))
+                                New-UDCheckBox -Id 'wizard-feature-FullText' -Label 'Full-Text Search' -Checked ('FullText' -in $features) -Disabled:(-not $isAuthor -or $profileSet.Contains('features') -or ('FullText' -notin $features -and (& $isForbidden 'features' 'FullText')))
+                            } -Setting 'features'
 
                             $isDefault = $instanceName -eq 'MSSQLSERVER'
                             & $optionRow 'Instance' {
-                                New-UDRadioGroup -Id 'wizard-instanceType' -Value $(if ($isDefault) { 'Default' } else { 'Named' }) -Disabled:(-not $isAuthor) -Children {
+                                New-UDRadioGroup -Id 'wizard-instanceType' -Value $(if ($isDefault) { 'Default' } else { 'Named' }) -Disabled:(-not $isAuthor -or $profileSet.Contains('instanceName')) -Children {
                                     New-UDRadio -Label 'Default instance (MSSQLSERVER)' -Value 'Default'
                                     New-UDRadio -Label 'Named instance' -Value 'Named'
                                 } -OnChange {
@@ -281,13 +464,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 3 -Value $stepInput -CurrentStep 3 -Confirm:$false
                                     Sync-UDElement -Id 'wizardBody'
                                 }
-                            }
+                            } -Setting 'instanceName'
                             if (-not $isDefault) {
-                                & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -OnBlur $recheckOnBlur -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor) } 'Up to 16 letters, digits, or underscores'
+                                & $fieldRow 'Instance name' { New-UDTextbox -Id 'wizard-instanceName' -OnBlur $recheckOnBlur -Value $instanceName -Placeholder 'SALES' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('instanceName')) } 'Up to 16 letters, digits, or underscores' -Setting 'instanceName'
                             }
 
                             & $sectionTitle 'Collation'
-                            & $fieldRow 'Collation' { New-UDAutocomplete -Id 'wizard-collation' -Options @(Get-SqlWizardAppCollation) -Value $answers['collation'] -FullWidth -Disabled:(-not $isAuthor) } 'Type to search, for example Latin1_General_CI_AS'
+                            & $fieldRow 'Collation' { New-UDAutocomplete -Id 'wizard-collation' -Options @(Get-SqlWizardAppCollation) -Value $answers['collation'] -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('collation')) } 'Type to search, for example Latin1_General_CI_AS' -Setting 'collation'
                             & $infoBox "The same features and collation are applied to all $($nodes.Count) node(s)."
                         }
                         4 {
@@ -296,17 +479,17 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             $agentAccount = $answers['agentAccount']
                             $accountType = if ($engineAccount -is [System.Collections.IDictionary] -and $engineAccount['type']) { $engineAccount['type'] } else { 'Gmsa' }
                             & $optionRow 'Account type' {
-                                New-UDRadioGroup -Id 'wizard-accountType' -Value $accountType -Disabled:(-not $isAuthor) -Children {
-                                    New-UDRadio -Label 'gMSA (default)' -Value 'Gmsa'
-                                    New-UDRadio -Label 'Domain user: password from a secret' -Value 'DomainUser'
-                                    New-UDRadio -Label 'Virtual accounts (standalone only)' -Value 'Virtual'
+                                New-UDRadioGroup -Id 'wizard-accountType' -Value $accountType -Disabled:(-not $isAuthor -or $profileSet.Contains('engineAccount')) -Children {
+                                    New-UDRadio -Label 'gMSA (default)' -Value 'Gmsa' -Disabled:(& $isForbidden 'engineAccount' 'Gmsa')
+                                    New-UDRadio -Label 'Domain user: password from a secret' -Value 'DomainUser' -Disabled:(& $isForbidden 'engineAccount' 'DomainUser')
+                                    New-UDRadio -Label 'Virtual accounts (standalone only)' -Value 'Virtual' -Disabled:(& $isForbidden 'engineAccount' 'Virtual')
                                 } -OnChange {
                                     $stepInput = Get-SqlWizardAppStepInput -Step 4
                                     $stepInput['accountType'] = $EventData
                                     $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 4 -Value $stepInput -CurrentStep 4 -Confirm:$false
                                     Sync-UDElement -Id 'wizardBody'
                                 }
-                            }
+                            } -Setting 'engineAccount'
 
                             $hasAgent = $answers['edition'] -ne 'Express'
                             New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
@@ -344,10 +527,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         }
                                         foreach ($row in $rows) {
                                             New-UDElement -Tag 'tr' -Content {
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $row.Name }
-                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor) }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                    New-UDElement -Tag 'div' -Content { $row.Name }
+                                                    $accountOrigins = & $lockedBy "$($row.Prefix)Account"
+                                                    if ($accountOrigins.Count -gt 0) { & $lockTag $accountOrigins @('engineAccount', 'agentAccount') }
+                                                }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountName" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['name'] }) -Placeholder $row.Placeholder -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 if ($accountType -eq 'DomainUser') {
-                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor) }
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 }
                                                 else {
                                                     New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; must exist already' }
@@ -365,20 +552,20 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             & $infoBox $accountNote '#f5f3ff'
 
                             & $optionRow 'Authentication' {
-                                New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor) -Children {
-                                    New-UDRadio -Label 'Windows authentication' -Value 'Windows'
-                                    New-UDRadio -Label 'Mixed mode (Windows and SQL Server logins)' -Value 'Mixed'
+                                New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor -or $profileSet.Contains('authenticationMode')) -Children {
+                                    New-UDRadio -Label 'Windows authentication' -Value 'Windows' -Disabled:(& $isForbidden 'authenticationMode' 'Windows')
+                                    New-UDRadio -Label 'Mixed mode (Windows and SQL Server logins)' -Value 'Mixed' -Disabled:(& $isForbidden 'authenticationMode' 'Mixed')
                                 } -OnChange {
                                     $stepInput = Get-SqlWizardAppStepInput -Step 4
                                     $stepInput['authenticationMode'] = $EventData
                                     $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 4 -Value $stepInput -CurrentStep 4 -Confirm:$false
                                     Sync-UDElement -Id 'wizardBody'
                                 }
-                            }
+                            } -Setting 'authenticationMode'
                             if ($answers['authenticationMode'] -eq 'Mixed') {
-                                & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -OnBlur $recheckOnBlur -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor) } 'Name of the secret on the run host'
+                                & $fieldRow 'sa password' { New-UDTextbox -Id 'wizard-saSecretName' -OnBlur $recheckOnBlur -Value $answers['saSecretName'] -Placeholder 'sql-sa' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('saSecretName')) } 'Name of the secret on the run host' -Setting 'saSecretName'
                             }
-                            & $fieldRow 'sysadmin groups' { New-UDTextbox -Id 'wizard-sysadminGroups' -OnBlur $recheckOnBlur -Value (@($answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -Placeholder 'CONTOSO\SQL-Admins' -FullWidth -Disabled:(-not $isAuthor) } 'DOMAIN\group, separated by commas'
+                            & $fieldRow 'sysadmin groups' { New-UDTextbox -Id 'wizard-sysadminGroups' -OnBlur $recheckOnBlur -Value (@($answers['sysadminGroups'] | Where-Object -FilterScript { $_ }) -join ', ') -Placeholder 'CONTOSO\SQL-Admins' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('sysadminGroups')) } 'DOMAIN\group, separated by commas' -Setting 'sysadminGroups'
                         }
                         5 {
                             New-UDTypography -Text '5  Storage layout' -Variant 'h6' -GutterBottom
@@ -403,10 +590,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         $missingOn = @($nodesWithVolumes | Where-Object -FilterScript { $letter -and $letter -notin @($_['Volumes'] | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process { ([string]$_['Letter']).ToUpperInvariant() }) } | ForEach-Object -Process { $_['ComputerName'] })
                                         $checkText = if (-not $letter) { '-' } elseif ($missingOn) { "Missing on $($missingOn -join ', ')" } elseif ($nodesWithVolumes.Count -gt 0) { 'OK' } else { 'Not checked' }
                                         New-UDElement -Tag 'tr' -Content {
-                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content { $pathField.Label }
+                                            New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                New-UDElement -Tag 'div' -Content { $pathField.Label }
+                                                $pathOrigins = & $lockedBy $pathField.Name
+                                                if ($pathOrigins.Count -gt 0) { & $lockTag $pathOrigins @($pathField.Name) }
+                                            }
                                             New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
                                                 # A path on another drive saves the step and redraws it: Volume and Check follow the drive, and a new drive adds a column to the volume check.
-                                                New-UDTextbox -Id $pathId -Value $answers[$pathField.Name] -Placeholder $pathField.Example -FullWidth -Disabled:(-not $isAuthor) -OnBlur {
+                                                New-UDTextbox -Id $pathId -Value $answers[$pathField.Name] -Placeholder $pathField.Example -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains($pathField.Name)) -OnBlur {
                                                     if (-not $isAuthor) {
                                                         return
                                                     }
@@ -429,19 +620,19 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
                             & $optionRow 'Allocation unit' {
-                                New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check 64 KB on the data, log, and TempDB volumes' -Checked $(if ($null -ne $answers['checkAllocationUnit']) { [bool]$answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor)
-                            } 'PreInstall step; warns, never formats'
+                                New-UDCheckBox -Id 'wizard-checkAllocationUnit' -Label 'Check 64 KB on the data, log, and TempDB volumes' -Checked $(if ($null -ne $answers['checkAllocationUnit']) { [bool]$answers['checkAllocationUnit'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('checkAllocationUnit'))
+                            } 'PreInstall step; warns, never formats' -Setting 'checkAllocationUnit'
                             & $infoBox 'Each path must be on a drive every node has. Enter the volume sizes in the volume check per node on the right, or look them up; a node without sizes is not checked.'
                         }
                         6 {
                             New-UDTypography -Text '6  Network' -Variant 'h6' -GutterBottom
-                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor) } 'Static; 1024 to 65535, not 1434, 5985, or 5986'
+                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tcpPort')) } 'Static; 1024 to 65535, not 1434, 5985, or 5986' -Setting 'tcpPort'
                             & $optionRow 'Firewall and SPNs' {
-                                New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor)
-                            }
+                                New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('openFirewall'))
+                                New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('registerSpn'))
+                            } -Setting 'openFirewall', 'registerSpn'
                             & $sectionTitle 'TLS certificate'
-                            & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -OnBlur $recheckOnBlur -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor) } 'Certificate in the machine store of every node; empty: none'
+                            & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -OnBlur $recheckOnBlur -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tlsThumbprint')) } 'Certificate in the machine store of every node; empty: none' -Setting 'tlsThumbprint'
 
                             & $sectionTitle 'Service principal names'
                             $port = if ($null -ne $answers['tcpPort']) { $answers['tcpPort'] } else { 1433 }
@@ -530,17 +721,17 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     @{ Name = 'tempDbFileSizeMB'; Label = 'TempDB file size (MB)'; Placeholder = '8 (setup default)'; Note = '8 to 1048576' }
                                     @{ Name = 'errorLogCount'; Label = 'Error log files'; Placeholder = '6 (SQL Server default)'; Note = '6 to 99' }
                                 )) {
-                                & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor) } $field.Note
+                                & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains($field.Name)) } $field.Note -Setting $field.Name
                             }
                             $tools = @($answers['optionalTools'])
                             # Packages carry the tool archives; a chosen tool without one blocks Generate.
                             $missingArchives = @(Get-SqlWizardAppToolArchive | Where-Object -FilterScript { -not $_.Present } | ForEach-Object -Process { $_.Label })
                             $toolNote = if ($missingArchives.Count -gt 0) { "No archive yet for $($missingArchives -join ', '): a package that chooses it is not generated until an administrator adds it on the Software page." } else { 'The package carries the archives, so the run host needs no internet.' }
                             & $optionRow 'Optional tooling' {
-                                New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor)
-                                New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor)
-                            } $toolNote
+                                New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools') -or ('MaintenanceSolution' -notin $tools -and (& $isForbidden 'optionalTools' 'MaintenanceSolution')))
+                                New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools') -or ('WhoIsActive' -notin $tools -and (& $isForbidden 'optionalTools' 'WhoIsActive')))
+                                New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools') -or ('FirstResponderKit' -notin $tools -and (& $isForbidden 'optionalTools' 'FirstResponderKit')))
+                            } $toolNote -Setting 'optionalTools'
                             # SSMS installs from the customer's layout share and the required version, both kept by an administrator on the Software page.
                             $ssms = Get-SqlWizardAppSsmsVersion
                             $ssmsShare = (Get-SqlWizardAppCustomer | Where-Object -Property Id -EQ $state.Definition.CustomerId).SsmsLayoutPath
@@ -555,8 +746,162 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 "Installs or updates to SSMS $($ssms.RequiredVersion) from $ssmsShare. Every run reports the SSMS version of each node, also without this option."
                             }
                             & $optionRow 'SSMS' {
-                                New-UDCheckBox -Id 'wizard-installSsms' -Label 'Install SQL Server Management Studio 22' -Checked ([bool]$answers['installSsms']) -Disabled:(-not $isAuthor)
-                            } $ssmsNote
+                                New-UDCheckBox -Id 'wizard-installSsms' -Label 'Install SQL Server Management Studio 22' -Checked ([bool]$answers['installSsms']) -Disabled:(-not $isAuthor -or $profileSet.Contains('installSsms'))
+                            } $ssmsNote -Setting 'installSsms'
+                        }
+                        9 {
+                            New-UDTypography -Text '9  Custom steps' -Variant 'h6' -GutterBottom
+                            $customerName = $state.Definition.CustomerName
+                            New-UDTypography -Text "Steps enabled for $customerName. Tick the ones this definition runs; the order inside a phase comes from the step. Built-in steps run in every package and show in grey." -Variant 'body2' -Sx @{ color = 'text.secondary'; mb = 2 }
+                            if (@($stepChoices | Where-Object -FilterScript { -not $_.BuiltIn }).Count -eq 0) {
+                                New-UDAlert -Severity 'info' -Dense -Text "No custom steps are enabled for $customerName. A step maintainer of the customer enables them on the Steps page; until then the package runs the built-in steps only."
+                            }
+                            $modeNote = @{
+                                Execute = 'Execute runs Set when Test finds a difference.'
+                                Verify  = 'Verify runs Test only and reports a difference.'
+                                Handoff = 'Handoff runs Test only and writes a request for the owner team when something differs.'
+                            }
+                            $tag = {
+                                param ([string]$Text)
+                                New-UDElement -Tag 'span' -Attributes @{ style = @{ border = '1px solid #cbd5e1'; borderRadius = '4px'; padding = '0 5px'; fontSize = '12px'; color = '#475569'; whiteSpace = 'nowrap'; backgroundColor = '#ffffff' } } -Content { $Text }
+                            }
+                            foreach ($phaseName in @($stepChoices | ForEach-Object -Process { [string]$_.Phase } | Select-Object -Unique)) {
+                                New-UDTypography -Text $(if ($phaseName) { $phaseName.ToUpperInvariant() } else { 'NOT IN THE LIBRARY' }) -Variant 'body2' -Sx @{ fontWeight = 600; letterSpacing = '0.04em'; color = '#334155'; mt = 2; mb = 0.5 }
+                                # Built-in steps that follow each other share one grey row.
+                                $groups = [System.Collections.Generic.List[object]]::new()
+                                foreach ($phaseChoice in @($stepChoices | Where-Object -FilterScript { [string]$_.Phase -eq $phaseName })) {
+                                    if ($phaseChoice.BuiltIn -and $groups.Count -gt 0 -and $groups[-1].BuiltIn) {
+                                        $groups[-1].Items.Add($phaseChoice)
+                                    }
+                                    elseif ($phaseChoice.BuiltIn) {
+                                        $groups.Add([pscustomobject]@{ BuiltIn = $true; Items = [System.Collections.Generic.List[object]]@($phaseChoice) })
+                                    }
+                                    else {
+                                        $groups.Add([pscustomobject]@{ BuiltIn = $false; Items = @($phaseChoice) })
+                                    }
+                                }
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ borderLeft = '2px solid #e2e8f0'; marginLeft = '6px'; paddingLeft = '16px' } } -Content {
+                                    foreach ($group in $groups) {
+                                        if ($group.BuiltIn) {
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; flexWrap = 'wrap'; gap = '8px'; color = '#64748b'; fontSize = '14px'; padding = '6px 0' } } -Content {
+                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#d97706' } } -Content { New-UDIcon -Icon 'Lock' -Size 'xs' }
+                                                foreach ($builtInStep in $group.Items) {
+                                                    New-UDElement -Tag 'span' -Attributes @{ title = $builtInStep.Description } -Content { $builtInStep.Name }
+                                                }
+                                                & $tag 'built in'
+                                            }
+                                            continue
+                                        }
+                                        $choice = $group.Items[0]
+                                        $key = $choice.Key
+                                        $runnable = $choice.Applicable -and $choice.Choosable
+                                        $shown = $choice.Selected -and $runnable
+                                        $cardStyle = @{ border = $(if ($choice.Selected) { '2px solid #1f3a5f' } else { '1px solid #e5e7eb' }); borderRadius = '6px'; padding = '4px 12px 8px 4px'; margin = '6px 0'; backgroundColor = '#ffffff' }
+                                        if (-not $runnable -and -not $choice.Selected) {
+                                            $cardStyle['opacity'] = '0.6'
+                                        }
+                                        New-UDElement -Tag 'div' -Attributes @{ style = $cardStyle } -Content {
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'flex-start'; gap = '4px' } } -Content {
+                                                New-UDCheckBox -Id "step9-$key-on" -Checked $choice.Selected -Disabled:(-not $isAuthor -or (-not $runnable -and -not $choice.Selected)) -OnChange {
+                                                    $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 9 -Value (Get-SqlWizardAppStepInput -Step 9 -CustomStep $customStepFields) -CurrentStep 9 -Confirm:$false
+                                                    $Session:SqlWizardErrors[$DefinitionId] = @()
+                                                    Sync-UDElement -Id 'wizardBody'
+                                                }
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ flexGrow = '1'; paddingTop = '9px' } } -Content {
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; flexWrap = 'wrap'; gap = '6px' } } -Content {
+                                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ fontWeight = '700'; fontSize = '15px' } } -Content { $choice.Name }
+                                                        if ($choice.Version) { & $tag $choice.Version }
+                                                        if ($choice.ModuleName) { & $tag $choice.ModuleName }
+                                                        if ($choice.OwnerTeam) { & $tag "team $($choice.OwnerTeam)" }
+                                                        if ($choice.Version) { & $tag "order $($choice.Order)" }
+                                                        if ($choice.State -eq 'Deprecated') { & $tag 'deprecated' }
+                                                    }
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '14px'; color = '#475569'; marginTop = '2px' } } -Content { $choice.Description }
+                                                    if ($choice.Reason) {
+                                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '13px'; marginTop = '2px'; color = $(if ($choice.Selected) { '#b91c1c' } else { '#64748b' }) } } -Content {
+                                                            if ($choice.Selected) { "$($choice.Reason) Untick the step to save the definition." } else { $choice.Reason }
+                                                        }
+                                                    }
+                                                }
+                                                if ($choice.Version) {
+                                                    $detailStep = $choice
+                                                    New-UDButton -Text 'Details' -Variant 'text' -Size 'small' -Style @{ marginTop = '6px' } -OnClick {
+                                                        $readme = try { Get-SqlWizardAppStepReadme -StepVersionId $detailStep.Id } catch { '' }
+                                                        Show-UDModal -FullWidth -MaxWidth 'md' -Header { New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children { New-UDTypography -Text $detailStep.Name -Variant 'h6'; New-UDChip -Label $detailStep.Version -Size 'small' -Color 'primary' -Variant 'outlined' } } -Content {
+                                                            Show-SqlWizardAppStepDetail -Step $detailStep -Readme $readme
+                                                        } -Footer {
+                                                            New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            # A newer enabled version is offered, never applied on its own (plan P40).
+                                            if ($choice.Selected -and $choice.NewerVersion) {
+                                                $useOldId = $choice.Id
+                                                $useNewId = $choice.NewerId
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; flexWrap = 'wrap'; gap = '12px'; backgroundColor = '#eff6ff'; border = '1px solid #bfdbfe'; borderRadius = '6px'; padding = '6px 12px'; margin = '6px 0 0 42px'; fontSize = '13px'; color = '#1e3a8a' } } -Content {
+                                                    New-UDElement -Tag 'span' -Content { "Version $($choice.NewerVersion) is enabled for $customerName. This definition keeps $($choice.Version) until you switch; parameters with the same name keep their values." }
+                                                    if ($isAuthor) {
+                                                        New-UDButton -Text "Use $($choice.NewerVersion)" -Variant 'outlined' -Size 'small' -OnClick {
+                                                            $useInput = Get-SqlWizardAppStepInput -Step 9 -CustomStep $customStepFields
+                                                            foreach ($useEntry in @($useInput['customSteps'])) {
+                                                                if ($useEntry['stepVersionId'] -eq $useOldId) {
+                                                                    $useEntry['stepVersionId'] = $useNewId
+                                                                    $useEntry['on'] = $true
+                                                                }
+                                                            }
+                                                            $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step 9 -Value $useInput -CurrentStep 9 -Confirm:$false
+                                                            $Session:SqlWizardErrors[$DefinitionId] = @()
+                                                            Sync-UDElement -Id 'wizardBody'
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if ($shown) {
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f8fafc'; borderRadius = '6px'; padding = '10px 14px 2px 14px'; margin = '8px 0 2px 42px' } } -Content {
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '16px'; marginBottom = '10px' } } -Content {
+                                                        New-UDTypography -Text 'Mode' -Variant 'body2' -Style @{ width = '180px'; flexShrink = '0'; fontWeight = '600' }
+                                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '340px'; flexShrink = '0' } } -Content {
+                                                            New-UDRadioGroup -Id "step9-$key-mode" -Value $choice.Mode -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row' } -Children {
+                                                                foreach ($executionMode in @($choice.ExecutionModes)) {
+                                                                    New-UDRadio -Label $executionMode -Value $executionMode
+                                                                }
+                                                            }
+                                                        }
+                                                        New-UDTypography -Text $(@($choice.ExecutionModes | ForEach-Object -Process { $modeNote[$_] }) -join ' ') -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                    }
+                                                    foreach ($parameterDefinition in @($choice.Parameters | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
+                                                        $parameterName = [string]$parameterDefinition['Name']
+                                                        $parameterType = [string]$parameterDefinition['Type']
+                                                        $parameterValue = $choice.Values[$parameterName]
+                                                        $parameterId = "step9-$key-param-$parameterName"
+                                                        $parameterNote = @(
+                                                            if ($parameterDefinition['Required']) { 'Required.' } else { 'Optional.' }
+                                                            if ($parameterType -eq 'string[]') { 'One per line.' }
+                                                            if ($parameterType -eq 'int') { 'A whole number.' }
+                                                            [string]$parameterDefinition['Help']
+                                                        ) -join ' '
+                                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'flex-start'; gap = '16px'; marginBottom = '10px' } } -Content {
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '180px'; flexShrink = '0'; paddingTop = '9px' } } -Content {
+                                                                New-UDTypography -Text $(if ($parameterDefinition['Label']) { [string]$parameterDefinition['Label'] } else { $parameterName }) -Variant 'body2' -Style @{ fontWeight = '600' }
+                                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '12px'; color = '#64748b'; fontFamily = 'Consolas, monospace' } } -Content { "$parameterName ($parameterType)" }
+                                                            }
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '340px'; flexShrink = '0' } } -Content {
+                                                                switch ($parameterType) {
+                                                                    'bool' { New-UDCheckBox -Id $parameterId -Label 'Yes' -Checked ([bool]$parameterValue) -Disabled:(-not $isAuthor) }
+                                                                    'string[]' { New-UDTextbox -Id $parameterId -Multiline -Rows 3 -FullWidth -Value $(@($parameterValue | Where-Object -FilterScript { $null -ne $_ }) -join "`n") -Disabled:(-not $isAuthor) }
+                                                                    default { New-UDTextbox -Id $parameterId -FullWidth -Value $(if ($null -ne $parameterValue) { [string]$parameterValue }) -Disabled:(-not $isAuthor) }
+                                                                }
+                                                            }
+                                                            New-UDTypography -Text $parameterNote -Variant 'caption' -Sx @{ color = 'text.secondary'; pt = 1 }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         10 {
                             New-UDTypography -Text '10  Review and validate' -Variant 'h6' -GutterBottom
@@ -624,6 +969,67 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
 
+                            # Policy violations (plan P34): one row per broken rule and value; nodes that break it the same way share the row.
+                            $violations = @($review.Violations)
+                            if ($violations.Count -gt 0) {
+                                & $sectionTitle "Policy violations ($($violations.Count))"
+                                $chip = {
+                                    param ([string]$Text, [hashtable]$Colors, [switch]$Lock)
+                                    New-UDElement -Tag 'span' -Attributes @{ style = $Colors + @{ display = 'inline-flex'; alignItems = 'center'; gap = '5px'; borderRadius = '10px'; padding = '1px 8px'; fontSize = '11px'; fontWeight = '600'; whiteSpace = 'nowrap'; marginLeft = '8px' } } -Content {
+                                        if ($Lock) { New-UDIcon -Icon 'Lock' -Size 'xs' }
+                                        $Text
+                                    }
+                                }
+                                $valueColors = @{
+                                    Definition = @{ backgroundColor = '#e0e7ff'; color = '#3730a3' }
+                                    Computed   = @{ backgroundColor = '#f3e8ff'; color = '#6b21a8' }
+                                    Default    = @{ backgroundColor = '#f3f4f6'; color = '#4b5563' }
+                                    Node       = @{ backgroundColor = '#e0f2fe'; color = '#075985' }
+                                }
+                                New-UDElement -Tag 'table' -Attributes $tableStyle -Content {
+                                    New-UDElement -Tag 'thead' -Content {
+                                        New-UDElement -Tag 'tr' -Content {
+                                            foreach ($header in @{ Text = 'Node'; Width = '16%' }, @{ Text = 'Setting'; Width = '20%' }, @{ Text = 'Value and where it comes from'; Width = '28%' }, @{ Text = 'Rule and its layer'; Width = 'auto' }) {
+                                                New-UDElement -Tag 'th' -Attributes @{ style = $headStyle.style + @{ width = $header.Width } } -Content { $header.Text }
+                                            }
+                                        }
+                                    }
+                                    New-UDElement -Tag 'tbody' -Content {
+                                        foreach ($group in @($violations | Group-Object -Property Setting, Type, RuleOrigin, Value, ValueOrigin)) {
+                                            $violation = $group.Group[0]
+                                            $violationStep = [int]$violation.Step
+                                            $stepReady = @($wizardSteps | Where-Object -FilterScript { $_.Number -eq $violationStep -and $_.Ready }).Count -gt 0
+                                            New-UDElement -Tag 'tr' -Attributes @{ style = @{ backgroundColor = '#fef2f2' } } -Content {
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content { @($group.Group.ComputerName | Select-Object -Unique) -join ', ' }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                    New-UDElement -Tag 'div' -Content { $violation.Label }
+                                                    if ($stepReady) {
+                                                        New-UDButton -Text "Step $violationStep" -Variant 'text' -Size 'small' -OnClick {
+                                                            $Session:SqlWizardStep[$DefinitionId] = $violationStep
+                                                            $Session:SqlWizardErrors[$DefinitionId] = @()
+                                                            Sync-UDElement -Id 'wizardBody'
+                                                        }
+                                                    }
+                                                }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                    New-UDElement -Tag 'span' -Content { [string]$violation.Value }
+                                                    if ($violation.ValueOrigin) {
+                                                        $colors = if ($valueColors.ContainsKey([string]$violation.ValueOrigin)) { $valueColors[[string]$violation.ValueOrigin] } else { @{ backgroundColor = '#fef3c7'; color = '#92400e' } }
+                                                        & $chip ([string]$violation.ValueOrigin) $colors
+                                                    }
+                                                }
+                                                New-UDElement -Tag 'td' -Attributes $cellStyle -Content {
+                                                    New-UDElement -Tag 'span' -Attributes @{ style = @{ fontWeight = '600' } } -Content { [string]$violation.Rule }
+                                                    & $chip ([string]$violation.RuleOrigin) @{ backgroundColor = '#e8eef6'; color = '#1f3a5f' } -Lock
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '12px'; color = '#4b5563'; marginTop = '2px' } } -Content { [string]$violation.Message }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                New-UDTypography -Text 'Change the value on its step, or ask the owner of the rule to change the profile. The rules apply as they are today, also to versions saved before.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; mb = 1 }
+                            }
+
                             $changeTitle = if ($review.LatestVersion -gt 0) { "Changes since version $($review.LatestVersion)" } else { 'Changes' }
                             & $sectionTitle $changeTitle
                             if ($review.LatestVersion -eq 0) {
@@ -633,14 +1039,106 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDTypography -Text "No changes: the draft matches version $($review.LatestVersion)." -Variant 'body2'
                             }
                             else {
-                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; fontSize = '13px'; backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; whiteSpace = 'pre-wrap'; wordBreak = 'break-all' } } -Content {
-                                    $review.Changes -join "`n"
+                                # Only changes that reach the server go into the table; own values a profile overrides and profile values a later
+                                # layer overrides follow as one grey note (owner, 2026-12-20).
+                                $allDetails = @($review.ChangeDetails)
+                                $changeDetails = @($allDetails | Where-Object -FilterScript { -not $_.NoEffect })
+                                $quietDetails = @($allDetails | Where-Object -FilterScript { $_.NoEffect })
+                                $joinNames = {
+                                    param ([string[]]$Name)
+                                    if ($Name.Count -le 1) { $Name -join '' } else { "$(($Name | Select-Object -SkipLast 1) -join ', ') and $($Name[-1])" }
+                                }
+                                $kindStyle = @{
+                                    Changed = @{ Cell = '#fffbeb'; Back = '#e8eef6'; Text = '#1f3a5f'; Word = 'changed' }
+                                    Added   = @{ Cell = '#ecfdf3'; Back = '#ecfdf3'; Text = '#15803d'; Word = 'added' }
+                                    Removed = @{ Cell = '#fef2f2'; Back = '#fef2f2'; Text = '#b91c1c'; Word = 'removed' }
+                                }
+                                if ($changeDetails.Count -eq 0) {
+                                    New-UDTypography -Text 'Nothing that changes the server; the draft only cleans up stored values.' -Variant 'body2' -Sx @{ mb = 1 }
+                                }
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; gap = '10px'; marginBottom = '12px' } } -Content {
+                                    foreach ($kind in 'Changed', 'Added', 'Removed') {
+                                        $kindCount = @($changeDetails | Where-Object -Property Kind -EQ $kind).Count
+                                        if ($kindCount -gt 0) {
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = $kindStyle[$kind].Back; color = $kindStyle[$kind].Text; borderRadius = '6px'; padding = '6px 14px'; fontSize = '13px' } } -Content {
+                                                New-UDElement -Tag 'b' -Content { [string]$kindCount }
+                                                " $($kindStyle[$kind].Word)"
+                                            }
+                                        }
+                                    }
+                                }
+                                $savedText = try { " (saved $(([datetime]$review.LatestSavedAt).ToString('yyyy-MM-dd HH:mm')))" } catch { '' }
+                                $changeHead = @{ style = @{ textAlign = 'left'; padding = '6px 10px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #e5e7eb' } }
+                                if ($changeDetails.Count -gt 0) {
+                                    New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px'; marginBottom = '8px' } } -Content {
+                                        New-UDElement -Tag 'thead' -Content {
+                                            New-UDElement -Tag 'tr' -Content {
+                                                foreach ($header in 'Setting', "Version $($review.LatestVersion)$savedText", 'This draft', 'From') {
+                                                    New-UDElement -Tag 'th' -Attributes $changeHead -Content { $header }
+                                                }
+                                            }
+                                        }
+                                        New-UDElement -Tag 'tbody' -Content {
+                                            foreach ($change in $changeDetails) {
+                                                $changeCell = { param ($Width) @{ style = @{ width = $Width; padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; wordBreak = 'break-word'; backgroundColor = $kindStyle[$change.Kind].Cell } } }
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    New-UDElement -Tag 'td' -Attributes @{ style = @{ width = '26%'; padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } } -Content {
+                                                        New-UDElement -Tag 'div' -Content { $change.Label }
+                                                        if ($change.Note) {
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ fontSize = '12px'; color = '#6b7280' } } -Content { $change.Note }
+                                                        }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes (& $changeCell '26%') -Content {
+                                                        if ($change.Before) { $change.Before } else { New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af' } } -Content { 'none' } }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes (& $changeCell '26%') -Content {
+                                                        if ($change.After) { New-UDElement -Tag 'b' -Content { $change.After } } else { New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#9ca3af' } } -Content { 'removed' } }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '6px 10px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } } -Content {
+                                                        if ($change.From) {
+                                                            $fromStyle = switch ($change.From) {
+                                                                'Definition' { @{ backgroundColor = '#eef0f3'; color = '#374151' } }
+                                                                'Baseline' { @{ backgroundColor = '#fef3c7'; color = '#92400e' } }
+                                                                default { @{ backgroundColor = '#e8eef6'; color = '#1f3a5f' } }
+                                                            }
+                                                            New-UDElement -Tag 'span' -Attributes @{ style = $fromStyle + @{ borderRadius = '10px'; padding = '2px 9px'; fontSize = '12px'; whiteSpace = 'nowrap' } } -Content { $change.From }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if ($quietDetails.Count -gt 0) {
+                                    $kindWord = @{ Removed = 'removed'; Added = 'stored'; Changed = 'changed' }
+                                    $quietSentences = @(
+                                        foreach ($group in @($quietDetails | Where-Object -Property NoEffect -EQ 'OwnValue' | Group-Object -Property Winner, Kind)) {
+                                            $groupWinner = $group.Group[0].Winner
+                                            $groupKind = $group.Group[0].Kind
+                                            $groupNames = [string[]]@($group.Group.Label)
+                                            if ($groupNames.Count -eq 1) {
+                                                "The own value of $($groupNames[0]) was $($kindWord[$groupKind]), because $groupWinner sets it."
+                                            }
+                                            else {
+                                                "The own values of $(& $joinNames $groupNames) were $($kindWord[$groupKind]), because $groupWinner sets them."
+                                            }
+                                        }
+                                        foreach ($quietDetail in @($quietDetails | Where-Object -Property NoEffect -EQ 'LaterProfile')) {
+                                            "$($quietDetail.From) changed $($quietDetail.Label), but $($quietDetail.Winner) sets the value that applies."
+                                        }
+                                    )
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f8fafc'; border = '1px solid #e5e7eb'; borderRadius = '6px'; padding = '8px 12px'; marginBottom = '8px'; fontSize = '13px'; color = '#4b5563' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600'; marginBottom = '2px' } } -Content { 'Also cleaned up, no effect on the server' }
+                                        foreach ($quietSentence in $quietSentences) {
+                                            New-UDElement -Tag 'div' -Content { $quietSentence }
+                                        }
+                                    }
                                 }
                             }
 
                             $nodeNames = @($review.Configurations | ForEach-Object -Process { [string]$_.ComputerName })
                             & $sectionTitle 'Settings by wizard step'
-                            $settingsIntro = 'Your answers merged with the baseline, environment, and site profiles. The tag after a value names where it comes from.'
+                            $settingsIntro = 'Your answers merged with the baseline and the profiles of the definition. The tag after a value names where it comes from.'
                             if ($nodeNames.Count -eq 1) {
                                 $settingsIntro = "Settings for $($nodeNames[0]). $settingsIntro"
                             }
@@ -651,12 +1149,11 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 Default     = @{ backgroundColor = '#f3f4f6'; color = '#4b5563' }
                                 Node        = @{ backgroundColor = '#e0f2fe'; color = '#075985' }
                                 Baseline    = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
-                                Environment = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
-                                Site        = @{ backgroundColor = '#fef3c7'; color = '#92400e' }
                             }
                             $valueCell = {
                                 param ([string]$Text, [string]$Origin, [int]$Span = 1)
-                                $tagStyle = if ($originStyle.ContainsKey($Origin)) { $originStyle[$Origin] } else { $originStyle['Default'] }
+                                # Any other origin names a profile, such as Environment Prod (plan P33).
+                                $tagStyle = if ($originStyle.ContainsKey($Origin)) { $originStyle[$Origin] } else { $originStyle['Baseline'] }
                                 New-UDElement -Tag 'td' -Attributes @{ colSpan = $Span; style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; wordBreak = 'break-word' } } -Content {
                                     New-UDElement -Tag 'span' -Attributes @{ style = @{ marginRight = '8px' } } -Content { $Text }
                                     if ($Origin) {
@@ -713,9 +1210,77 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         }
                                     }
                                 }
+                                # Step 9 follows card 8 as a full-width card with the custom steps as a table (owner, 2026-12-23: option B).
+                                $stepRows = @($review.CustomSteps)
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ gridColumn = '1 / -1'; border = '1px solid #e5e7eb'; borderRadius = '6px'; overflow = 'hidden'; backgroundColor = '#ffffff' } } -Content {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; backgroundColor = '#f8fafc'; borderBottom = '1px solid #e5e7eb'; padding = '6px 12px' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '10px'; fontWeight = '600' } } -Content {
+                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'inline-flex'; alignItems = 'center'; justifyContent = 'center'; width = '24px'; height = '24px'; borderRadius = '50%'; backgroundColor = '#1e3a5f'; color = '#ffffff'; fontSize = '12px' } } -Content { '9' }
+                                            New-UDElement -Tag 'span' -Content { 'Custom steps' }
+                                        }
+                                        New-UDButton -Text 'Edit' -Variant 'text' -Size 'small' -OnClick {
+                                            $Session:SqlWizardStep[$DefinitionId] = 9
+                                            $Session:SqlWizardErrors[$DefinitionId] = @()
+                                            Sync-UDElement -Id 'wizardBody'
+                                        }
+                                    }
+                                    if ($stepRows.Count -eq 0) {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '8px 12px'; fontSize = '14px'; color = '#475569' } } -Content { 'No custom steps; the package runs the built-in steps only.' }
+                                    }
+                                    else {
+                                        $stepHead = @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #f1f5f9' } }
+                                        $kindTag = @{
+                                            Added   = @{ Text = 'added'; Border = '#93c5fd'; Color = '#1d4ed8' }
+                                            Changed = @{ Text = 'changed'; Border = '#fcd34d'; Color = '#92400e' }
+                                        }
+                                        New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px' } } -Content {
+                                            New-UDElement -Tag 'thead' -Content {
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    foreach ($header in 'Phase', 'Step', 'Version', 'Mode', 'Parameters', 'Owner team') {
+                                                        New-UDElement -Tag 'th' -Attributes $stepHead -Content { $header }
+                                                    }
+                                                }
+                                            }
+                                            New-UDElement -Tag 'tbody' -Content {
+                                                foreach ($stepRow in $stepRows) {
+                                                    $removed = $stepRow.Kind -eq 'Removed'
+                                                    $stepCell = @{ style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top'; textDecoration = $(if ($removed) { 'line-through' } else { 'none' }); color = $(if ($removed) { '#991b1b' } else { '#111827' }) } }
+                                                    New-UDElement -Tag 'tr' -Content {
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { "$($stepRow.Phase) $($stepRow.Order)" }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content {
+                                                            New-UDElement -Tag 'b' -Content { $stepRow.Name }
+                                                            if ($review.LatestVersion -gt 0 -and $kindTag.ContainsKey([string]$stepRow.Kind)) {
+                                                                $tagStyle = $kindTag[[string]$stepRow.Kind]
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ marginLeft = '8px'; border = "1px solid $($tagStyle.Border)"; color = $tagStyle.Color; borderRadius = '10px'; padding = '0 8px'; fontSize = '12px'; fontWeight = '400' } } -Content { $tagStyle.Text }
+                                                            }
+                                                        }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($removed) { $stepRow.BeforeVersion } else { $stepRow.Version }) }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($removed) { $stepRow.BeforeMode } else { $stepRow.Mode }) }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content {
+                                                            $parameterIndex = 0
+                                                            foreach ($stepParameter in @($stepRow.Parameters)) {
+                                                                if ($parameterIndex++ -gt 0) { ', ' }
+                                                                "$($stepParameter.Name): "
+                                                                $shownValue = if ($removed) { $stepParameter.Before } else { $stepParameter.Value }
+                                                                if (-not $removed -and $stepParameter.Missing) {
+                                                                    New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#b91c1c' } } -Content { 'empty' }
+                                                                }
+                                                                else {
+                                                                    $(if ($shownValue) { $shownValue } else { 'default' })
+                                                                }
+                                                            }
+                                                            if (@($stepRow.Parameters).Count -eq 0) { 'none' }
+                                                        }
+                                                        New-UDElement -Tag 'td' -Attributes $stepCell -Content { $(if ($stepRow.Mode -eq 'Handoff' -and -not $removed) { "$($stepRow.OwnerTeam) · request" } else { $stepRow.OwnerTeam }) }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
-                            & $infoBox $(if ($review.Errors.Count -gt 0) { 'Errors block saving and generating. Warnings are allowed.' } else { 'No blocking errors; warnings are allowed. Continue to Generate to save the version and build the package.' })
+                            & $infoBox $(if ($review.Errors.Count -gt 0 -or $violations.Count -gt 0) { 'Errors and policy violations block saving and generating. Warnings are allowed.' } else { 'No blocking errors; warnings are allowed. Continue to Generate to save the version and build the package.' })
                         }
                         11 {
                             New-UDTypography -Text '11  Generate' -Variant 'h6' -GutterBottom
@@ -736,6 +1301,10 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             if ($review.Errors.Count -gt 0) {
                                 New-UDAlert -Severity 'warning' -Text "The draft has $($review.Errors.Count) error(s); fix them on step 10 before saving."
                             }
+                            $violationCount = @($review.Violations).Count
+                            if ($violationCount -gt 0) {
+                                New-UDAlert -Severity 'error' -Text "The draft breaks $violationCount policy rule(s); step 10 lists them. Saving and generating stay blocked until they are fixed."
+                            }
                             New-UDStack -Direction 'row' -Spacing 2 -Children {
                                 if ($isAuthor -and $review.HasChanges) {
                                     New-UDButton -Text "Save as version $($latestVersion + 1)" -Variant 'contained' -Disabled:(-not $review.CanSave) -ShowLoading -OnClick {
@@ -751,13 +1320,18 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                                 if ($isAuthor -and $latestVersion -gt 0) {
                                     $packaged = @($packages | Where-Object -FilterScript { $_.Version -eq $latestVersion -and $_.Exists }).Count -gt 0
-                                    New-UDButton -Text $(if ($packaged) { "Generate package v$latestVersion again" } else { "Generate package v$latestVersion" }) -Variant $(if ($review.HasChanges) { 'outlined' } else { 'contained' }) -ShowLoading -OnClick {
+                                    # Without changes the draft is the latest version, so its violations are the version's (plan P34).
+                                    New-UDButton -Text $(if ($packaged) { "Generate package v$latestVersion again" } else { "Generate package v$latestVersion" }) -Variant $(if ($review.HasChanges) { 'outlined' } else { 'contained' }) -Disabled:(-not $review.HasChanges -and $violationCount -gt 0) -ShowLoading -OnClick {
                                         try {
                                             $package = New-SqlWizardAppPackage -DefinitionId $DefinitionId -Version $latestVersion -Confirm:$false
                                             Show-UDToast -Message "Package $(Split-Path -Path $package.FilePath -Leaf) is ready."
                                         }
                                         catch {
                                             $details = @($_.Exception.Data['ValidationErrors'] | Where-Object -FilterScript { $_ } | ForEach-Object -Process { "step $($_.Step) $($_.Field): $($_.Message)" }) -join ' '
+                                            if ($_.Exception.Data['PolicyViolations']) {
+                                                # The message already names the first violations.
+                                                $details = ''
+                                            }
                                             Show-UDToast -Message "$($_.Exception.Message) $details" -Duration 15000
                                         }
                                         Sync-UDElement -Id 'wizardBody'
@@ -847,12 +1421,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         1 {
                             New-UDCard -Content {
                                 New-UDTypography -Text 'Profile layers applied' -Variant 'subtitle1' -Style @{ fontWeight = '600'; marginBottom = '8px' }
-                                foreach ($layer in @(
-                                        @{ Name = 'Global baseline'; Note = 'company standards' }
-                                        @{ Name = $(if ($state.Definition.EnvironmentName) { $state.Definition.EnvironmentName } else { 'No environment' }); Note = 'environment profile' }
-                                        @{ Name = 'No site'; Note = 'site and domain profile' }
-                                        @{ Name = $state.Definition.Name; Note = 'this definition' }
-                                    )) {
+                                $appliedLayers = @(
+                                    @{ Name = 'Global baseline'; Note = 'company standards' }
+                                    foreach ($chosenProfile in @($state.Layers.Profiles)) {
+                                        @{ Name = $chosenProfile.ProfileName; Note = "profile of the layer $($chosenProfile.LayerName)" }
+                                    }
+                                    @{ Name = $state.Definition.Name; Note = 'this definition' }
+                                )
+                                foreach ($layer in $appliedLayers) {
                                     New-UDElement -Tag 'div' -Attributes @{ style = @{ backgroundColor = '#f9fafb'; border = '1px solid #e5e7eb'; borderRadius = '4px'; padding = '8px 12px'; marginBottom = '8px' } } -Content {
                                         New-UDTypography -Text $layer.Name -Variant 'body2' -Style @{ fontWeight = '600' }
                                         New-UDTypography -Text $layer.Note -Variant 'caption' -Sx @{ color = 'text.secondary' }
@@ -939,7 +1515,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 $previous = @($wizardSteps | Where-Object -FilterScript { $_.Ready -and $_.Number -lt $current } | Select-Object -Last 1).Number
                 New-UDButton -Text 'Back' -Variant 'outlined' -Disabled:(-not $previous) -OnClick {
                     if ($savesInput) {
-                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $previous -Confirm:$false
+                        $null = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds -CustomStep $customStepFields) -CurrentStep $previous -Confirm:$false
                     }
                     $Session:SqlWizardStep[$DefinitionId] = $previous
                     $Session:SqlWizardErrors[$DefinitionId] = @()
@@ -952,7 +1528,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                 New-UDStack -Direction 'row' -Spacing 2 -Children {
                     if ($savesInput) {
                         New-UDButton -Text 'Save draft' -Variant 'outlined' -OnClick {
-                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -CurrentStep $current -Confirm:$false
+                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds -CustomStep $customStepFields) -CurrentStep $current -Confirm:$false
                             $Session:SqlWizardErrors[$DefinitionId] = @($result.Errors)
                             Show-UDToast -Message $(if ($result.Valid) { 'Draft saved.' } else { "Draft saved; step $current has $(@($result.Errors).Count) problem(s) to fix." })
                             Sync-UDElement -Id 'wizardBody'
@@ -974,7 +1550,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 return
                             }
 
-                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters) -NextStep $next -Confirm:$false
+                            $result = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds -CustomStep $customStepFields) -NextStep $next -Confirm:$false
                             if ($result.Valid) {
                                 $Session:SqlWizardStep[$DefinitionId] = $next
                                 $Session:SqlWizardErrors[$DefinitionId] = @()

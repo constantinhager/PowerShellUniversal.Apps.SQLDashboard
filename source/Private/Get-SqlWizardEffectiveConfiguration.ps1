@@ -5,8 +5,9 @@ function Get-SqlWizardEffectiveConfiguration {
 
     .DESCRIPTION
         Reads a saved definition version with the caller's customer check,
-        then the baseline profile and, when the definition uses a site
-        profile, that site profile and its environment profile. It merges the
+        together with the baseline and the chosen profiles as they were when
+        the version was saved, so later profile changes never change the
+        package of a version (phase 2 plan P33). It merges the
         layers for each node with Merge-SqlWizardConfiguration and returns one
         effective configuration per node, in install order, with the origin of
         every setting. A version the caller cannot read returns nothing.
@@ -44,15 +45,14 @@ function Get-SqlWizardEffectiveConfiguration {
         return
     }
 
-    $layers = Get-SqlWizardProfileLayer -Context $Context -DefinitionId $version.DefinitionId
+    # The baseline and profiles as they were when the version was saved (phase 2 plan P33).
+    $layers = $version.Layers
     foreach ($node in $version.Nodes) {
         $mergeParameters = @{
-            Baseline    = $layers.Baseline
-            Environment = $layers.Environment
-            Site        = $layers.Site
-            Definition  = $version.Answers
-            Node        = $node
-            MediaMode   = $layers.MediaMode
+            Baseline     = $layers.Baseline
+            ProfileLayer = $layers.Profiles
+            Definition   = $version.Answers
+            Node         = $node
         }
         Merge-SqlWizardConfiguration @mergeParameters
     }

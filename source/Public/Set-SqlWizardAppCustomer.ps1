@@ -1,7 +1,7 @@
 function Set-SqlWizardAppCustomer {
     <#
     .SYNOPSIS
-        Maps a customer's Reader or Author role to another identity group, for the admin page.
+        Maps a customer's Reader, Author, Admin, or StepMaintainer role to another identity group, for the admin page.
 
     .DESCRIPTION
         Called from the customer admin page by a signed-in PSU Administrator;
@@ -13,7 +13,10 @@ function Set-SqlWizardAppCustomer {
         replaced get their old claim back, so nothing is left half done. For
         a deactivated customer only the record changes; reactivating creates
         the roles with the new group. A group equal to the current one is
-        left alone.
+        left alone. An Admin group for a customer without an Admin role
+        adds the role <Customer>-Admin (plan P30), and a step maintainer
+        group for a customer without that role adds
+        <Customer>-StepMaintainer (plan P35); both need an active customer.
 
     .PARAMETER Id
         ID of the customer, as Get-SqlWizardAppCustomer returns it.
@@ -23,6 +26,14 @@ function Set-SqlWizardAppCustomer {
 
     .PARAMETER AuthorGroup
         New identity group of the <Customer>-Author role, as DOMAIN\Group or SID.
+
+    .PARAMETER AdminGroup
+        Identity group of the optional <Customer>-Admin role, as DOMAIN\Group
+        or SID. Adds the role when the customer has none yet.
+
+    .PARAMETER StepMaintainerGroup
+        Identity group of the optional <Customer>-StepMaintainer role, as
+        DOMAIN\Group or SID. Adds the role when the customer has none yet.
 
     .EXAMPLE
         Set-SqlWizardAppCustomer -Id $customer.Id -ReaderGroup 'CONTOSO\SQL-Readers'
@@ -46,7 +57,15 @@ function Set-SqlWizardAppCustomer {
 
         [Parameter()]
         [string]
-        $AuthorGroup
+        $AuthorGroup,
+
+        [Parameter()]
+        [string]
+        $AdminGroup,
+
+        [Parameter()]
+        [string]
+        $StepMaintainerGroup
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
@@ -59,7 +78,7 @@ function Set-SqlWizardAppCustomer {
         throw [System.Management.Automation.ItemNotFoundException]::new("Customer '$Id' was not found.")
     }
 
-    $requested = foreach ($entry in @(@{ Permission = 'Read'; Suffix = 'Reader'; Name = 'ReaderGroup'; Group = $ReaderGroup }, @{ Permission = 'Author'; Suffix = 'Author'; Name = 'AuthorGroup'; Group = $AuthorGroup })) {
+    $requested = foreach ($entry in @(@{ Permission = 'Read'; Suffix = 'Reader'; Name = 'ReaderGroup'; Group = $ReaderGroup }, @{ Permission = 'Author'; Suffix = 'Author'; Name = 'AuthorGroup'; Group = $AuthorGroup }, @{ Permission = 'Admin'; Suffix = 'Admin'; Name = 'AdminGroup'; Group = $AdminGroup }, @{ Permission = 'StepMaintainer'; Suffix = 'StepMaintainer'; Name = 'StepMaintainerGroup'; Group = $StepMaintainerGroup })) {
         if ($PSBoundParameters.ContainsKey($entry.Name)) {
             if ([string]::IsNullOrWhiteSpace($entry.Group)) {
                 throw [System.ArgumentException]::new("Enter the identity group of the $($entry.Suffix) role.")
@@ -68,24 +87,38 @@ function Set-SqlWizardAppCustomer {
         }
     }
     if (-not $requested) {
-        throw [System.ArgumentException]::new('Enter the new Reader group, the new Author group, or both.')
+        throw [System.ArgumentException]::new('Enter a new Reader, Author, Admin, or step maintainer group.')
     }
 
     # Resolve every new group before the first PSU role is touched.
     $customerRoles = @(Get-SqlWizardCustomerRole -Context $context -CustomerId $Id -IncludeDeactivated)
     $changes = foreach ($entry in $requested) {
         $customerRole = $customerRoles | Where-Object -Property Permission -EQ $entry.Permission | Select-Object -First 1
-        if (-not $customerRole) {
-            throw [System.InvalidOperationException]::new("Customer $($customer.Name) has no $($entry.Suffix) role.")
-        }
         $newGroup = $entry.Group.Trim()
-        if ($newGroup -eq $customerRole.IdentityGroup) {
+        $isNew = $false
+        if (-not $customerRole) {
+            # Only the optional roles can be added later.
+            if ($entry.Permission -notin 'Admin', 'StepMaintainer') {
+                throw [System.InvalidOperationException]::new("Customer $($customer.Name) has no $($entry.Suffix) role.")
+            }
+            if ($customer.Status -ne 'Active') {
+                throw [System.InvalidOperationException]::new("Customer $($customer.Name) is deactivated. Reactivate it before you add its $($entry.Suffix) role.")
+            }
+            $roleName = "$($customer.Name)-$($entry.Suffix)"
+            if (Get-PSURole -Name $roleName -ErrorAction SilentlyContinue) {
+                throw [System.InvalidOperationException]::new("The PSU role $roleName exists already. Remove it in PSU, then add the $($entry.Suffix) group again.")
+            }
+            $customerRole = [pscustomobject]@{ Id = $null; RoleName = $roleName; Permission = $entry.Permission; IdentityGroup = '' }
+            $isNew = $true
+        }
+        elseif ($newGroup -eq $customerRole.IdentityGroup) {
             continue
         }
         [pscustomobject]@{
             Role     = $customerRole
             NewGroup = $newGroup
             Claim    = Resolve-SqlWizardGroupClaim -IdentityGroup $newGroup
+            IsNew    = $isNew
         }
     }
 
@@ -100,13 +133,19 @@ function Set-SqlWizardAppCustomer {
 
     # Each replaced PSU role with what it takes to create it again as it was.
     $replaced = [System.Collections.Generic.List[object]]::new()
+    $existingChanges = @($changes | Where-Object -Property IsNew -EQ $false)
+    $newRoles = @($changes | Where-Object -Property IsNew -EQ $true)
+    $createdRoleNames = [System.Collections.Generic.List[string]]::new()
     try {
+        foreach ($change in $newRoles) {
+            $null = New-PSURole -Name $change.Role.RoleName -Description (Get-SqlWizardRoleDescription -Permission $change.Role.Permission -CustomerName $customer.Name) -ClaimType $change.Claim.ClaimType -ClaimValue $change.Claim.ClaimValue
+            $createdRoleNames.Add($change.Role.RoleName)
+        }
         if ($customer.Status -eq 'Active') {
-            foreach ($change in $changes) {
+            foreach ($change in $existingChanges) {
                 $roleName = $change.Role.RoleName
                 $oldRole = Get-PSURole -Name $roleName -ErrorAction SilentlyContinue
-                $verb = if ($change.Role.Permission -eq 'Author') { 'run the wizard and generate packages for' } else { 'view the definitions and packages of' }
-                $description = if ($oldRole -and $oldRole.Description) { [string]$oldRole.Description } else { "SQL Server install wizard: $verb customer $($customer.Name)." }
+                $description = if ($oldRole -and $oldRole.Description) { [string]$oldRole.Description } else { Get-SqlWizardRoleDescription -Permission $change.Role.Permission -CustomerName $customer.Name }
                 if ($oldRole) {
                     Remove-PSURole -Id $oldRole.Id -ErrorAction Stop
                 }
@@ -114,12 +153,22 @@ function Set-SqlWizardAppCustomer {
                 $null = New-PSURole -Name $roleName -Description $description -ClaimType $change.Claim.ClaimType -ClaimValue $change.Claim.ClaimValue
             }
         }
-        foreach ($change in $changes) {
+        foreach ($change in $existingChanges) {
             $null = Set-SqlWizardCustomerRole -Context $context -Id $change.Role.Id -IdentityGroup $change.NewGroup -Confirm:$false
+        }
+        # The new role's record comes last, so a failure leaves no record to take back.
+        foreach ($change in $newRoles) {
+            $null = Add-SqlWizardCustomerRole -Context $context -CustomerId $Id -RoleName $change.Role.RoleName -Permission $change.Role.Permission -IdentityGroup $change.NewGroup
         }
     }
     catch {
         $failure = $_
+        foreach ($roleName in $createdRoleNames) {
+            $created = Get-PSURole -Name $roleName -ErrorAction SilentlyContinue
+            if ($created) {
+                Remove-PSURole -Id $created.Id -ErrorAction Continue
+            }
+        }
         $restored = 0
         foreach ($entry in $replaced) {
             try {
@@ -142,7 +191,7 @@ function Set-SqlWizardAppCustomer {
                 Write-PSFMessage -Level Warning -Message "The PSU role $($entry.RoleName) of customer $($customer.Name) could not be restored to $($entry.OldGroup): $($_.Exception.Message)" -Tag 'Customer', 'Audit' -Data @{ CustomerId = $Id; RoleName = $entry.RoleName; UserName = $context.UserName }
             }
         }
-        foreach ($change in $changes) {
+        foreach ($change in $existingChanges) {
             # A record already changed goes back too.
             try {
                 $null = Set-SqlWizardCustomerRole -Context $context -Id $change.Role.Id -IdentityGroup $change.Role.IdentityGroup -Confirm:$false

@@ -24,7 +24,8 @@ function Add-SqlWizardCustomerRole {
 
     .PARAMETER Permission
         Permission the role grants: Read to view and download, Author to also
-        create, save, clone, and generate.
+        create, save, clone, and generate, Admin to also change the
+        customer's profiles (plan P30).
 
     .PARAMETER IdentityGroup
         Identity group the PSU role is mapped to, for example an AD group name,
@@ -57,7 +58,7 @@ function Add-SqlWizardCustomerRole {
         $RoleName,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Read', 'Author')]
+        [ValidateSet('Read', 'Author', 'Admin', 'StepMaintainer')]
         [string]
         $Permission,
 

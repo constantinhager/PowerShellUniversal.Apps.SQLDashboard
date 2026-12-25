@@ -9,7 +9,7 @@ New-UDPage -Name 'Start' -Url '/' -Content {
             }
             New-UDButton -Text '+ New definition' -Variant 'contained' -Disabled:($authorCustomers.Count -eq 0) -OnClick {
                 Show-UDModal -Header { New-UDTypography -Text 'New install definition' -Variant 'h6' } -Content {
-                    New-UDSelect -Id 'newDefinitionCustomer' -Label 'Customer' -FullWidth -DefaultValue $(if ($authorCustomers.Count -eq 1) { $authorCustomers[0].Id }) -Option {
+                    New-UDSelect -Id 'newDefinitionCustomer' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $(if ($authorCustomers.Count -eq 1) { $authorCustomers[0].Id }) -Option {
                         foreach ($customer in $authorCustomers) {
                             New-UDSelectOption -Name $customer.Name -Value $customer.Id
                         }

@@ -870,5 +870,6 @@ Phase 1 is accepted when the specification's criteria below pass on LAB:
 ## See also
 
 - [SQL Install Wizard specification](../spec/sql-install-wizard-spec.md)
+- [Phase 2 plan: extend](phase-2-extend-plan.md)
 - [Sampler](https://github.com/gaelcolas/Sampler)
 - [dbatools `Install-DbaInstance`](https://dbatools.io/Install-DbaInstance/)

@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -30,6 +30,15 @@ BeforeAll {
                 param ($Context)
                 Get-SqlWizardCustomer -Context $Context -IncludeDeactivated | Where-Object -Property Status -EQ 'Deactivated'
             }).Count
+        # Profile names and settings, so a rename or a changed setting shows too.
+        $state['Profiles'] = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
+            param ($Context)
+            @(Get-SqlWizardProfileLayer -Context $Context | ForEach-Object -Process { "$($_.Name)@$($_.Position)"; foreach ($profileItem in $_.Profiles) { "$($profileItem.Name)=$($profileItem.Settings | ConvertTo-Json -Compress)" } }) -join ';'
+        }
+        $state['Baseline'] = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin } -ScriptBlock {
+            param ($Context)
+            (Get-SqlWizardBaselineProfile -Context $Context).Settings | ConvertTo-Json -Compress
+        }
         # As JSON, so two states compare as one string.
         $state | ConvertTo-Json -Compress
     }
@@ -60,20 +69,44 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $Roles = @('SqlWizard-User', 'Contoso-Author')
         $null = New-SqlWizardAppPackage -DefinitionId $script:version.DefinitionId -Confirm:$false
         $null = Save-SqlWizardAppDraft -DefinitionId $script:version.DefinitionId -Step 8 -Value @{ maxDop = '2' } -CurrentStep 8 -Confirm:$false
+        # Contoso also holds the layer Environment with the profile Prod and the empty layer Spare, which only an Administrator or Contoso's Admin role may change.
+        $User = 'admin'
+        $Roles = @('Administrator')
+        $layerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Environment' -Confirm:$false).Id
+        $emptyLayerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Spare' -Confirm:$false).Id
+        $profileId = (New-SqlWizardAppProfile -LayerId $layerId -Name 'Prod' -Confirm:$false).Id
 
         $script:ids = @{
             CustomerId   = $script:data.ContosoId
             DefinitionId = $script:version.DefinitionId
+            ProfileId    = $profileId
+            LayerId      = $layerId
+            EmptyLayerId = $emptyLayerId
         }
         $script:unknownIds = @{
             CustomerId   = [guid]::NewGuid().ToString()
             DefinitionId = [guid]::NewGuid().ToString()
+            ProfileId    = [guid]::NewGuid().ToString()
+            LayerId      = [guid]::NewGuid().ToString()
+            EmptyLayerId = [guid]::NewGuid().ToString()
+        }
+
+        # Commands that change a customer's profiles: they need the customer's Admin role (plan P30).
+        $script:profileCommands = [ordered]@{
+            'New-SqlWizardAppProfile'        = { param ($Ids) New-SqlWizardAppProfile -LayerId $Ids.LayerId -Name 'Intruder' -Confirm:$false }
+            'Set-SqlWizardAppProfile'        = { param ($Ids) Set-SqlWizardAppProfile -Id $Ids.ProfileId -Name 'Renamed' -Confirm:$false }
+            'Set-SqlWizardAppProfileSetting' = { param ($Ids) Set-SqlWizardAppProfileSetting -Kind Profile -Id $Ids.ProfileId -Name 'maxDop' -Value '4' -Confirm:$false }
+            'New-SqlWizardAppProfileLayer'    = { param ($Ids) New-SqlWizardAppProfileLayer -CustomerId $Ids.CustomerId -Name 'Intruder' -Confirm:$false }
+            'Set-SqlWizardAppProfileLayer'    = { param ($Ids) Set-SqlWizardAppProfileLayer -Id $Ids.LayerId -Move Down -Confirm:$false }
+            'Remove-SqlWizardAppProfileLayer' = { param ($Ids) Remove-SqlWizardAppProfileLayer -Id $Ids.EmptyLayerId -Confirm:$false }
+            'Remove-SqlWizardAppProfile'      = { param ($Ids) Remove-SqlWizardAppProfile -Id $Ids.ProfileId -Confirm:$false }
         }
 
         # Commands that read or change customer data, with a call that takes the IDs to use.
         $script:readCommands = [ordered]@{
             'Get-SqlWizardAppDraft'   = { param ($Ids) Get-SqlWizardAppDraft -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppReview'  = { param ($Ids) Get-SqlWizardAppReview -DefinitionId $Ids.DefinitionId }
+            'Get-SqlWizardAppStepChoice' = { param ($Ids) Get-SqlWizardAppStepChoice -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppPackage' = { param ($Ids) Get-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -IncludeContent }
         }
         $script:writeCommands = [ordered]@{
@@ -82,6 +115,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Save-SqlWizardAppVersion'   = { param ($Ids) Save-SqlWizardAppVersion -DefinitionId $Ids.DefinitionId -Confirm:$false }
             'New-SqlWizardAppPackage'    = { param ($Ids) New-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -Version 1 -Confirm:$false }
             'Copy-SqlWizardAppDefinition' = { param ($Ids) Copy-SqlWizardAppDefinition -DefinitionId $Ids.DefinitionId -Name 'SQL-CLONED' -Confirm:$false }
+            'Remove-SqlWizardAppProfileOverride' = { param ($Ids) Remove-SqlWizardAppProfileOverride -DefinitionId $Ids.DefinitionId -Confirm:$false }
         }
         $script:adminCommands = [ordered]@{
             'New-SqlWizardAppCustomer'     = { param ($Ids) New-SqlWizardAppCustomer -Name 'Intruder' -ReaderGroup 'BUILTIN\Users' -AuthorGroup 'BUILTIN\Administrators' -Confirm:$false }
@@ -93,9 +127,24 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppSsmsVersion'         = { param ($Ids) Set-SqlWizardAppSsmsVersion -Version '22.13.2' -Confirm:$false }
             'Set-SqlWizardAppSsmsLayout'          = { param ($Ids) Set-SqlWizardAppSsmsLayout -CustomerId $Ids.CustomerId -Path '\\fs\media\SSMS' -Confirm:$false }
             'Get-SqlWizardAppSsmsLayoutScript'    = { param ($Ids) Get-SqlWizardAppSsmsLayoutScript -CustomerId $Ids.CustomerId }
+            # The step library is the MSP's (plan P18); a customer's steps change only for its step maintainers (P35), whose own tests cover them.
+            'Get-SqlWizardAppStepLibrary'         = { param ($Ids) Get-SqlWizardAppStepLibrary }
+            'Get-SqlWizardAppStepSource'          = { param ($Ids) Get-SqlWizardAppStepSource }
+            'Add-SqlWizardAppStepSource'          = { param ($Ids) Add-SqlWizardAppStepSource -Name 'Intruder' -Kind Folder -Location 'D:\Steps' -Confirm:$false }
+            'Remove-SqlWizardAppStepSource'       = { param ($Ids) Remove-SqlWizardAppStepSource -Id $Ids.CustomerId -Confirm:$false }
+            'Find-SqlWizardAppStepModule'         = { param ($Ids) Find-SqlWizardAppStepModule -SourceId $Ids.CustomerId }
+            'Import-SqlWizardAppStepModule'       = { param ($Ids) Import-SqlWizardAppStepModule -SourceId $Ids.CustomerId -ModuleName 'SqlInstallSteps.Intruder' -Version '1.0.0' -Confirm:$false }
+            'Set-SqlWizardAppStepModuleStatus'    = { param ($Ids) Set-SqlWizardAppStepModuleStatus -ModuleVersionId $Ids.CustomerId -Status Retired -Confirm:$false }
+            'Set-SqlWizardAppCustomerStep'        = { param ($Ids) Set-SqlWizardAppCustomerStep -CustomerId $Ids.CustomerId -StepVersionId $Ids.DefinitionId -State Enabled -Confirm:$false }
+            'Get-SqlWizardAppStepReadme'          = { param ($Ids) Get-SqlWizardAppStepReadme -StepVersionId $Ids.DefinitionId }
         }
         # Commands without customer data: they read reference data, the page, a node, AD, the tool archives, or the required SSMS version, never a customer's records.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion'
+        # The setting catalog and the baseline profile hold no customer data either, and the Show functions
+        # only draw what the page passes them; their buttons call Set-SqlWizardAppProfileSetting, covered above.
+        # Get-SqlWizardAppProfileEditorInput and Get-SqlWizardAppProfileEditorPolicy read the fields of the page only, and
+        # Show-SqlWizardAppPolicyRule and Show-SqlWizardAppPolicyRuleAdder draw the rules the page passes them; Show-SqlWizardAppStepImportResult
+        # and Show-SqlWizardAppStepDetail draw an import result and a library step the page passes them.
+        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail'
     }
 
     BeforeEach {
@@ -113,7 +162,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition') + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor') + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -131,6 +180,39 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppDefinition | Should -BeNullOrEmpty
             Get-SqlWizardAppDefinition -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
             Get-SqlWizardAppDefinition -Id $script:ids.DefinitionId | Should -BeNullOrEmpty
+            Get-SqlWizardAppProfileLayer | Should -BeNullOrEmpty
+            Get-SqlWizardAppProfileLayer -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+        }
+
+        It 'Gets the same error from the profile editor for a Contoso profile as for an unknown one' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+
+            $unknownError = { Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:unknownIds.ProfileId } | Should -Throw -PassThru
+            { Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.ProfileId } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+        }
+
+        It 'Cannot save the editor of a Contoso profile, and nothing changes' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $before = & $script:getState
+
+            $unknownError = { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:unknownIds.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -PassThru
+            { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+
+            & $script:getState | Should -BeExactly $before
+        }
+
+        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile') {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $command = $script:profileCommands[$_]
+            $before = & $script:getState
+
+            $unknownError = { & $command $script:unknownIds } | Should -Throw -PassThru
+            { & $command $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
+
+            & $script:getState | Should -BeExactly $before
         }
 
         It 'Gets the same error from <_> for a Contoso definition as for an unknown one' -ForEach @('Get-SqlWizardAppDraft', 'Get-SqlWizardAppReview', 'Get-SqlWizardAppPackage') {
@@ -142,7 +224,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             { & $command $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
         }
 
-        It 'Cannot use <_> on Contoso, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition') {
+        It 'Cannot use <_> on Contoso, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition', 'Remove-SqlWizardAppProfileOverride') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:writeCommands[$_]
@@ -170,7 +252,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             @(Get-SqlWizardAppPackage -DefinitionId $script:ids.DefinitionId).Count | Should -Be 1
         }
 
-        It 'Cannot use <_>, gets UnauthorizedAccessException, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition') {
+        It 'Cannot use <_>, gets UnauthorizedAccessException, and changes nothing' -ForEach @('New-SqlWizardAppDefinition', 'Save-SqlWizardAppDraft', 'Save-SqlWizardAppVersion', 'New-SqlWizardAppPackage', 'Copy-SqlWizardAppDefinition', 'Remove-SqlWizardAppProfileOverride') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $before = & $script:getState
@@ -181,9 +263,56 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         }
     }
 
+    Context 'Contoso members without the Admin role' {
+        It '<User> sees the Contoso profile without the right to change it' -ForEach @(
+            @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+            @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+        ) {
+            $layers = @(Get-SqlWizardAppProfileLayer)
+            $layers[0].Profiles.Name | Should -Be @('Prod')
+            $layers[0].CanEdit | Should -BeFalse
+            (Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.ProfileId).CanEdit | Should -BeFalse
+        }
+
+        It '<User> cannot save the editor of the Contoso profile, and nothing changes' -ForEach @(
+            @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+            @{ User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+        ) {
+            $before = & $script:getState
+
+            { Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.ProfileId -Values @{ maxDop = '4' } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+        }
+
+        It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(
+            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile') {
+                @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+                @{ Command = $command; User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
+            }
+        ) {
+            $before = & $script:getState
+
+            { & $script:profileCommands[$Command] $script:ids } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+        }
+
+        It '<User> cannot change the baseline profile' -ForEach @(
+            @{ User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
+            @{ User = 'dave'; Roles = @('SqlWizard-User') }
+        ) {
+            $before = & $script:getState
+
+            { Set-SqlWizardAppProfileSetting -Kind Baseline -Name 'tcpPort' -Value '1500' -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            & $script:getState | Should -BeExactly $before
+        }
+    }
+
     Context 'Users without the Administrator role' {
         It '<User> cannot use <Command>, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion', 'Save-SqlWizardAppToolArchive') {
+            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion', 'Save-SqlWizardAppToolArchive', 'Get-SqlWizardAppStepLibrary', 'Get-SqlWizardAppStepSource', 'Add-SqlWizardAppStepSource', 'Remove-SqlWizardAppStepSource', 'Find-SqlWizardAppStepModule', 'Import-SqlWizardAppStepModule', 'Set-SqlWizardAppStepModuleStatus', 'Set-SqlWizardAppCustomerStep', 'Get-SqlWizardAppStepReadme') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'dave'; Roles = @('SqlWizard-User') }
             }

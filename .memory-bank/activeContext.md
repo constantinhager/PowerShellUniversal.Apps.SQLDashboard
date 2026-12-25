@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-18
+last-verified: 2026-12-23
 owner: active-agent
 source: repository evidence
 ---
@@ -8,6 +8,252 @@ source: repository evidence
 # Active context
 
 ## Current focus
+
+2026-12-25: WP14 designed with mockups (scratchpad mock6: owner teams card, profile modes card, steps 4/9 read-only mode, step 10 requests card, requests.md + Request-AD.ps1 + run console). Owner took all recommendations: owner team names now on Customer > Profiles, roles in WP15 (P42); any profile of any layer sets modes, later layer wins, baseline Execute (P43); profile mode wins over step 9, read-only with origin (P44); prerequisites stage covers Verify/Handoff steps of Validate and PreInstall, later ones wait in place (P45). P46 (mine, owner informed): GmsaAccount built-in (LDAP test, AD module on run host for Execute, setting gMSA OU), Spn 2.0.0 moves to PreInstall with LDAP test, requests.md + Request-<Team>.ps1 plain commands (custom steps: RequestTemplate + optional Request.ps1 template, text substitution only), access denied names Handoff. Slice 1 = app side (migration 0013 OwnerTeam + Profile.ExecutionModes, cards, version copy, step 9 lock); slice 2 = built-in steps, package requests, prerequisites stage, -CheckOnly, LAB.
+
+2026-12-23: WP13 slice 1 built (step 9 layout A with tick, mode, typed parameters, Use <version> banner; checks P39/P40 with cycle; version pins StepSelection rows; step 10 custom step table). Accepted on LAB 2026-12-23 (step 10 layout: option B, full-width card 9). Slice 2 built and WP13 accepted on LAB 2026-12-23 (WP8-Gmsa-v6). Next: WP14 (execution modes per owner team and environment, requests.md and scripts per owner team, prerequisites stage, -CheckOnly) (generator copies pinned steps from the cache with hash check, orchestrator passes Parameters, Verify/Handoff, FirstNode/Cluster, DependsOn, RequiresReboot; LAB run twice).
+
+2026-12-23: WP12 accepted on LAB (import of SqlInstallSteps.Lab without restart, Customer > Steps works). Next: WP13 (wizard step 9 picks enabled steps, generator copies pinned step versions, orchestrator runs them). Earlier: WP12 slice 2 (pages and role) built, 2045 tests. Mockups chosen
+1 (Step library as one page: Sources, Find versions dialog, Imported step
+modules), 3 (import result modal), 5 (Customer > Steps cards with upgrade
+banner), 6 (optional Step maintainer group on the customers page). Migration
+0011 allows CustomerRole.Permission StepMaintainer; Get-SqlWizardCustomerAccess
+-StepMaintained (StepMaintainer counts as Read otherwise); Get-SqlWizardCustomer
+CanMaintainSteps; Set-SqlWizardStepModuleStatus (Retire refused while a latest
+definition version uses a step, Take back = Deprecated); Get-SqlWizardStepReadme;
+library UsedBy (per customer) and EnabledFor (admin). Public wrappers
+*-SqlWizardAppStep*, Set-SqlWizardAppCustomerStep, Show-SqlWizardAppStepImportResult,
+Show-SqlWizardAppStepDetail (README as text in a pre). Pages 14-StepLibrary
+(/step-library, Administrator) and 31-Steps (/steps, shown when a customer
+CanMaintainSteps). Pitfall: an apostrophe in a single-quoted page string
+breaks the whole page parse. Next: commit, deploy, owner imports
+SqlInstallSteps.Lab 1.0.0 on the page (criterion 6) and tries Customer > Steps.
+2026-12-23: WP12 slice 1 (engine) built, 1914 tests. Owner's answers:
+StepMaintainer is a separate role that also reads (P35); a new version is
+off until a maintainer enables it (P36); the sample ships enabled-able as
+SqlInstallSteps.Sample / MarkerFile (P37). Migration 0010 replaced the
+unused Step/StepVersion/StepSelection tables with StepSource,
+StepModuleVersion, StepVersion (manifest json, hash), CustomerStep (no row
+= Off), StepSelection. Functions: Test-SqlWizardStepModule (never runs step
+code), Add/Get/Remove-SqlWizardStepSource, Find-SqlWizardStepModule,
+Copy-SqlWizardStepModuleSource, Import-SqlWizardStepModule (returns Refused
+with reasons; cache written once via a .partial folder then Move-Item),
+Get-SqlWizardStepLibrary, Set-SqlWizardCustomerStep (Administrator for now),
+Initialize-SqlWizardStepLibrary (app start, after Update-SqlWizardDatabase,
+in try/catch). Next: deploy, import SqlInstallSteps.Lab 1.0.0 from source
+SqlWizardFeed on LAB (PSScriptAnalyzer must be in PSU Repository\Modules),
+then slice 2 mockups (Administration > Step library, Customer > Steps,
+<Customer>-StepMaintainer role).
+
+2026-12-23: LAB2 built and checked (lab/Initialize-SqlWizardLab2.ps1, idempotent,
+checkpoint BeforeLAB2 on DC1/PSU1/RUN1). OU=SqlWizardLab: Servers\{SQL,Management},
+Service Accounts\{SQL gMSAs (delegated to AD-SqlServiceAccounts), Deploy},
+Users\{Contoso,Teams,Staff}, Groups\{Contoso,Roles,Delegation}. Accounts adteam1,
+svc-sqldeploy (SQL-Deploy: local admin on SQL1/SQL2/RUN1), lab-outsider; passwords
+in vault SqlWizardLocal as SqlWizardLab-<name>. Feed \\SQLLabPSU1\PSRepo has
+SqlInstallSteps.Lab 1.0.0 (RUN1 repo name SqlWizardLab). smtp4dev service on PSU1:
+SMTP 25, web http://SQLLabPSU1:5100. Lab script pitfalls: AutomatedLab copies the
+caller's ErrorActionPreference (use Continue around AL calls; never wrap AL in try);
+@( @(..) newline @(..) ) flattens, use , @(..). Next: WP12 step library.
+
+2026-12-23: collations only from Data\Collations.txt (Test-SqlWizardValue
+Collation: exact spelling, hint for a case mismatch); profile editor draws
+collation as New-UDAutocomplete with Get-SqlWizardAppCollation. Lab Prod
+still stores `Test` from the lock test: saving Prod and step 3 of its
+definitions now show the error until it is changed. 1791 tests. Next:
+LAB2, then WP12.
+
+2026-12-20: owner accepted WP11 on LAB ("Everything is good now"). Open
+offer: collations in profiles and the wizard only from the collation list
+(Prod accepted "Test"). Next per plan: LAB2 (approved), then WP12 step
+library; WP20 role members is independent.
+
+2026-12-20 (owner feedback): lock reason now in the switch row (nowrap,
+reason box flex 1 1 auto, textbox FullWidth). Step 1's "own values have
+no effect" box lists only values that differ from the profile value:
+Join-SqlWizardProfileAnswer -Detail adds SameValue, compared with the new
+shared ConvertTo-SqlWizardCanonicalJson (sorted keys; the policy check
+uses it too). Use the profile values still removes equal copies as well.
+1786 tests.
+
+2026-12-20 (WP11 owner feedback): the rule box with a check box per type
+and a "Reason for the lock" row confused the owner (two reasons, no way to
+delete, lock reason never visible). Rebuilt to the approved mockup:
+Show-SqlWizardAppPolicyRule draws one box per rule (hidden marker textbox
+profileSetting-<name>-rule-<Type> = on, inputs, reason, Remove which
+empties profileSetting-<name>-rule-<Type>-row); Show-SqlWizardAppPolicyRuleAdder
+draws + Rule / the type buttons in profileSetting-<name>-rule-add. The
+lock reason textbox (profileSetting-<name>-lock-reason) appears beside
+the switch while it is on (switch OnChange). Wizard lock tag reads
+"Locked by <layer>" with the reason as a caption ($lockRules). 1773 tests.
+
+2026-12-20 (WP11 slice 2, UI): editor fields carry PolicyTypes,
+PolicyChoices, Rules (by type); a pseudo field memoryLeftMB (Kind
+Computed) closes step 8. Show-SqlWizardAppProfileEditor draws the Locked
+switch (profileSetting-<name>-lock) and either the rule box
+(Show-SqlWizardAppPolicyRuleBox, IDs profileSetting-<name>-rule-<Type>,
+-min/-max/-values/-reason) or a + Rule button that draws it with
+Set-UDElement; Get-SqlWizardAppProfileEditorPolicy reads them (an element
+not drawn reads empty); Set-SqlWizardAppProfileSetting -Policy passes
+them on. Join-SqlWizardProfileAnswer applies baseline Lock values before
+the profiles (origin Baseline), so the wizard shows them read-only and
+versions store them. Wizard: $ruleHints chips (Rule: ... (Origin)) in
+fieldRow/optionRow, $isForbidden greys out radios/options and unticked
+check boxes. Step 10 violations table grouped by rule and value; step 11
+alert, Generate disabled without changes and with violations. Lesson:
+New-UDTextbox has no -Size (the test stand-ins mirror real signatures,
+check with psulocal command_help). 1762 tests. Next: deploy, owner LAB
+check (Prod forbids Mixed: spec criterion 4).
+
+2026-12-20 (WP11 slice 1, after WP10 was accepted on LAB by the owner):
+policies per plan P34. Rules live in a JSON column Policies on
+BaselineProfile and Profile (migration 0009), shape {setting, type
+Lock|Range|Required|Forbidden, value (Lock = profile's own value), min,
+max, values, reason}. Get-SqlWizardPolicyCatalog (types per setting kind,
+virtual memoryLeftMB = MemoryGB*1024 - maxMemoryMB, Range only),
+Test-SqlWizardPolicyRule (validation), ConvertTo-SqlWizardPolicyRule
+(normalized, sorted; -DropUnsetLock), Get-SqlWizardPolicyViolation
+(per node; RuleOrigin/ValueOrigin, Message = reason or sentence). Set-
+SqlWizardProfile and Set-SqlWizardBaselineProfile take -Policy; saving
+settings alone refreshes Lock values and drops locks whose setting is
+gone. Get-SqlWizardDefinitionLayer returns BaselinePolicies and profile
+Policies (always live, never in a version's Layers copy). Review adds
+Violations, a check row, and CanSave false; Save-SqlWizardAppVersion and
+New-SqlWizardPackage (Data['PolicyViolations']) refuse. Fixed: Format-
+SqlWizardSettingValue treated a pipeline-wrapped string as pscustomobject
+(JSON). ConvertTo-Json -InputObject @(x) already gives an array; adding
+-AsArray nests it. 1740 tests. Next: slice 2 UI (step 10 violations
+table + Generate disabled, editor Locked switch and "+ Rule" box, wizard
+hints, baseline locks read-only), deploy, owner LAB check (Prod forbids
+Mixed, spec criterion 4).
+
+2026-12-20 (WP10 look): owner chose from six HTML mockups (scratchpad
+mock2, rendered with headless Edge): profile values look A (lock tag with
+the profile name next to each field via fieldRow/optionRow -Setting and
+$lockTag/$lockedBy; one slim count line per step; step 1 override box
+as old crossed out -> new + tag) and review look C (counts + side by side
+table). Compare-SqlWizardDefinition -Detail returns SqlWizard.Change
+records (Kind, Name, Label, Before, After, From, Note) comparing answers
+after profiles; review adds ChangeDetails and LatestSavedAt; text lines
+(Changes) still drive HasChanges/CanSave. Owner LAB feedback: red
+"removed" rows for cleaned-up own values (Features: Database Engine ->
+removed) read as if features went away. Fix: records carry NoEffect
+(OwnValue or LaterProfile) and Winner; table and counts show only rows
+without NoEffect, the rest become sentences in a grey note "Also cleaned
+up, no effect on the server".
+2026-12-20 (WP10 slice 3, owner LAB check): step 3 failed: Prod tcpPort
+5000 and installSsms true did not apply to SQL-LAB-Contoso-01, because the
+definition stored its own tcpPort 1433 and an unticked installSsms=false
+(every wizard step stores every field) and the definition won over
+profiles. Owner decided: profiles always win (merge baseline, definition,
+node, then profiles in layer order) and step 1 offers a cleanup. Built:
+Join-SqlWizardProfileAnswer (answers with profile values applied; -Detail
+lists Name/Label/Step/Value/Origin/Overridden), draft state AppliedAnswers
+and ProfileAnswers, Save-SqlWizardAppDraft skips step values a profile
+sets (read-only fields send the shown value) and validates applied answers,
+Save-SqlWizardDefinitionVersion and the review validate applied answers,
+27 wizard controls disabled via $profileSet, an info box per step lists
+profile-set values, step 1 warning box with "Use the profile values" =
+Remove-SqlWizardAppProfileOverride (own values removed from the draft only
+on that click). 1635 tests; LAB deployed. Next: owner re-checks step 3.
+2026-12-20 (WP10 slice 3): profile removal added first (owner: refuse a
+profile in use and name the definitions; a3a1350). Slice 3: step 1 has one
+select per layer (wizard-profile-<layerId>, value '(none)' = no choice;
+OnChange saves step 1 and syncs wizardBody so the side panel follows). The
+choice lives in the draft document (`profiles`, list of IDs); a draft from
+before keeps DefinitionProfile. Saved versions keep a copy of baseline +
+chosen profiles (DefinitionVersion.Layers, migration 0008, which drops and
+recreates the W4 update trigger to fill old versions with the values of
+that moment). Packages (Get-SqlWizardEffectiveConfiguration) read the copy;
+review and draft read live values (Get-SqlWizardDefinitionLayer -CustomerId
+-ProfileId, returns Ignored for removed or second-in-layer IDs).
+Compare-SqlWizardDefinition lists baseline/profile value and choice
+changes, so a profile change is something to save. Add-...VersionRecord
+-Layers (mandatory) also resets DefinitionProfile to the version's
+profiles that still exist. Gotcha: a new mandatory parameter makes tests
+that omit it hang at the input prompt; watch the build log for a stall.
+1615 tests; LAB deployed and migrated. Next: owner check, then WP10
+acceptance and WP12 (LAB2).
+2026-12-20 (WP10 slice 2, plan P33 "layers you combine", owner chose
+option A over a nested tree): each customer defines ordered layers
+(ProfileLayer: Name, Position) with profiles (Profile: LayerId, Name,
+Settings); a definition picks at most one profile per layer
+(DefinitionProfile). Migration 0007 moves EnvironmentProfile to layer
+Environment and SiteProfile to layer Site (Ids kept; a site name used under
+two environments gets "-<Environment>"; CredSsp becomes setting
+mediaMode); old tables and InstallDefinition.SiteProfileId stay unused
+(SQLite FK). Every profile offers every catalog setting (31: the 30
+answers plus mediaMode, a Choice in step 2); catalog -Kind and Layer gone.
+Merge-SqlWizardConfiguration -ProfileLayer (list of Origin + Settings,
+origin label "Environment Prod"; not -Profile, which collides with
+$PROFILE). Get-SqlWizardDefinitionLayer (renamed from the old
+Get-SqlWizardProfileLayer) feeds the merge; Get-SqlWizardProfileLayer now
+lists a customer's layers. New: New-/Set- (Name, -Move Up|Down)
+/Remove-SqlWizardProfileLayer (empty only) and the App wrappers;
+Get-SqlWizardAppProfile renamed Get-SqlWizardAppProfileLayer; editor
+-Kind Baseline|Profile, route /profile-settings/:profileId, inherited hint
+= baseline only. Definitions list column Profiles, step 1 row Profiles.
+Build green (1585 tests); deployed to LAB, lab DB migrated (Contoso:
+Environment/Prod, Site/Frankfurt). Gotcha: git-bash `sed -i` turns CRLF
+.ps1 files into LF; normalize afterwards. Next: owner check of the layers
+page, then slice 3 (step 1 picks one profile per layer, mockup 7). Open:
+which layer carries WP14 execution modes and WP16 channel/signing keys.
+2026-12-18 (WP10 slice 2, redesign): branch renamed to
+`phase-2-WP10-slice2` (ai/phase-2-plan deleted locally and on GitHub). LAB
+check: customers + Admin group OK, reader view OK; owner rejected the
+profile UI (modal label overlap; one dropdown with 30 settings). Mockups
+(scratchpad) approved: plan P32 = one editor page per profile
+(`/profile-settings/:profileKind/:profileId`, baseline page uses the same
+editor) with a card per wizard step, row = label, input, inherited value
+and layer, explanation; empty = inherit; Yes/No/Inherit radios; (none) for
+fixed-choice lists. Layers offer fitting settings only (catalog `Layer`:
+Site = domain, mediaPath, updatePath, engine/agentAccount, sysadminGroups,
+tlsThumbprint; Environment = the other 23; Baseline = all 30). New:
+Get-SqlWizardAppProfileEditor, Get-SqlWizardAppProfileEditorInput,
+Show-SqlWizardAppProfileEditor, Set-SqlWizardAppProfileSetting -Values;
+Get-SqlWizardAppProfile adds SettingCount/SettingSummary; Show-...Setting
+Table/Dialog removed. Owner check 2: overview, site editor, baseline, and reader view OK; the
+Setup media select in the new-environment dialog confused, so adding asks
+only for the name and the media mode (Copy/CredSsp) is a radio row at the
+end of the environment editor's step 2 card (editor.MediaMode, saved with
+Set-SqlWizardAppProfile); the chip shows only for CredSSP. Pester gotcha: a mock of a real PSU command runs in
+the module scope and its parameters (New-UDCard -Title) shadow the
+caller's variables in child scriptblocks; avoid such names. Next: deploy
+to LAB, owner check, then slice 3.
+
+2026-12-18 (WP10 slice 2): user moved customer pages out of Administration
+(MSP area) into a new menu group Customer (plan P29-P31, draft 0.6). Done:
+Admin permission (migration 0006, CustomerRole rebuilt; Admin counts as
+Author; Get-SqlWizardCustomerAccess -Administered; customer.CanAdminister),
+optional -AdminGroup on New-/Set-SqlWizardAppCustomer, pages
+30-Profiles.ps1 (Customer > Profiles at /profiles with $Session customer
+selector only for >1 customer; Administration > Baseline profile at
+/baseline-profile). Shared UI is in exported Show-SqlWizardAppProfileSetting
+Table/Dialog because PSU click handlers run in other runspaces (never call a
+page scriptblock variable from a handler). Build green, 1487 tests. Next:
+LAB check of the pages, slice 3 (site choice in step 1), LAB2 (approved).
+Not yet: removing an Admin role (only via PSU), Customer > Software (WP17).
+
+2026-12-18 (WP10 slice 1): profiles data layer on `ai/phase-2-plan`:
+Test-SqlWizardProfileSetting (runs Test-SqlWizardDefinition on the
+subset, keeps errors of set fields), Get-/New-/Set-SqlWizardProfile,
+Get-/Set-SqlWizardBaselineProfile, Test-SqlWizardValue kind ProfileName,
+migration 0005 (UpdatedAt/UpdatedBy). Build green, 1337 tests. Plan WP10
+row moved execution modes to WP14 and channel to WP16. Next: slice 2 =
+app functions + Administration > Profiles page; slice 3 = step 1 site
+choice; then LAB check. LAB2 still needs the user's OK.
+
+2026-12-18 (release): 0.2.0 released (tag v0.2.0 on 1c539df) to the
+PowerShell Gallery and GitHub Releases, with the preview 0.2.0-preview0001
+before it; changelog PR #2 merged (b72effe); branches ai/ci-release and
+updateChangelogAfterv0.2.0 deleted. Logo (assets/, IconUri) and the new
+user README (old one in docs/administration-guide.md) are in 0.2.0.
+Phase 2 plan draft 0.5 on `ai/phase-2-plan` (user: work stays on this branch, no merge to main)
+(docs/plan/phase-2-extend-plan.md): WP10-WP19, decisions P16-P27
+proposed, open questions Q2-1 to Q2-5 for the user. Next: user answers
+the open questions and confirms the decisions, then WP10 (profiles page)
+and LAB2 / WP12 (step library) in parallel. Note: every push to main that
+changes more than CHANGELOG.md publishes a Gallery preview.
 
 2026-12-18 11:40: WP9 slice 4 main case PASSED on LAB with
 WP8-Gmsa-v3-F481CCCB95A1 (offline install, restart wait, rerun no change,

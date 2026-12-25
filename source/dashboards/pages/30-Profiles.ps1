@@ -1,0 +1,281 @@
+# Customer > Profiles, the profile editor, and Administration > Baseline profile (phase 2 plan P16, P29, P30, P33).
+# The editor comes from a module function, so its click handlers, which run in another runspace, can call it.
+New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
+    $customers = @(Get-SqlWizardAppCustomer)
+    if ($customers.Count -eq 0) {
+        New-UDAlert -Severity 'info' -Text 'You have no role for a customer, so there are no profiles to show.'
+        return
+    }
+    # A member of one customer sees that customer only; a selector appears for someone with several (plan P29).
+    if (-not $Session:SqlWizardProfileCustomerId -or $Session:SqlWizardProfileCustomerId -notin $customers.Id) {
+        $Session:SqlWizardProfileCustomerId = $customers[0].Id
+    }
+
+    New-UDCard -Content {
+        New-UDTypography -Text 'Profiles' -Variant 'h5'
+        New-UDTypography -Text 'Defaults of the wizard in layers. Each customer decides which layers it uses, such as Environment, Application, or Site, and a definition picks at most one profile per layer. The baseline of the service comes first, then the layers in their order, then the definition: a later one wins. Changes apply to the next version a definition saves; saved versions keep what they were saved with.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        if ($customers.Count -gt 1) {
+            # The outlined label sits above the box; the margin keeps it off the text.
+            New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '20px'; maxWidth = '320px' } } -Content {
+                New-UDSelect -Id 'profileCustomer' -Sx @{ '& .MuiSelect-select' = @{ paddingLeft = '14px'; paddingTop = '10px'; paddingBottom = '10px' } } -Label 'Customer' -Variant 'outlined' -FullWidth -DefaultValue $Session:SqlWizardProfileCustomerId -Option {
+                    foreach ($customer in $customers) {
+                        New-UDSelectOption -Name $customer.Name -Value $customer.Id
+                    }
+                } -OnChange {
+                    $Session:SqlWizardProfileCustomerId = $EventData
+                    Sync-UDElement -Id 'profilesView'
+                }
+            }
+        }
+    }
+
+    New-UDDynamic -Id 'profilesView' -Content {
+        $customer = Get-SqlWizardAppCustomer | Where-Object -FilterScript { $_.Id -eq $Session:SqlWizardProfileCustomerId } | Select-Object -First 1
+        if (-not $customer) {
+            New-UDAlert -Severity 'error' -Text 'This customer does not exist, is deactivated, or you have no role for it.'
+            return
+        }
+        $canEdit = [bool]$customer.CanAdminister
+        $profileCustomerId = $customer.Id
+        $profileCustomerName = $customer.Name
+        $layers = @(Get-SqlWizardAppProfileLayer -CustomerId $profileCustomerId)
+
+        # The layers and their merge order.
+        New-UDCard -Content {
+            New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                    New-UDIcon -Icon 'LayerGroup' -Style @{ color = '#1f3a5f' }
+                    New-UDTypography -Text "Layers of $profileCustomerName" -Variant 'h6'
+                    New-UDChip -Label $(if ($canEdit) { 'You can edit' } else { 'View only' }) -Size 'small' -Variant 'outlined'
+                }
+                if ($canEdit) {
+                    New-UDButton -Text '+ Layer' -Variant 'contained' -OnClick {
+                        Show-UDModal -Header { New-UDTypography -Text "New layer for $profileCustomerName" -Variant 'h6' } -Content {
+                            New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                New-UDTextbox -Id 'newLayerName' -Label 'Name' -Variant 'outlined' -HelperText 'Letters, digits, and hyphens, for example Environment, Application, or Site' -FullWidth
+                                New-UDTypography -Text 'The new layer comes last, so its profiles win over those of the layers before it. You can move it afterwards.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                            }
+                        } -Footer {
+                            New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                            New-UDButton -Text 'Add' -Variant 'contained' -OnClick {
+                                try {
+                                    $created = New-SqlWizardAppProfileLayer -CustomerId $profileCustomerId -Name ([string](Get-UDElement -Id 'newLayerName').value) -Confirm:$false
+                                    Show-UDToast -Message "Added the layer $($created.Name)."
+                                    Hide-UDModal
+                                    Sync-UDElement -Id 'profilesView'
+                                }
+                                catch {
+                                    Show-UDToast -Message "The layer was not added: $($_.Exception.Message)" -Duration 10000
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if ($layers.Count -eq 0) {
+                New-UDTypography -Text "$profileCustomerName has no layers yet, so the baseline and the wizard answers apply. Add a layer, for example Environment for Dev, Test, and Prod, then add its profiles." -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '8px' }
+            }
+            foreach ($layer in $layers) {
+                $layerId = $layer.Id
+                $layerName = $layer.Name
+                $isFirst = $layer.Position -eq 1
+                $isLast = $layer.Position -eq $layers.Count
+                $profileCount = @($layer.Profiles).Count
+                New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                    New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                        New-UDChip -Label ([string]$layer.Position) -Size 'small' -Color 'primary'
+                        New-UDTypography -Text $layerName -Variant 'subtitle1'
+                        New-UDTypography -Text $(if ($profileCount -eq 1) { '1 profile' } else { "$profileCount profiles" }) -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                    }
+                    if ($canEdit) {
+                        New-UDStack -Direction 'row' -Spacing 1 -Children {
+                            New-UDButton -Text 'Up' -Icon (New-UDIcon -Icon 'ArrowUp') -Variant 'text' -Size 'small' -Disabled:$isFirst -OnClick {
+                                try {
+                                    $null = Set-SqlWizardAppProfileLayer -Id $layerId -Move Up -Confirm:$false
+                                    Sync-UDElement -Id 'profilesView'
+                                }
+                                catch {
+                                    Show-UDToast -Message "The layer was not moved: $($_.Exception.Message)" -Duration 10000
+                                }
+                            }
+                            New-UDButton -Text 'Down' -Icon (New-UDIcon -Icon 'ArrowDown') -Variant 'text' -Size 'small' -Disabled:$isLast -OnClick {
+                                try {
+                                    $null = Set-SqlWizardAppProfileLayer -Id $layerId -Move Down -Confirm:$false
+                                    Sync-UDElement -Id 'profilesView'
+                                }
+                                catch {
+                                    Show-UDToast -Message "The layer was not moved: $($_.Exception.Message)" -Duration 10000
+                                }
+                            }
+                            New-UDButton -Text 'Rename' -Variant 'text' -Size 'small' -OnClick {
+                                Show-UDModal -Header { New-UDTypography -Text "Rename the layer $layerName" -Variant 'h6' } -Content {
+                                    New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                        New-UDTextbox -Id 'editLayerName' -Label 'Name' -Variant 'outlined' -Value $layerName -FullWidth
+                                    }
+                                } -Footer {
+                                    New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                    New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
+                                        try {
+                                            $saved = Set-SqlWizardAppProfileLayer -Id $layerId -Name ([string](Get-UDElement -Id 'editLayerName').value) -Confirm:$false
+                                            Show-UDToast -Message "Renamed the layer to $($saved.Name)."
+                                            Hide-UDModal
+                                            Sync-UDElement -Id 'profilesView'
+                                        }
+                                        catch {
+                                            Show-UDToast -Message "The layer was not renamed: $($_.Exception.Message)" -Duration 10000
+                                        }
+                                    }
+                                }
+                            }
+                            if ($profileCount -eq 0) {
+                                New-UDButton -Text 'Remove' -Variant 'text' -Size 'small' -OnClick {
+                                    try {
+                                        Remove-SqlWizardAppProfileLayer -Id $layerId -Confirm:$false
+                                        Show-UDToast -Message "Removed the layer $layerName."
+                                        Sync-UDElement -Id 'profilesView'
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "The layer was not removed: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (-not $canEdit) {
+                New-UDTypography -Text "Only the role $profileCustomerName-Admin or a PSU Administrator changes these layers and profiles." -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '8px' }
+            }
+        }
+
+        # One card per layer with its profiles.
+        $settingsButtonText = if ($canEdit) { 'Edit settings' } else { 'View settings' }
+        foreach ($layer in $layers) {
+            $layerId = $layer.Id
+            $layerName = $layer.Name
+            $layerProfiles = @($layer.Profiles)
+            New-UDCard -Content {
+                New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                    New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                        New-UDChip -Label ([string]$layer.Position) -Size 'small' -Color 'primary'
+                        New-UDTypography -Text $layerName -Variant 'h6'
+                    }
+                    if ($canEdit) {
+                        New-UDButton -Text "+ $layerName" -Variant 'outlined' -Size 'small' -OnClick {
+                            Show-UDModal -Header { New-UDTypography -Text "New profile in $layerName" -Variant 'h6' } -Content {
+                                New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                    New-UDTextbox -Id 'newProfileName' -Label 'Name' -Variant 'outlined' -HelperText 'Letters, digits, and hyphens, for example Prod or ERP' -FullWidth
+                                    New-UDTypography -Text 'You set the settings after adding the profile, in its editor.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                                }
+                            } -Footer {
+                                New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                New-UDButton -Text 'Add and edit settings' -Variant 'contained' -OnClick {
+                                    try {
+                                        $created = New-SqlWizardAppProfile -LayerId $layerId -Name ([string](Get-UDElement -Id 'newProfileName').value) -Confirm:$false
+                                        Show-UDToast -Message "Added the profile $($created.Name)."
+                                        Hide-UDModal
+                                        Invoke-UDRedirect -Url "/profile-settings/$($created.Id)"
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "The profile was not added: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if ($layerProfiles.Count -eq 0) {
+                    New-UDTypography -Text "No profiles in $layerName yet." -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '8px' }
+                }
+                foreach ($profileItem in $layerProfiles) {
+                    $profileItemId = $profileItem.Id
+                    $profileItemName = $profileItem.Name
+                    New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '10px'; paddingTop = '8px'; borderTop = '1px solid #eef0f3' } } -Content {
+                        New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                            New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                                New-UDTypography -Text $profileItemName -Variant 'subtitle1'
+                                New-UDChip -Label $(if ($profileItem.SettingCount) { "$($profileItem.SettingCount) settings" } else { 'no settings' }) -Size 'small' -Color 'primary' -Variant 'outlined'
+                                New-UDChip -Label "$($profileItem.DefinitionCount) definition(s)" -Size 'small' -Variant 'outlined'
+                            }
+                            New-UDStack -Direction 'row' -Spacing 1 -Children {
+                                New-UDButton -Text $settingsButtonText -Variant 'contained' -Size 'small' -OnClick { Invoke-UDRedirect -Url "/profile-settings/$profileItemId" }
+                                if ($canEdit) {
+                                    New-UDButton -Text 'Rename' -Variant 'outlined' -Size 'small' -OnClick {
+                                        Show-UDModal -Header { New-UDTypography -Text "Rename $profileItemName" -Variant 'h6' } -Content {
+                                            New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                                New-UDTextbox -Id 'editProfileName' -Label 'Name' -Variant 'outlined' -Value $profileItemName -FullWidth
+                                            }
+                                        } -Footer {
+                                            New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                            New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
+                                                try {
+                                                    $saved = Set-SqlWizardAppProfile -Id $profileItemId -Name ([string](Get-UDElement -Id 'editProfileName').value) -Confirm:$false
+                                                    Show-UDToast -Message "Renamed the profile to $($saved.Name)."
+                                                    Hide-UDModal
+                                                    Sync-UDElement -Id 'profilesView'
+                                                }
+                                                catch {
+                                                    Show-UDToast -Message "The profile was not renamed: $($_.Exception.Message)" -Duration 10000
+                                                }
+                                            }
+                                        }
+                                    }
+                                    New-UDButton -Text 'Remove' -Variant 'text' -Size 'small' -OnClick {
+                                        Show-UDModal -Header { New-UDTypography -Text "Remove $profileItemName?" -Variant 'h6' } -Content {
+                                            New-UDTypography -Text "The profile $profileItemName and its settings are removed from the layer $layerName. A profile that install definitions use cannot be removed; choose another profile for them first." -Variant 'body2'
+                                        } -Footer {
+                                            New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                            New-UDButton -Text 'Remove' -Variant 'contained' -OnClick {
+                                                try {
+                                                    Remove-SqlWizardAppProfile -Id $profileItemId -Confirm:$false
+                                                    Show-UDToast -Message "Removed the profile $profileItemName."
+                                                    Hide-UDModal
+                                                    Sync-UDElement -Id 'profilesView'
+                                                }
+                                                catch {
+                                                    Show-UDToast -Message "The profile was not removed: $($_.Exception.Message)" -Duration 15000
+                                                    Hide-UDModal
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if ($profileItem.SettingSummary) {
+                            New-UDTypography -Text $profileItem.SettingSummary -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '4px' }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# One page per profile: the editor with a card per wizard step (plan P16). The navigation does not list it.
+New-UDPage -Name 'Profile settings' -Url '/profile-settings/:profileId' -Content {
+    try {
+        $editor = Get-SqlWizardAppProfileEditor -Kind Profile -Id $profileId
+    }
+    catch {
+        New-UDAlert -Severity 'error' -Text $_.Exception.Message
+        New-UDButton -Text 'Back to the profiles' -Variant 'text' -OnClick { Invoke-UDRedirect -Url '/profiles' }
+        return
+    }
+    $Session:SqlWizardProfileCustomerId = $editor.CustomerId
+    Show-SqlWizardAppProfileEditor -Editor $editor -BackUrl '/profiles'
+}
+
+New-UDPage -Name 'Baseline profile' -Url '/baseline-profile' -Role 'Administrator' -Content {
+    New-UDDynamic -Id 'baselineView' -Content {
+        $baseline = Get-SqlWizardAppBaselineProfile
+        Show-SqlWizardAppProfileEditor -Editor (Get-SqlWizardAppProfileEditor -Kind Baseline) -RefreshId 'baselineView'
+        if ($baseline.UpdatedBy) {
+            New-UDTypography -Text "Last changed by $($baseline.UpdatedBy) at $($baseline.UpdatedAt) (UTC)." -Variant 'caption'
+        }
+    }
+}
