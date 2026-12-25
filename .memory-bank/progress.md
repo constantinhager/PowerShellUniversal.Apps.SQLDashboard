@@ -487,3 +487,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-25: WP15 designed (P47 to P50, mockups mock7) and slice 1 built: migration 0014, owner team roles (PSU role <Customer>-OwnerTeam-<Team> from the card Owner teams), access switch -OwnerTeam, rename/remove keep roles and requests in step, open requests block removal. 2315 tests. Lesson: Pester -ExpectedMessage is a -like pattern, so '(s)' is fine but '[' is not.
 - 2026-12-25: WP15 slice 2 built: requests stored at Generate with carry-over and cancel, Customer > Requests with download and Mark done, menu entry for owner team members. Lessons: "$Var:" in a string is a scope reference, use ${Var}:; sed -i in Git Bash rewrites CRLF files as LF; Add-SqlWizardPackage wants a 64-hex content hash.
 - 2026-12-25: WP15 slice 3 built: request status and draft changes in step 10, start page requests card, Start for owner team members. 2429 tests.
+- 2026-12-25: WP15 accepted on LAB by the owner; PR 5 merged to main.
