@@ -1339,6 +1339,25 @@ Owner teams see only their own requests, with the ticket, the last check, and
 a timeline. They download the request script, open the ticket, upload a
 signed check result, or mark the request done.
 
+In phase 2 the page is **Customer > Requests**. The card **Owner teams** sets
+each team's identity group, which creates the PSU role
+`<Customer>-OwnerTeam-<Team>`; a member of only that role sees **Start** and
+this page with the team's requests of its customer, filtered as open, done,
+cancelled, or all. A request opens in place with what the team does, the
+step and the profile that set the mode, and the timeline, with **Download
+Request-<Team>.ps1** (the team's open requests of that definition version as
+one script) and **Mark done** with an optional note. Members of the team, the
+customer's Admin, and `Administrator` may mark a request done; until a
+verification channel exists (phase 2 WP16), that sets `Attested`. The
+customer's Reader, Author, and Admin see every team's requests on the same
+page, in step 10, and on the start page.
+
+A request is created when a package is generated, because the package
+carries it: `Created` and `Sent` follow at once. A package of a newer version
+carries over a request it still has, by team, step, and objects, with its
+status and timeline; it cancels the requests it no longer has and creates the
+new ones. `Verified` requests are never cancelled.
+
 ![Owner team page with prerequisite requests and a timeline](images/requests-owner-team.svg)
 
 ### Ticket connectors
