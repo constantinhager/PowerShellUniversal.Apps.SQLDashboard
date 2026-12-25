@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Verification channel and signing keys (phase 2 WP16 slice 1): the profile
+  editor gets the card **Verification**. A profile sets the channel
+  Manual upload (later layers win; without one the channel is Manual), and
+  the profile that sets it owns the signing keys of its run hosts. **+ Key**
+  and **Rotate** create a key that is shown once and kept in PSU's secret
+  vault (setting `SqlInstallWizard.SigningKey.Vault`); a rotated key stays
+  accepted for 7 days, **Revoke** refuses a key at once and removes its
+  secret. Each key shows when it was created and expires, with the days
+  left; from 14 days before the expiry the card and the start page warn.
+  Database migration 0015.
 - Owner team roles (phase 2 WP15 slice 1): the card **Owner teams** on
   Customer > Profiles sets each team's identity group, which creates the
   PSU role `<Customer>-OwnerTeam-<Team>`; renaming the team moves the role,

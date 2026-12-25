@@ -885,6 +885,27 @@ team to the other chosen profiles; without any, its steps run as `Execute`.
 A later layer wins, and a saved version keeps the modes with its copy of the
 profiles. The baseline has no modes.
 
+From phase 2 WP16 the card **Verification** follows (plan P51, P24). It sets
+how check results reach PSU for the definitions that use the profile: Not
+set or **Manual upload** (the direct channel follows in WP16 slice 3). A
+later layer wins, and without any the channel is Manual upload. The channel
+is an operational setting: it applies to saved versions at once and is not
+copied into them. The profile that sets Manual upload owns the signing keys
+of its run hosts, so each profile such as Environment Prod has its own keys.
+The card lists each key with its ID (for example `k-7C2E91`), when and by
+whom it was created, when it expires (90 days later), the days left, and the
+status Active, Retiring, Expired, or Revoked. The customer's Admin and
+`Administrator` create a key with **+ Key** or **Rotate**: the key is shown
+once with the command that stores it on the run host (`Set-Secret -Name
+SqlWizardResultKey`), and PSU keeps it in its secret vault (setting
+`SqlInstallWizard.SigningKey.Vault`), never in the database; a key the vault
+does not return is not kept. **Rotate** lets the older keys retire within 7
+days, never after their expiry; **Revoke** refuses a key at once and removes
+its secret. From 14 days before an active key expires, while the profile has
+no key with more days left, the card and the start page of the customer's
+Admin and `Administrator` warn. A profile with a key that is not revoked is
+not removed.
+
 The card **Owner teams** at the end of Customer > Profiles lists `SQL`, which
 is always there, and the teams the customer added, each with its built-in
 steps, its custom steps, and the profiles that set a mode for it (plan P42).
@@ -1268,6 +1289,11 @@ How each channel works:
   PSU never sends code, only request IDs.
 - **Manual upload:** someone runs `Test-Prerequisites.ps1 -OutFile` in the
   customer network and uploads the signed result file on the owner team page.
+  In phase 2 the run host runs `Install-SqlServer.ps1 -CheckOnly`, which signs
+  the result with the key in `SqlWizardResultKey`, and **Upload result** on
+  Customer > Requests takes the file (WP16 slice 2). The result names each
+  request by its key (team, step, and objects), because the package is hashed
+  before PSU stores its requests (plan P52).
 
 Result payload and signature rules:
 

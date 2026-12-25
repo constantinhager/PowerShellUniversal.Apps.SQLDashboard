@@ -38,6 +38,10 @@ function Set-SqlWizardProfile {
         owner team of the customer, each value Execute, Verify, or Handoff;
         an empty value leaves the team not set.
 
+    .PARAMETER VerificationChannel
+        Verification channel the profile sets (phase 2 plan P51): Manual or
+        Direct; an empty value leaves the channel to the other profiles.
+
     .EXAMPLE
         Set-SqlWizardProfile -Context $context -Id $profile.Id -Settings @{ maxDop = 8 }
 
@@ -77,7 +81,13 @@ function Set-SqlWizardProfile {
         [Parameter()]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $ExecutionMode
+        $ExecutionMode,
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [ValidateSet('', 'Manual', 'Direct')]
+        [string]
+        $VerificationChannel
     )
 
     if ($PSBoundParameters.ContainsKey('Name')) {
@@ -158,6 +168,10 @@ function Set-SqlWizardProfile {
             $assignments.Add('ExecutionModes = $ExecutionModes')
             $queryParameters['ExecutionModes'] = ConvertTo-Json -InputObject $modes -Compress
         }
+        if ($PSBoundParameters.ContainsKey('VerificationChannel')) {
+            $assignments.Add('VerificationChannel = $VerificationChannel')
+            $queryParameters['VerificationChannel'] = if ($VerificationChannel) { (Get-Culture).TextInfo.ToTitleCase($VerificationChannel.ToLowerInvariant()) } else { $null }
+        }
         if ($assignments.Count -gt 0) {
             $assignments.Add('UpdatedAt = $UpdatedAt')
             $assignments.Add('UpdatedBy = $UpdatedBy')
@@ -169,6 +183,6 @@ function Set-SqlWizardProfile {
         $connection.Dispose()
     }
 
-    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings', 'Policy', 'ExecutionMode' }); UserName = $Context.UserName }
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings', 'Policy', 'ExecutionMode', 'VerificationChannel' }); UserName = $Context.UserName }
     Get-SqlWizardProfile -Context $Context -Id $Id
 }

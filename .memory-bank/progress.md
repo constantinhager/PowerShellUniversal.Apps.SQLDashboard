@@ -488,3 +488,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-25: WP15 slice 2 built: requests stored at Generate with carry-over and cancel, Customer > Requests with download and Mark done, menu entry for owner team members. Lessons: "$Var:" in a string is a scope reference, use ${Var}:; sed -i in Git Bash rewrites CRLF files as LF; Add-SqlWizardPackage wants a 64-hex content hash.
 - 2026-12-25: WP15 slice 3 built: request status and draft changes in step 10, start page requests card, Start for owner team members. 2429 tests.
 - 2026-12-25: WP15 accepted on LAB by the owner; PR 5 merged to main.
+- 2026-12-25: WP16 slice 1 built: verification channel per profile, signing keys with PSU vault, expiry warnings. 2509 tests.

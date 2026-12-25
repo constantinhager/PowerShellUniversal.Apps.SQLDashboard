@@ -54,6 +54,12 @@ function Remove-SqlWizardProfile {
         if ($users.Count -gt 0) {
             throw [System.InvalidOperationException]::new("The profile $($row.Name) is used by $(@($users.Name) -join ', '). Choose another profile of the layer $($row.LayerName) for them first.")
         }
+        # A key's secret lives in PSU's vault; revoking it removes the secret (phase 2 plan P24).
+        $keys = [int](Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ Id = $Id } -CommandText 'SELECT COUNT(*) FROM SigningKey WHERE ProfileId = $Id AND RevokedAt IS NULL;')
+        if ($keys -gt 0) {
+            throw [System.InvalidOperationException]::new("The profile $($row.Name) has $keys signing key(s) that are not revoked. Revoke them on its card Verification first.")
+        }
+        $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $Id } -CommandText 'DELETE FROM SigningKey WHERE ProfileId = $Id;'
         $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $Id } -CommandText 'DELETE FROM Profile WHERE Id = $Id;'
     }
     finally {

@@ -107,6 +107,9 @@ function Show-SqlWizardAppProfileEditor {
                             $write = @{ Kind = $editorKind; Id = $editorId; Values = $values; Policy = $policy }
                             if ($editorKind -eq 'Profile') {
                                 $write['ExecutionMode'] = Get-SqlWizardAppProfileEditorMode -Team $ownerTeams
+                                $channelElement = Get-UDElement -Id 'profileChannel'
+                                $channelValue = if ($channelElement -is [System.Collections.IDictionary]) { [string]$channelElement['value'] } elseif ($channelElement) { [string]$channelElement.value } else { '' }
+                                $write['VerificationChannel'] = if ($channelValue -in 'Manual', 'Direct') { $channelValue } else { '' }
                             }
                             $null = Set-SqlWizardAppProfileSetting @write -Confirm:$false
                             Show-UDToast -Message "Saved the settings of $editorName."
@@ -320,6 +323,144 @@ function Show-SqlWizardAppProfileEditor {
             }
             New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '12px' } } -Content {
                 New-UDAlert -Severity 'info' -Text 'Delegation is the preferred setup: when the AD team grants the SQL deploy identity Create Computer objects on the SQL OU and Validated write to service principal name, set AD to Execute. A step that fails with access denied in Execute names Handoff as the remedy.'
+            }
+        }
+    }
+
+    # Phase 2 WP16 (plan P51, P24, mockup 8-1): how check results reach PSU, and the keys the run hosts sign them with.
+    if ($editorKind -eq 'Profile') {
+        $storedChannel = [string]$Editor.VerificationChannel
+        New-UDCard -Content {
+            New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                New-UDChip -Label 'Verification' -Size 'small' -Color 'primary'
+                New-UDTypography -Text 'How check results reach PSU' -Variant 'h6'
+            }
+            New-UDTypography -Text 'The channel of the definitions that use this profile. Not set leaves it to the other profiles; without any, the channel is Manual upload. A later layer wins. The profile that sets Manual upload owns the keys its run hosts sign the results with.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '4px' }
+            New-UDGrid -Container -Spacing 3 -Style @{ marginTop = '4px' } -Children {
+                New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {
+                    New-UDRadioGroup -Id 'profileChannel' -Value $(if ($storedChannel) { $storedChannel } else { 'NotSet' }) -Disabled:(-not $canEdit) -Children {
+                        New-UDRadio -Label 'Not set: an earlier layer decides, default Manual upload' -Value 'NotSet'
+                        New-UDRadio -Label 'Manual upload: the run host signs the result of -CheckOnly; someone uploads it under Customer > Requests' -Value 'Manual'
+                    }
+                    New-UDTypography -Text 'The direct channel, where PSU checks the AD steps itself, follows in the next slice.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                }
+                New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 7 -Children {
+                    New-UDDynamic -Id "signingKeys-$editorId" -Content {
+                        $keys = @(Get-SqlWizardAppSigningKey -ProfileId $editorId)
+                        $acceptedKeys = @($keys | Where-Object -Property Accepted)
+                        $canCreate = $canEdit -and $storedChannel -ceq 'Manual'
+                        $showNewKey = {
+                            $NewKey = $args[0]
+                            Show-UDModal -Header { New-UDTypography -Text "New signing key for $($NewKey.ProfileName)" -Variant 'h6' } -Content {
+                                New-UDAlert -Severity 'warning' -Text 'Shown once. Store it now on each run host of this profile; PSU cannot show it again. Never send it by email or ticket.'
+                                New-UDTypography -Text "Key $($NewKey.KeyId), valid until $($NewKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd'))" -Variant 'subtitle2' -Sx @{ marginTop = '12px' }
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#f1f5f9'; border = '1px solid #cbd5e1'; borderRadius = '4px'; padding = '8px 10px'; wordBreak = 'break-all' } } -Content { $NewKey.Secret }
+                                New-UDTypography -Text 'On the run host, as the user who runs the package:' -Variant 'subtitle2' -Sx @{ marginTop = '12px' }
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#0f172a'; color = '#e2e8f0'; borderRadius = '4px'; padding = '8px 10px'; whiteSpace = 'pre-wrap' } } -Content { "Set-Secret -Name SqlWizardResultKey -Secret '<the key above>'`n# the result names the key ID $($NewKey.KeyId); PSU finds the key by it" }
+                            } -Footer {
+                                $copyText = $NewKey.Secret
+                                New-UDButton -Text 'Copy key' -Variant 'outlined' -OnClick { Set-UDClipboard -Data $copyText -ToastOnSuccess }
+                                New-UDButton -Text 'I stored it' -Variant 'contained' -OnClick { Hide-UDModal }
+                            } -Persistent -FullWidth -MaxWidth 'md'
+                        }
+                        New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                            New-UDTypography -Text 'Signing keys' -Variant 'subtitle1' -Sx @{ fontWeight = 600 }
+                            New-UDStack -Direction 'row' -Spacing 1 -Children {
+                                New-UDButton -Text 'Rotate' -Variant 'outlined' -Size 'small' -Disabled:(-not $canCreate -or $acceptedKeys.Count -eq 0) -OnClick {
+                                    try {
+                                        $newKey = New-SqlWizardAppSigningKey -ProfileId $editorId -Rotate -Confirm:$false
+                                        Sync-UDElement -Id "signingKeys-$editorId"
+                                        & $showNewKey $newKey
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "No key was created: $($_.Exception.Message)" -Duration 15000
+                                    }
+                                }
+                                New-UDButton -Text '+ Key' -Variant 'contained' -Size 'small' -Disabled:(-not $canCreate) -OnClick {
+                                    try {
+                                        $newKey = New-SqlWizardAppSigningKey -ProfileId $editorId -Confirm:$false
+                                        Sync-UDElement -Id "signingKeys-$editorId"
+                                        & $showNewKey $newKey
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "No key was created: $($_.Exception.Message)" -Duration 15000
+                                    }
+                                }
+                            }
+                        }
+                        if (-not $storedChannel -or $storedChannel -cne 'Manual') {
+                            New-UDTypography -Text $(if ($canEdit) { 'Choose Manual upload and save the profile to create keys.' } else { 'This profile does not set Manual upload, so it owns no keys.' }) -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
+                        }
+                        if ($keys.Count -eq 0) {
+                            if ($storedChannel -ceq 'Manual') {
+                                New-UDAlert -Severity 'warning' -Text 'No key yet: PSU refuses every result of this profile''s run hosts. Create one with + Key.'
+                            }
+                        }
+                        else {
+                            $cell = @{ padding = '6px 8px'; borderBottom = '1px solid #eceef1'; textAlign = 'left'; verticalAlign = 'top' }
+                            $tone = @{
+                                Active   = @{ backgroundColor = '#ecfdf3'; color = '#15803d'; border = '1px solid #a7e3bd' }
+                                Retiring = @{ backgroundColor = '#fff7e6'; color = '#a16207'; border = '1px solid #f3d38a' }
+                                Expired  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
+                                Revoked  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
+                            }
+                            New-UDElement -Tag 'table' -Attributes @{ style = @{ borderCollapse = 'collapse'; width = '100%'; fontSize = '14px'; marginTop = '6px' } } -Content {
+                                New-UDElement -Tag 'tr' -Content {
+                                    foreach ($heading in 'Key', 'Created', 'Expires', 'Days left', 'Status', '') {
+                                        New-UDElement -Tag 'th' -Attributes @{ style = $cell + @{ color = '#1f3a5f'; background = '#fafbfc' } } -Content { $heading }
+                                    }
+                                }
+                                foreach ($key in $keys) {
+                                    $rowKeyId = $key.KeyId
+                                    $faded = @{ color = $(if ($key.Accepted) { 'inherit' } else { '#9ca3af' }) }
+                                    New-UDElement -Tag 'tr' -Content {
+                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded + @{ fontFamily = 'Consolas, monospace' } } -Content { $key.KeyId }
+                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded } -Content {
+                                            $key.CreatedAt.ToLocalTime().ToString('yyyy-MM-dd')
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "by $($key.CreatedBy)" }
+                                        }
+                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded + @{ fontWeight = $(if ($key.Warning) { 600 } else { 400 }) } } -Content { $key.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd') }
+                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded } -Content { $(if ($key.Accepted) { [string]$key.DaysLeft } else { [string][char]0x2013 }) }
+                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell } -Content {
+                                            New-UDChip -Label $key.Status -Size 'small' -Style ($tone[$key.Status] + @{ height = '20px' })
+                                            if ($key.Status -eq 'Retiring') {
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "accepted until $($key.AcceptedUntil.ToLocalTime().ToString('yyyy-MM-dd HH:mm'))" }
+                                            }
+                                            if ($key.Status -eq 'Revoked') {
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "by $($key.RevokedBy), $($key.RevokedAt.ToLocalTime().ToString('yyyy-MM-dd'))" }
+                                            }
+                                        }
+                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell } -Content {
+                                            if ($canEdit -and $key.Status -ne 'Revoked') {
+                                                New-UDButton -Text 'Revoke' -Variant 'text' -Size 'small' -Style @{ color = '#b91c1c' } -OnClick {
+                                                    Show-UDModal -Header { New-UDTypography -Text "Revoke the signing key $rowKeyId?" -Variant 'h6' } -Content {
+                                                        New-UDTypography -Text 'PSU refuses every result this key signs from now on, and its secret leaves PSU''s vault. Run hosts that still sign with it need a new key.' -Variant 'body2'
+                                                    } -Footer {
+                                                        New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                                        New-UDButton -Text 'Revoke' -Variant 'contained' -Style @{ backgroundColor = '#b91c1c' } -OnClick {
+                                                            try {
+                                                                $null = Revoke-SqlWizardAppSigningKey -KeyId $rowKeyId -Confirm:$false
+                                                                Hide-UDModal
+                                                                Sync-UDElement -Id "signingKeys-$editorId"
+                                                            }
+                                                            catch {
+                                                                Show-UDToast -Message "The key was not revoked: $($_.Exception.Message)" -Duration 15000
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            foreach ($warningKey in @($keys | Where-Object -Property Warning)) {
+                                New-UDAlert -Severity 'warning' -Text "Key $($warningKey.KeyId) expires in $($warningKey.DaysLeft) day(s). Results it signs are refused after $($warningKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd')). Rotate it."
+                            }
+                        }
+                        New-UDTypography -Text 'Rotate creates a new key, shown once; the older keys stay accepted for 7 days, never after their expiry. Revoke refuses a key at once. From 14 days before the expiry, this card and the start page warn administrators.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                    }
+                }
             }
         }
     }
