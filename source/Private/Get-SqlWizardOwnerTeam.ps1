@@ -7,7 +7,10 @@ function Get-SqlWizardOwnerTeam {
         Returns every owner team of every customer the caller has a role for
         (phase 2 plan P42), sorted by customer and name, each with the
         profiles that set an execution mode for it (ProfileModes, for example
-        Environment Prod with Handoff). The team SQL is not stored and not
+        Environment Prod with Handoff), its identity group and PSU role when
+        one is set (IdentityGroup, RoleName, plan P49), and the number of its
+        open requests (OpenRequests: Created, Sent, Checking, or
+        CheckFailed). The team SQL is not stored and not
         returned: it is always there and always runs as Execute. Nobody sees
         another customer's teams.
 
@@ -53,13 +56,15 @@ function Get-SqlWizardOwnerTeam {
         }
         $queryParameters = @{
             Allowed    = ConvertTo-Json -InputObject @($access.Keys) -Compress
-            CustomerId = if ($CustomerId) { $CustomerId } else { $null }
-            Id         = if ($Id) { $Id } else { $null }
+            CustomerId    = if ($CustomerId) { $CustomerId } else { $null }
+            Id            = if ($Id) { $Id } else { $null }
         }
         $teamRows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter $queryParameters -CommandText @'
-SELECT t.Id, t.CustomerId, c.Name AS CustomerName, t.Name, t.CreatedAt, t.CreatedBy
+SELECT t.Id, t.CustomerId, c.Name AS CustomerName, t.Name, t.CreatedAt, t.CreatedBy, r.IdentityGroup, r.RoleName,
+    (SELECT COUNT(*) FROM PrerequisiteRequest q WHERE q.OwnerTeamId = t.Id AND q.Status IN ('Created', 'Sent', 'Checking', 'CheckFailed')) AS OpenRequests
 FROM OwnerTeam t
 JOIN Customer c ON c.Id = t.CustomerId
+LEFT JOIN CustomerRole r ON r.OwnerTeamId = t.Id
 WHERE t.CustomerId IN (SELECT value FROM json_each($Allowed))
   AND ($CustomerId IS NULL OR t.CustomerId = $CustomerId)
   AND ($Id IS NULL OR t.Id = $Id)
@@ -83,14 +88,17 @@ ORDER BY l.Position, p.Name;
 
     foreach ($teamRow in $teamRows) {
         [pscustomobject]@{
-            PSTypeName   = 'SqlWizard.OwnerTeam'
-            Id           = $teamRow.Id
-            CustomerId   = $teamRow.CustomerId
-            CustomerName = $teamRow.CustomerName
-            Name         = $teamRow.Name
-            CreatedAt    = $teamRow.CreatedAt
-            CreatedBy    = $teamRow.CreatedBy
-            ProfileModes = @(foreach ($modeRow in $modeRows | Where-Object -FilterScript { $_.CustomerId -eq $teamRow.CustomerId -and $_.Team -eq $teamRow.Name }) {
+            PSTypeName    = 'SqlWizard.OwnerTeam'
+            Id            = $teamRow.Id
+            CustomerId    = $teamRow.CustomerId
+            CustomerName  = $teamRow.CustomerName
+            Name          = $teamRow.Name
+            CreatedAt     = $teamRow.CreatedAt
+            CreatedBy     = $teamRow.CreatedBy
+            IdentityGroup = [string]$teamRow.IdentityGroup
+            RoleName      = [string]$teamRow.RoleName
+            OpenRequests  = [int]$teamRow.OpenRequests
+            ProfileModes  = @(foreach ($modeRow in $modeRows | Where-Object -FilterScript { $_.CustomerId -eq $teamRow.CustomerId -and $_.Team -eq $teamRow.Name }) {
                     [pscustomobject]@{ Origin = "$($modeRow.LayerName) $($modeRow.ProfileName)"; Mode = $modeRow.Mode }
                 })
         }

@@ -355,7 +355,10 @@ Where the text below differs from a wireframe, the text applies.
 The app's menu stays open on the left with an icon per entry: Install
 definitions (the start page) for everyone, and for administrators an
 Administration group with Customers and SQL Server versions. The start and
-definitions pages show the menu; the step screens leave it out.
+definitions pages show the menu; the step screens leave it out. A member of
+only an owner team role sees **Start** instead of Install definitions, and
+the start page shows the open requests of the team with a way to Customer >
+Requests (phase 2 WP15).
 
 #### Start page
 
@@ -368,6 +371,13 @@ actions to create or clone a definition. Finishing the wizard returns to
 that page.
 
 ![Start page with one card per customer](images/wizard-00-start.svg)
+
+From phase 2 WP15, the card **Requests for owner teams** follows when a
+definition has open requests: tiles count the open, attested, and failed
+requests, and a table lists each definition and team with its version, the
+requests by status, the age of the oldest open one, and **Open step 10**.
+Done requests drop off the card. A member of only an owner team role sees
+just this card for the team, with **Open** leading to Customer > Requests.
 
 The definitions page of one customer: search and filters, the table with a
 Clone button per saved definition, and + New definition for authors.
@@ -528,7 +538,11 @@ a missing required value in red. When a team runs in `Handoff` or `Verify`,
 the section **Requests for owner teams** comes before the settings by wizard
 step: one row per request with team, mode, the request and its details, and
 the profile that set the mode; a `Verify` row says what the run checks
-instead. **Preview requests.md** shows the file the package will carry as formatted
+instead. From phase 2 WP15 each row also shows the status of the stored
+request (with its version and, for a done one, who and when) and what the
+next package changes: unchanged (it keeps its status), new, replaced (a
+stored open request of the same team and step, struck through, is cancelled
+for it), or dropped (a stored open request the draft no longer has). **Preview requests.md** shows the file the package will carry as formatted
 Markdown, with HTML, images, and script links of custom step templates made
 harmless; it is read-only, because the file is part of the hashed package,
 so a change belongs in the definition or the step. A note says that the
@@ -881,6 +895,18 @@ customer's Admin adds, renames, and removes teams; a name has 1 to 24 letters
 or digits and starts with a letter, because it becomes part of a role and of
 a script name. A team that a profile sets a mode for is not removed, and the
 message names those profiles; renaming a team moves the modes with it.
+
+From WP15 the card has two more columns (plan P49). **Group (role)** shows
+the team's Windows group and its PSU role `<Customer>-OwnerTeam-<Team>`, or
+that nobody sees the team's requests in the app. **Open requests** counts the
+team's requests in `Created`, `Sent`, `Checking`, or `CheckFailed`. The
+Admin sets the group when adding the team, with **+ Team** or with **Add
+<team>** of the hint, which fills in the name the steps use, or later with
+**Edit**, which also renames it; an empty group removes the role. Renaming a team moves its role
+to the new name with the same group, and a team with open requests is not
+removed. A team's role grants no access to the customer's definitions: it
+only shows the team's requests. As with the customer roles, the members also
+need `SqlWizard-User` to open the app.
 
 ## Custom install steps
 
@@ -1338,6 +1364,35 @@ ones.
 Owner teams see only their own requests, with the ticket, the last check, and
 a timeline. They download the request script, open the ticket, upload a
 signed check result, or mark the request done.
+
+In phase 2 the page is **Customer > Requests**. The card **Owner teams** sets
+each team's identity group, which creates the PSU role
+`<Customer>-OwnerTeam-<Team>`; a member of only that role sees **Start** and
+this page with the team's requests of its customer, filtered as open, done,
+cancelled, or all. A request opens in place with what the team does, the
+step and the profile that set the mode, and the timeline, with **Download
+Request-<Team>.ps1** (the team's open requests of that definition version as
+one script) and **Mark done** with an optional note. Members of the team, the
+customer's Admin, and `Administrator` may mark a request done; until a
+verification channel exists (phase 2 WP16), that sets `Attested`. The
+customer's Reader, Author, and Admin see every team's requests on the same
+page, in step 10, and on the start page.
+
+A request is created when a package is generated, because the package
+carries it: `Created` and `Sent` follow at once. A package of a newer version
+carries over a request it still has, by team, step, and objects, with its
+status and timeline; it cancels the requests it no longer has and creates the
+new ones. `Verified` requests are never cancelled. Done requests (`Verified`,
+`Attested`) stay with the version that last carried them, and a request of a
+newer version is left alone when an older version is generated again.
+
+The menu entry **Requests** under **Customer** shows the number of open
+requests the user sees; a member of only an owner team role gets the
+**Customer** group with this entry alone. A request in the table shows its
+first details as a summary; opened, it lists each detail as a row, the step,
+and the timeline, oldest first. The download records an event on every
+request in the script. **Upload result** follows with the verification
+channels (phase 2 WP16).
 
 ![Owner team page with prerequisite requests and a timeline](images/requests-owner-team.svg)
 

@@ -93,4 +93,18 @@ Describe 'Get-SqlWizardReview' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         ($review.Checks | Where-Object -FilterScript { $_.Check -like '*memory left for Windows' }).Result | Should -Be 'Warning'
     }
+
+    It 'Lists a stored open request that the draft no longer has as Dropped (WP15)' {
+        $teamId = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            (New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'AD' -Confirm:$false).Id
+        }
+        $null = New-SqlWizardTestRequest -Context $script:data.Admin -CustomerId $script:data.ContosoId -OwnerTeamId $teamId -Version $script:version -Title 'Create the gMSA sqlold$'
+
+        $review = Invoke-TestReview -Context $script:data.ContosoReader -DefinitionId $script:version.DefinitionId
+
+        @($review.RequestStatus).Count | Should -Be 1
+        $review.RequestStatus[0].Change | Should -BeExactly 'Dropped'
+        $review.RequestStatus[0].Status | Should -BeExactly 'Sent'
+    }
 }

@@ -25,7 +25,9 @@ function New-SqlWizardPackage {
         version's profiles set as ExecutionModes in Definition.psd1 (plan
         P43), prerequisites/requests.md and one
         prerequisites/Request-<Team>.ps1 per team for the steps in Handoff
-        (P46), and manifest.json with the content hash. The pinned
+        (P46), and manifest.json with the content hash. The Handoff
+        requests are stored with the package and carried to it from earlier
+        versions (Sync-SqlWizardPrerequisiteRequest, P47, P48). The pinned
         steps are checked against today's step library like in step 9: a
         retired version or one turned off for the customer stops the
         generation with an error of step 9. Every rendered file is parsed
@@ -384,6 +386,7 @@ function New-SqlWizardPackage {
 
         if ($existing) {
             Write-PSFMessage -Level Verbose -Message "$($Context.UserName) generated definition version $DefinitionVersionId again; content hash $($hash.ContentHash) unchanged, returned package $($existing.Id)." -Tag 'Package', 'Audit' -Data @{ DefinitionVersionId = $DefinitionVersionId; PackageId = $existing.Id; ContentHash = $hash.ContentHash; UserName = $Context.UserName }
+            $null = Sync-SqlWizardPrerequisiteRequest -Context $Context -DefinitionVersionId $DefinitionVersionId -PackageId $existing.Id -Request $requests
             return $existing
         }
 
@@ -393,6 +396,7 @@ function New-SqlWizardPackage {
             $generatorVersion += '-' + $module.PrivateData.PSData.Prerelease
         }
         $package = Add-SqlWizardPackage -Context $Context -DefinitionVersionId $DefinitionVersionId -ContentHash $hash.ContentHash -GeneratorVersion $generatorVersion -FilePath $zipPath
+        $null = Sync-SqlWizardPrerequisiteRequest -Context $Context -DefinitionVersionId $DefinitionVersionId -PackageId $package.Id -Request $requests
         Write-PSFMessage -Level Verbose -Message "$($Context.UserName) generated package $($package.Id) of definition version $DefinitionVersionId with content hash $($hash.ContentHash)." -Tag 'Package', 'Audit' -Data @{ DefinitionVersionId = $DefinitionVersionId; PackageId = $package.Id; ContentHash = $hash.ContentHash; FilePath = $zipPath; UserName = $Context.UserName }
         $package
     }

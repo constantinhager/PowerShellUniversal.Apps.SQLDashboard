@@ -10,11 +10,15 @@ function Get-SqlWizardRoleDescription {
         all use the same text.
 
     .PARAMETER Permission
-        Permission the role grants on the customer: Read, Author, Admin, or
-        StepMaintainer.
+        Permission the role grants on the customer: Read, Author, Admin,
+        StepMaintainer, or OwnerTeam.
 
     .PARAMETER CustomerName
         Name of the customer the role belongs to.
+
+    .PARAMETER TeamName
+        Name of the owner team, for the permission OwnerTeam; without it the
+        text names no team, as when a customer is reactivated.
 
     .EXAMPLE
         Get-SqlWizardRoleDescription -Permission Author -CustomerName 'Contoso'
@@ -29,14 +33,23 @@ function Get-SqlWizardRoleDescription {
     [OutputType([string])]
     param (
         [Parameter(Mandatory)]
-        [ValidateSet('Read', 'Author', 'Admin', 'StepMaintainer')]
+        [ValidateSet('Read', 'Author', 'Admin', 'StepMaintainer', 'OwnerTeam')]
         [string]
         $Permission,
 
         [Parameter(Mandatory)]
         [string]
-        $CustomerName
+        $CustomerName,
+
+        [Parameter()]
+        [string]
+        $TeamName
     )
+
+    if ($Permission -eq 'OwnerTeam') {
+        $team = if ($TeamName) { "the owner team $TeamName of" } else { 'an owner team of' }
+        return "SQL Server install wizard: see and complete the prerequisite requests for $team customer $CustomerName."
+    }
 
     $verb = switch ($Permission) {
         'Admin' { 'change the profiles of, run the wizard for, and generate packages for' }

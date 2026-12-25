@@ -23,6 +23,11 @@ function Get-SqlWizardCustomerAccess {
         here; with -StepMaintained the function returns instead only the
         customers whose steps the caller maintains, each with the value
         StepMaintainer: every customer for an Administrator.
+        A role with the permission OwnerTeam (plan P49) grants nothing here:
+        an owner team sees its requests only. With -OwnerTeam the function
+        returns instead the customers of the caller's owner team roles, each
+        with the IDs of those teams as a string array; an Administrator gets
+        no entries, because Author on every customer covers the requests.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext, with the user's PSU roles.
@@ -44,6 +49,10 @@ function Get-SqlWizardCustomerAccess {
     .PARAMETER StepMaintained
         Returns only the customers whose custom steps the caller may enable,
         deprecate, and retire.
+
+    .PARAMETER OwnerTeam
+        Returns only the customers of the caller's owner team roles, each with
+        the IDs of the teams the caller belongs to.
     .EXAMPLE
         $access = Get-SqlWizardCustomerAccess -Context $context -Connection $connection
 
@@ -79,11 +88,18 @@ function Get-SqlWizardCustomerAccess {
 
         [Parameter()]
         [switch]
-        $StepMaintained
+        $StepMaintained,
+
+        [Parameter()]
+        [switch]
+        $OwnerTeam
     )
 
     $access = @{}
 
+    if ($Context.IsAdministrator -and $OwnerTeam) {
+        return $access
+    }
     if ($Context.IsAdministrator) {
         $administratorQuery = @{ All = [int]$IncludeDeactivated.IsPresent }
         foreach ($row in Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -Parameter $administratorQuery -CommandText 'SELECT Id FROM Customer WHERE $All = 1 OR DeactivatedAt IS NULL;') {
@@ -96,7 +112,7 @@ function Get-SqlWizardCustomerAccess {
         return $access
     }
 
-    $rows = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -CommandText 'SELECT r.CustomerId, r.Permission, r.RoleName, r.IdentityGroup FROM CustomerRole r JOIN Customer c ON c.Id = r.CustomerId WHERE c.DeactivatedAt IS NULL;'
+    $rows = Invoke-SqlWizardQuery -Connection $Connection -Transaction $Transaction -CommandText 'SELECT r.CustomerId, r.Permission, r.RoleName, r.IdentityGroup, r.OwnerTeamId FROM CustomerRole r JOIN Customer c ON c.Id = r.CustomerId WHERE c.DeactivatedAt IS NULL;'
 
     # With Windows authentication PSU hands the app the user's group SIDs as roles but does not add the
     # roles mapped to them by claim, so the group's claim value grants the role as well as the role name.
@@ -122,6 +138,15 @@ function Get-SqlWizardCustomerAccess {
             $granted = $cached.ClaimValue -and $Context.Roles -contains $cached.ClaimValue
         }
         if (-not $granted) {
+            continue
+        }
+        if ($OwnerTeam) {
+            if ($row.Permission -eq 'OwnerTeam') {
+                $access[$row.CustomerId] = [string[]]@(@($access[$row.CustomerId]) + [string]$row.OwnerTeamId | Where-Object -FilterScript { $_ } | Select-Object -Unique)
+            }
+            continue
+        }
+        if ($row.Permission -eq 'OwnerTeam') {
             continue
         }
         if ($Administered) {

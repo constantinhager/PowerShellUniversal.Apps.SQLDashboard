@@ -31,6 +31,11 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
         $Session:SqlWizardErrors = @{}
     }
     $Session:SqlWizardStep[$DefinitionId] = [Math]::Min($state.CurrentStep, $lastReadyStep)
+    # Open step 10 on the start page's requests card (WP15) opens the review once.
+    if ($Session:SqlWizardOpenStep -and $Session:SqlWizardOpenStep.ContainsKey($DefinitionId)) {
+        $Session:SqlWizardStep[$DefinitionId] = [int]$Session:SqlWizardOpenStep[$DefinitionId]
+        $Session:SqlWizardOpenStep.Remove($DefinitionId)
+    }
     $Session:SqlWizardErrors[$DefinitionId] = @()
 
     New-UDDynamic -Id 'wizardBody' -Content {
@@ -1228,12 +1233,14 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
 
                             # Plan P46, mockup 4: what the owner teams in Handoff or Verify provide, above the settings (owner, 2026-12-25).
-                            $ownerRequests = @($review.Requests)
-                            if ($ownerRequests.Count -gt 0) {
+                            # WP15 (mockup 7-3): the status of each stored request and what the next package changes.
+                            $requestRows = @($review.RequestStatus)
+                            if ($requestRows.Count -gt 0) {
+                                $requestTeams = @($requestRows.Team | Sort-Object -Unique)
                                 & $sectionTitle 'Requests for owner teams'
                                 New-UDElement -Tag 'div' -Attributes @{ style = @{ border = '1px solid #e5e7eb'; borderRadius = '6px'; overflow = 'hidden'; backgroundColor = '#ffffff'; marginBottom = '8px' } } -Content {
                                     New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; backgroundColor = '#fff7e6'; borderBottom = '1px solid #e5e7eb'; padding = '6px 12px' } } -Content {
-                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600' } } -Content { "$($ownerRequests.Count) request(s) for $(@($ownerRequests.Team | Sort-Object -Unique) -join ', ')" }
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600' } } -Content { "$(@($requestRows | Where-Object -Property Change -NE 'Dropped').Count) request(s) for $($requestTeams -join ', ')$(if ($review.LatestVersion -gt 0) { " · version $($review.LatestVersion) saved" })" }
                                         if ($review.RequestsMarkdown) {
                                             New-UDButton -Text 'Preview requests.md' -Variant 'text' -Size 'small' -OnClick {
                                                 $requestsMarkdown = (Get-SqlWizardAppReview -DefinitionId $DefinitionId).RequestsMarkdown
@@ -1247,31 +1254,81 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                     }
                                     $requestHead = @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #f1f5f9' } }
                                     $requestCell = @{ style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } }
+                                    $requestChip = {
+                                        param ([string]$Label, [string]$Tone)
+                                        $tones = @{
+                                            blue  = @{ backgroundColor = '#eef6ff'; color = '#1d4ed8'; border = '1px solid #a9c5f5' }
+                                            amber = @{ backgroundColor = '#fff7e6'; color = '#92400e'; border = '1px solid #f5c97a' }
+                                            green = @{ backgroundColor = '#ecfdf3'; color = '#166534'; border = '1px solid #9fdcb5' }
+                                            red   = @{ backgroundColor = '#fdecec'; color = '#b91c1c'; border = '1px solid #f3b4b4' }
+                                            gray  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
+                                        }
+                                        New-UDChip -Label $Label -Size 'small' -Style ($tones[$Tone] + @{ marginRight = '6px'; height = '20px' })
+                                    }
+                                    $statusTone = @{ Created = 'blue'; Sent = 'blue'; Checking = 'blue'; CheckFailed = 'red'; Attested = 'amber'; Verified = 'green'; Cancelled = 'gray' }
                                     New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px' } } -Content {
                                         New-UDElement -Tag 'thead' -Content {
                                             New-UDElement -Tag 'tr' -Content {
-                                                foreach ($header in 'Team', 'Mode', 'Request', 'From') {
+                                                foreach ($header in 'Team', 'Request', 'Status', 'This draft', 'From') {
                                                     New-UDElement -Tag 'th' -Attributes $requestHead -Content { $header }
                                                 }
                                             }
                                         }
                                         New-UDElement -Tag 'tbody' -Content {
-                                            foreach ($ownerRequest in $ownerRequests) {
+                                            foreach ($requestRow in $requestRows) {
                                                 New-UDElement -Tag 'tr' -Content {
-                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { New-UDElement -Tag 'b' -Content { $ownerRequest.Team } }
-                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { $ownerRequest.Mode }
                                                     New-UDElement -Tag 'td' -Attributes $requestCell -Content {
-                                                        New-UDElement -Tag 'div' -Content { $ownerRequest.Title }
-                                                        if (@($ownerRequest.Details).Count -gt 0) {
-                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#475569'; fontSize = '13px' } } -Content { @($ownerRequest.Details) -join ' · ' }
+                                                        New-UDElement -Tag 'b' -Content { $requestRow.Team }
+                                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#64748b'; fontSize = '12px' } } -Content { $requestRow.Mode }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content {
+                                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600'; textDecoration = $(if ($requestRow.Change -eq 'Dropped') { 'line-through' } else { 'none' }) } } -Content { $requestRow.Title }
+                                                        if (@($requestRow.Details).Count -gt 0) {
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#475569'; fontSize = '13px' } } -Content { @($requestRow.Details) -join ' · ' }
+                                                        }
+                                                        if ($requestRow.Change -eq 'Replaced' -and $requestRow.Previous) {
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#b91c1c'; fontSize = '12px'; textDecoration = 'line-through' } } -Content { "$($requestRow.Previous.Title): $(@($requestRow.Previous.Details) -join ' · ')" }
                                                         }
                                                     }
-                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { $(if ($ownerRequest.Origin) { $ownerRequest.Origin } else { 'step 9' }) }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content {
+                                                        if ($requestRow.Status) {
+                                                            & $requestChip $requestRow.Status $statusTone[$requestRow.Status]
+                                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ fontSize = '13px'; color = '#475569' } } -Content {
+                                                                @(
+                                                                    "version $($requestRow.Version)"
+                                                                    if ($requestRow.StatusBy -and $requestRow.Status -cin 'Attested', 'Verified', 'CheckFailed') { "by $($requestRow.StatusBy)" }
+                                                                    if ($requestRow.StatusAt) { $requestRow.StatusAt.ToLocalTime().ToString('yyyy-MM-dd HH:mm') }
+                                                                ) -join ', '
+                                                            }
+                                                        }
+                                                        else {
+                                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#94a3b8' } } -Content { $(if ($requestRow.Change -eq 'Verify') { 'no request' } else { 'not sent yet' }) }
+                                                        }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content {
+                                                        switch ($requestRow.Change) {
+                                                            'Unchanged' { New-UDElement -Tag 'span' -Content { 'unchanged: keeps its status' } }
+                                                            'New' {
+                                                                & $requestChip 'new' 'green'
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ fontSize = '13px' } } -Content { 'the next package creates it' }
+                                                            }
+                                                            'Replaced' {
+                                                                & $requestChip 'replaced' 'blue'
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ fontSize = '13px' } } -Content { 'the next package cancels the old request and creates this one' }
+                                                            }
+                                                            'Dropped' {
+                                                                & $requestChip 'dropped' 'gray'
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ fontSize = '13px' } } -Content { 'the next package cancels it' }
+                                                            }
+                                                            default { New-UDElement -Tag 'span' -Attributes @{ style = @{ fontSize = '13px' } } -Content { 'Verify: the run checks it' } }
+                                                        }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { $(if ($requestRow.Change -eq 'Dropped') { '–' } elseif ($requestRow.Origin) { $requestRow.Origin } else { 'step 9' }) }
                                                 }
                                             }
                                         }
                                     }
-                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '8px 12px'; fontSize = '13px'; color = '#475569' } } -Content { 'The run stops before any change while one of them is missing (exit code 2). Install-SqlServer.ps1 -CheckOnly checks them without installing. A request never blocks saving or generating.' }
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '8px 12px'; fontSize = '13px'; color = '#475569' } } -Content { 'A request never blocks saving or generating; generating a package sends the requests, and the owner teams see them under Customer > Requests. The run stops before any change while one of them is missing (exit code 2); Install-SqlServer.ps1 -CheckOnly checks them without installing.' }
                                 }
                             }
 

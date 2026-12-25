@@ -20,4 +20,11 @@ Describe 'Get-SqlWizardRoleDescription' -Tag 'Unit' {
             Get-SqlWizardRoleDescription -Permission $Permission -CustomerName 'Contoso' | Should -BeExactly $Expected
         }
     }
+
+    It 'Describes the role of an owner team with and without the team name' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            Get-SqlWizardRoleDescription -Permission OwnerTeam -CustomerName 'Contoso' -TeamName 'AD' | Should -BeExactly 'SQL Server install wizard: see and complete the prerequisite requests for the owner team AD of customer Contoso.'
+            Get-SqlWizardRoleDescription -Permission OwnerTeam -CustomerName 'Contoso' | Should -BeExactly 'SQL Server install wizard: see and complete the prerequisite requests for an owner team of customer Contoso.'
+        }
+    }
 }
