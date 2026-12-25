@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Manual upload (later layers win; without one the channel is Manual), and
   the profile that sets it owns the signing keys of its run hosts. **+ Key**
   and **Rotate** create a key that is shown once and kept in PSU's secret
-  vault (setting `SqlInstallWizard.SigningKey.Vault`); a rotated key stays
+  vault (setting `SqlInstallWizard.SigningKey.Vault`, default `Database`); a rotated key stays
   accepted for 7 days, **Revoke** refuses a key at once and removes its
   secret. Each key shows when it was created and expires, with the days
   left; from 14 days before the expiry the card and the start page warn.

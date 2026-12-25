@@ -898,8 +898,9 @@ status Active, Retiring, Expired, or Revoked. The customer's Admin and
 `Administrator` create a key with **+ Key** or **Rotate**: the key is shown
 once with the command that stores it on the run host (`Set-Secret -Name
 SqlWizardResultKey`), and PSU keeps it in its secret vault (setting
-`SqlInstallWizard.SigningKey.Vault`), never in the database; a key the vault
-does not return is not kept. **Rotate** lets the older keys retire within 7
+`SqlInstallWizard.SigningKey.Vault`, default `Database`), never in the wizard
+database; a key the vault does not return is not kept, and the message names
+for each vault PSU offers which way of reading worked. **Rotate** lets the older keys retire within 7
 days, never after their expiry; **Revoke** refuses a key at once and removes
 its secret. From 14 days before an active key expires, while the profile has
 no key with more days left, the card and the start page of the customer's

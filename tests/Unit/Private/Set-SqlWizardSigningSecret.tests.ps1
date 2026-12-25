@@ -5,7 +5,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -Force -ErrorAction Stop
 
     # PowerShell Universal is not installed on build agents; stub its variable commands so they can be mocked.
-    $script:stubbedCommands = foreach ($commandName in 'New-PSUVariable', 'Get-PSUVariable', 'Remove-PSUVariable') {
+    $script:stubbedCommands = foreach ($commandName in 'New-PSUVariable', 'Get-PSUVariable', 'Remove-PSUVariable', 'Get-PSUSecretVault') {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
             $null = New-Item -Path "Function:\global:$commandName" -Value {
                 [CmdletBinding(SupportsShouldProcess)]
@@ -40,13 +40,28 @@ Describe 'Signing key secrets in the PSU vault' -Tag 'Unit' {
             Set-SqlWizardSigningSecret -Name 'SqlWizardSigningKey_7C2E91' -Value 'c2VjcmV0'
             Get-SqlWizardSigningSecret -Name 'SqlWizardSigningKey_7C2E91' | Should -BeExactly 'c2VjcmV0'
         }
-        $script:vault['SqlWizardSigningKey_7C2E91'].Vault | Should -BeExactly 'BuiltInLocalVault'
+        $script:vault['SqlWizardSigningKey_7C2E91'].Vault | Should -BeExactly 'Database'
     }
 
     It 'Set-SqlWizardSigningSecret removes the secret and fails when the vault returns another value' {
         Mock -ModuleName $script:moduleName -CommandName Get-PSUVariable -MockWith { if ($ValueOnly) { 'other' } else { $script:vault[$Name] } }
         { InModuleScope -ModuleName $script:moduleName -ScriptBlock { Set-SqlWizardSigningSecret -Name 'SqlWizardSigningKey_7C2E91' -Value 'c2VjcmV0' } } | Should -Throw -ExpectedMessage '*did not return the stored signing key*'
         $script:vault.ContainsKey('SqlWizardSigningKey_7C2E91') | Should -BeFalse
+    }
+
+    It 'Names for each vault PSU offers which way of reading returned the stored value' {
+        Mock -ModuleName $script:moduleName -CommandName Get-PSUSecretVault -MockWith { [pscustomobject]@{ Name = 'Database' }, [pscustomobject]@{ Name = 'PowerShell Secret Store' } }
+        Mock -ModuleName $script:moduleName -CommandName Get-PSUVariable -MockWith {
+            $variable = $script:vault[$Name]
+            if ($variable -and $ValueOnly) { if ($variable.Vault -eq 'PowerShell Secret Store') { $variable.Value } } else { $variable }
+        }
+
+        $failure = { InModuleScope -ModuleName $script:moduleName -ScriptBlock { Set-SqlWizardSigningSecret -Name 'SqlWizardSigningKey_7C2E91' -Value 'c2VjcmV0' -Confirm:$false } } | Should -Throw -PassThru
+
+        $failure.Exception.Message | Should -BeLike '*Database: *Get-PSUVariable: nothing*'
+        $failure.Exception.Message | Should -BeLike '*PowerShell Secret Store: *Get-PSUVariable: a String, the stored value*'
+        $failure.Exception.Message | Should -Not -BeLike '*c2VjcmV0*'
+        $script:vault.Count | Should -Be 0
     }
 
     It 'Get-SqlWizardSigningSecret turns a credential into its plain text' {
