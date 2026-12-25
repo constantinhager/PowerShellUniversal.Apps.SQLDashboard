@@ -890,7 +890,8 @@ Admin sets the group when adding the team or with **Edit**, which also
 renames it; an empty group removes the role. Renaming a team moves its role
 to the new name with the same group, and a team with open requests is not
 removed. A team's role grants no access to the customer's definitions: it
-only shows the team's requests.
+only shows the team's requests. As with the customer roles, the members also
+need `SqlWizard-User` to open the app.
 
 ## Custom install steps
 
