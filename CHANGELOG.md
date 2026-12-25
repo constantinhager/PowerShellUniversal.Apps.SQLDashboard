@@ -31,8 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Step 4 shows what the AD team's mode means for the gMSA, also in
   `Execute`, where the SQL team's run creates it and needs no AD team;
   step 10 gains the section **Requests for owner teams** above the
-  settings, with requests.md as rendered Markdown and in a read-only
-  Markdown editor; step 11 names the files to send. An *access denied* of another team's
+  settings, with a rendered preview of requests.md; step 11 names the
+  files to send. Step 6 shows per the AD team's mode who takes care of the
+  SPNs, and its SPN table follows the port as typed. Step 9 shows one line
+  per built-in step. Customer > Profiles lists only added owner teams; a
+  team only a step names shows as a hint with Add. An *access denied* of another team's
   step in `Execute` names `Handoff` as the remedy.
 - Owner teams and execution modes (phase 2 WP14 slice 1): the card **Owner
   teams** on Customer > Profiles lists `SQL`, the customer's teams, and the

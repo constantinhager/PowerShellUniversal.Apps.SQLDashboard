@@ -15,7 +15,9 @@ function Get-SqlWizardAppDraft {
         the customer's layers in merge order with their profiles (Id, Name),
         from which step 1 chooses at most one per layer (phase 2 plan P33),
         and ExecutionModes: per owner team the mode the chosen profiles set,
-        with its origin (P43). A definition the user cannot access is
+        with its origin (P43), and OwnerTeams: the names of the teams the
+        customer added; a step of a team not added runs with the SQL team
+        (P42). A definition the user cannot access is
         reported as not found.
 
     .PARAMETER DefinitionId
@@ -48,5 +50,6 @@ function Get-SqlWizardAppDraft {
             }
         })
     $state | Add-Member -NotePropertyName 'ProfileLayers' -NotePropertyValue $profileLayers
+    $state | Add-Member -NotePropertyName 'OwnerTeams' -NotePropertyValue ([string[]]@(Get-SqlWizardOwnerTeam -Context $context -CustomerId $state.Definition.CustomerId | ForEach-Object -Process { $_.Name }))
     $state | Add-Member -NotePropertyName 'ExecutionModes' -NotePropertyValue (Get-SqlWizardExecutionMode -Layers $state.Layers) -PassThru
 }

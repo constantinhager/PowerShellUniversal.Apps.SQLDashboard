@@ -436,6 +436,14 @@ and the port, `MSSQLSvc/<fqdn>` or `MSSQLSvc/<fqdn>:<instance>` plus
 `MSSQLSvc/<fqdn>:<port>`, and reads and writes them over LDAP on the engine
 account, so it needs no installed instance.
 
+The SPN table follows the port field as typed, without Next. Its column
+**Mode** and a notice below the table say who takes care of the SPNs, by the
+mode of the team `AD`: the run registers them (`Execute`, the default, and
+always when the customer has no AD team), the package asks the AD team in
+requests.md and `Request-AD.ps1` (`Handoff`), or the run only checks that the
+engine account holds them (`Verify`). With **Take care of the SPNs** off, the
+`Spn` step does not run.
+
 **Check in AD** reads, as the PSU service account, which AD account holds
 each SPN the install will register, and changes nothing. An SPN that another
 account holds, for example the computer account after an earlier
@@ -478,7 +486,9 @@ block.
 #### Step 9: Custom steps
 
 Every phase in the order the package runs it. The built-in steps show grey
-for orientation; each custom step the customer has enabled gets a tick box.
+for orientation, one line each with the lock, the name, and what the step
+does; a built-in step of another team adds its team and mode, or "Execute ·
+SQL team" when the customer has not added that team. Each custom step the customer has enabled gets a tick box.
 A ticked step opens its mode (the step's `ExecutionModes`) and its
 parameters, typed by the manifest (text, list, whole number, yes or no), in
 place. The order inside a phase comes from the step's `Order`, and a step
@@ -518,11 +528,10 @@ a missing required value in red. When a team runs in `Handoff` or `Verify`,
 the section **Requests for owner teams** comes before the settings by wizard
 step: one row per request with team, mode, the request and its details, and
 the profile that set the mode; a `Verify` row says what the run checks
-instead. **Preview requests.md** opens the file the package will carry in two
-tabs: **Preview** renders it as formatted Markdown, with HTML, images, and
-script links of custom step templates made harmless, and **Markdown** shows
-the source in a read-only Markdown editor; the file is part of the hashed
-package, so a change belongs in the definition or the step. A note says that the
+instead. **Preview requests.md** shows the file the package will carry as formatted
+Markdown, with HTML, images, and script links of custom step templates made
+harmless; it is read-only, because the file is part of the hashed package,
+so a change belongs in the definition or the step. A note says that the
 run stops before any change while a request is open (exit code 2), that
 `Install-SqlServer.ps1 -CheckOnly` checks them without installing, and that a
 request never blocks saving or generating. Values read as words (for example "Virtual account", "Yes",
@@ -863,9 +872,11 @@ A later layer wins, and a saved version keeps the modes with its copy of the
 profiles. The baseline has no modes.
 
 The card **Owner teams** at the end of Customer > Profiles lists `SQL`, which
-is always there, the teams the customer added, and the teams that a step
-names but the customer has not added yet, each with its built-in steps, its
-custom steps, and the profiles that set a mode for it (plan P42). The
+is always there, and the teams the customer added, each with its built-in
+steps, its custom steps, and the profiles that set a mode for it (plan P42).
+A team that a step names but the customer has not added, or has removed,
+shows below the table as a hint with **Add <team>**: without it, the SQL team
+runs those steps in `Execute`. The
 customer's Admin adds, renames, and removes teams; a name has 1 to 24 letters
 or digits and starts with a letter, because it becomes part of a role and of
 a script name. A team that a profile sets a mode for is not removed, and the

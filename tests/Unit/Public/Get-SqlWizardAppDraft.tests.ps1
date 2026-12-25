@@ -64,6 +64,7 @@ Describe 'Get-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $state.ProfileIds | Should -Be @($ids.Prod)
         $state.Layers.Profiles.Origin | Should -Be @('Environment Prod')
         $state.ExecutionModes.Count | Should -Be 0
+        $state.OwnerTeams | Should -BeNullOrEmpty
     }
 
     It 'Returns the execution modes the chosen profiles set per owner team' {
@@ -82,5 +83,6 @@ Describe 'Get-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         $state.ExecutionModes['AD'].Mode | Should -BeExactly 'Handoff'
         $state.ExecutionModes['AD'].Origin | Should -BeExactly 'Operations Critical'
+        $state.OwnerTeams | Should -Be @('AD')
     }
 }
