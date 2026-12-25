@@ -38,6 +38,8 @@ Describe 'Get-SqlWizardPrerequisiteRequest' -Tag 'Unit' -Skip:(-not $IsWindows) 
             @(Get-SqlWizardPrerequisiteRequest -Context $Data.Admin -CustomerId $Data.ContosoId -Status Done).Title | Should -Be @('Old request')
             @(Get-SqlWizardPrerequisiteRequest -Context $Data.Admin -CustomerId $Data.ContosoId -Status Cancelled).Count | Should -Be 0
             @(Get-SqlWizardPrerequisiteRequest -Context $Data.Admin -CustomerId $Data.FabrikamId).Count | Should -Be 0
+            @(Get-SqlWizardPrerequisiteRequest -Context $Data.Admin -DefinitionId $Data.Version.DefinitionId).Count | Should -Be 4
+            @(Get-SqlWizardPrerequisiteRequest -Context $Data.Admin -DefinitionId ([guid]::NewGuid().ToString())).Count | Should -Be 0
         }
     }
 

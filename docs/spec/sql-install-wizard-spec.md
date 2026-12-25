@@ -355,7 +355,10 @@ Where the text below differs from a wireframe, the text applies.
 The app's menu stays open on the left with an icon per entry: Install
 definitions (the start page) for everyone, and for administrators an
 Administration group with Customers and SQL Server versions. The start and
-definitions pages show the menu; the step screens leave it out.
+definitions pages show the menu; the step screens leave it out. A member of
+only an owner team role sees **Start** instead of Install definitions, and
+the start page shows the open requests of the team with a way to Customer >
+Requests (phase 2 WP15).
 
 #### Start page
 
@@ -368,6 +371,13 @@ actions to create or clone a definition. Finishing the wizard returns to
 that page.
 
 ![Start page with one card per customer](images/wizard-00-start.svg)
+
+From phase 2 WP15, the card **Requests for owner teams** follows when a
+definition has open requests: tiles count the open, attested, and failed
+requests, and a table lists each definition and team with its version, the
+requests by status, the age of the oldest open one, and **Open step 10**.
+Done requests drop off the card. A member of only an owner team role sees
+just this card for the team, with **Open** leading to Customer > Requests.
 
 The definitions page of one customer: search and filters, the table with a
 Clone button per saved definition, and + New definition for authors.
@@ -528,7 +538,11 @@ a missing required value in red. When a team runs in `Handoff` or `Verify`,
 the section **Requests for owner teams** comes before the settings by wizard
 step: one row per request with team, mode, the request and its details, and
 the profile that set the mode; a `Verify` row says what the run checks
-instead. **Preview requests.md** shows the file the package will carry as formatted
+instead. From phase 2 WP15 each row also shows the status of the stored
+request (with its version and, for a done one, who and when) and what the
+next package changes: unchanged (it keeps its status), new, replaced (a
+stored open request of the same team and step, struck through, is cancelled
+for it), or dropped (a stored open request the draft no longer has). **Preview requests.md** shows the file the package will carry as formatted
 Markdown, with HTML, images, and script links of custom step templates made
 harmless; it is read-only, because the file is part of the hashed package,
 so a change belongs in the definition or the step. A note says that the

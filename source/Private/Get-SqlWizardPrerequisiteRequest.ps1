@@ -21,6 +21,9 @@ function Get-SqlWizardPrerequisiteRequest {
     .PARAMETER CustomerId
         Only the requests of this customer.
 
+    .PARAMETER DefinitionId
+        Only the requests of this install definition, any version.
+
     .PARAMETER DefinitionVersionId
         Only the requests carried by this definition version.
 
@@ -52,6 +55,10 @@ function Get-SqlWizardPrerequisiteRequest {
 
         [Parameter()]
         [string]
+        $DefinitionId,
+
+        [Parameter()]
+        [string]
         $DefinitionVersionId,
 
         [Parameter()]
@@ -77,7 +84,7 @@ function Get-SqlWizardPrerequisiteRequest {
             return
         }
         $rows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter @{
-                CustomerId = $(if ($CustomerId) { $CustomerId } else { $null }); VersionId = $(if ($DefinitionVersionId) { $DefinitionVersionId } else { $null }); Id = $(if ($Id) { $Id } else { $null })
+                CustomerId = $(if ($CustomerId) { $CustomerId } else { $null }); DefinitionId = $(if ($DefinitionId) { $DefinitionId } else { $null }); VersionId = $(if ($DefinitionVersionId) { $DefinitionVersionId } else { $null }); Id = $(if ($Id) { $Id } else { $null })
             } -CommandText @'
 SELECT r.Id, d.CustomerId, c.Name AS CustomerName, r.DefinitionId, d.Name AS DefinitionName, r.DefinitionVersionId, v.Version,
        r.PackageId, p.FilePath, r.OwnerTeamId, r.TeamName, r.StepName, r.Status, r.Title, r.Objects, r.Markdown, r.Script,
@@ -88,6 +95,7 @@ JOIN Customer c ON c.Id = d.CustomerId
 JOIN DefinitionVersion v ON v.Id = r.DefinitionVersionId
 JOIN Package p ON p.Id = r.PackageId
 WHERE ($CustomerId IS NULL OR d.CustomerId = $CustomerId)
+  AND ($DefinitionId IS NULL OR r.DefinitionId = $DefinitionId)
   AND ($VersionId IS NULL OR r.DefinitionVersionId = $VersionId)
   AND ($Id IS NULL OR r.Id = $Id)
 ORDER BY d.Name, v.Version DESC, r.TeamName, r.CreatedAt, r.Title;

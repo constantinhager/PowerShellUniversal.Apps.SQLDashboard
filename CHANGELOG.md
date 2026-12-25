@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   open requests, and **Mark done**, which sets `Attested` with a note. An
   owner team member sees only the team's requests; the menu shows the
   number of open requests.
+- Request status (phase 2 WP15 slice 3): step 10 shows for each request the
+  status of the stored request and what the next package changes
+  (unchanged, new, replaced, dropped). The start page gets the card
+  **Requests for owner teams** with counts and one row per definition and
+  team, with **Open step 10**. A member of only an owner team role sees
+  **Start** instead of Install definitions, with the team's requests.
 - Handoff to owner teams (phase 2 WP14 slice 2): the built-in step
   `GmsaAccount` (team `AD`, PreInstall, once) checks over LDAP that each
   gMSA exists and that every node may retrieve its password, directly or

@@ -6,7 +6,7 @@ function Sync-SqlWizardPrerequisiteRequest {
     .DESCRIPTION
         Phase 2 plan P47 and P48. Called by New-SqlWizardPackage after the
         package record exists. Each Handoff request is identified by its
-        team, step, title, and details (RequestKey). A request the
+        team, step, title, and details (Get-SqlWizardRequestKey). A request the
         definition has already, from this version or an older one, moves
         to this version and package with its status and timeline; a new one
         is stored as Sent with the events Created and Sent. An open request
@@ -60,13 +60,12 @@ function Sync-SqlWizardPrerequisiteRequest {
         $Request
     )
 
-    $sha = [System.Security.Cryptography.SHA256]::Create()
     $wanted = [ordered]@{}
     foreach ($item in @($Request | Where-Object -FilterScript { $_ -and $_.Mode -ceq 'Handoff' })) {
         $details = [string[]]@($item.Details | Where-Object -FilterScript { $_ })
-        $objects = ConvertTo-SqlWizardCanonicalJson -Value ([ordered]@{ title = [string]$item.Title; details = $details })
-        $keyText = "$(([string]$item.Team).ToUpperInvariant())|$($item.Step)|$objects"
-        $key = [System.Convert]::ToHexString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($keyText))).ToLowerInvariant()
+        $identity = Get-SqlWizardRequestKey -Request $item
+        $key = $identity.Key
+        $objects = $identity.Objects
         if ($wanted.Contains($key)) {
             continue
         }
@@ -89,7 +88,6 @@ function Sync-SqlWizardPrerequisiteRequest {
             Script   = [string]$item.Script
         }
     }
-    $sha.Dispose()
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
