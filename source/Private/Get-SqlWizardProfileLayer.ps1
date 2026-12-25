@@ -92,7 +92,7 @@ ORDER BY c.Name, l.Position;
             return
         }
         $profileRows = @(Invoke-SqlWizardQuery -Connection $connection -Parameter @{ LayerIds = ConvertTo-Json -InputObject @($layerRows.Id) -Compress } -CommandText @'
-SELECT p.Id, p.LayerId, p.Name, p.Settings, p.Policies, p.UpdatedAt, p.UpdatedBy,
+SELECT p.Id, p.LayerId, p.Name, p.Settings, p.Policies, p.ExecutionModes, p.UpdatedAt, p.UpdatedBy,
        (SELECT COUNT(*) FROM DefinitionProfile dp WHERE dp.ProfileId = p.Id) AS DefinitionCount
 FROM Profile p
 WHERE p.LayerId IN (SELECT value FROM json_each($LayerIds))
@@ -122,6 +122,7 @@ ORDER BY p.Name;
                         Name            = $profileRow.Name
                         Settings        = & $readSettings $profileRow.Settings
                         Policies        = @(& $readPolicies $profileRow.Policies)
+                        ExecutionModes  = & $readSettings $profileRow.ExecutionModes
                         DefinitionCount = [int]$profileRow.DefinitionCount
                         UpdatedAt       = $profileRow.UpdatedAt
                         UpdatedBy       = $profileRow.UpdatedBy

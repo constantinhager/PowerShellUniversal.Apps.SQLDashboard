@@ -253,6 +253,136 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
                 }
             }
         }
+
+        # Owner teams (phase 2 plan P42, mockup 1 of 2026-12-25): names only; WP15 adds their roles.
+        # The table lists the teams the customer added; a team only a step names shows below it with Add (owner, 2026-12-25).
+        $allTeamRows = @(Get-SqlWizardAppOwnerTeam -CustomerId $profileCustomerId)
+        $teamRows = @($allTeamRows | Where-Object -FilterScript { $_.Added -or $_.Fixed })
+        $stepOnlyTeams = @($allTeamRows | Where-Object -FilterScript { -not $_.Added -and -not $_.Fixed })
+        New-UDCard -Content {
+            New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                New-UDStack -Direction 'row' -Spacing 1 -AlignItems 'center' -Children {
+                    New-UDIcon -Icon 'Users' -Style @{ color = '#1f3a5f' }
+                    New-UDTypography -Text 'Owner teams' -Variant 'h6'
+                }
+                if ($canEdit) {
+                    New-UDButton -Text '+ Team' -Variant 'contained' -OnClick {
+                        Show-UDModal -Header { New-UDTypography -Text "New owner team for $profileCustomerName" -Variant 'h6' } -Content {
+                            New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                New-UDTextbox -Id 'newTeamName' -Label 'Name' -Variant 'outlined' -HelperText 'Letters and digits, as the steps name the team, for example AD or Network' -FullWidth
+                            }
+                        } -Footer {
+                            New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                            New-UDButton -Text 'Add' -Variant 'contained' -OnClick {
+                                try {
+                                    $createdTeam = New-SqlWizardAppOwnerTeam -CustomerId $profileCustomerId -Name ([string](Get-UDElement -Id 'newTeamName').value) -Confirm:$false
+                                    Show-UDToast -Message "Added the owner team $($createdTeam.Name)."
+                                    Hide-UDModal
+                                    Sync-UDElement -Id 'profilesView'
+                                }
+                                catch {
+                                    Show-UDToast -Message "The team was not added: $($_.Exception.Message)" -Duration 10000
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            New-UDTypography -Text 'Teams that own a part of the install the SQL team may not do itself, for example AD objects or IP addresses. A profile sets per team whether the package does it (Execute), only checks it (Verify), or asks the team for it (Handoff). A step whose team is not added here runs as chosen in step 9.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '4px'; marginBottom = '8px' }
+            $cellStyle = @{ padding = '8px'; borderBottom = '1px solid #eceef1'; textAlign = 'left'; verticalAlign = 'top' }
+            $headStyle = @{ padding = '8px'; borderBottom = '1px solid #eceef1'; textAlign = 'left'; color = '#1f3a5f'; fontWeight = 600; background = '#fafbfc' }
+            New-UDElement -Tag 'table' -Attributes @{ style = @{ borderCollapse = 'collapse'; width = '100%'; fontSize = '14px' } } -Content {
+                New-UDElement -Tag 'tr' -Content {
+                    foreach ($heading in 'Team', 'Built-in steps', 'Custom steps', 'Profiles that set a mode', '') {
+                        New-UDElement -Tag 'th' -Attributes @{ style = $headStyle } -Content { $heading }
+                    }
+                }
+                foreach ($teamRow in $teamRows) {
+                    $teamId = $teamRow.Id
+                    $teamName = $teamRow.Name
+                    $teamModes = @($teamRow.ProfileModes)
+                    New-UDElement -Tag 'tr' -Content {
+                        New-UDElement -Tag 'td' -Attributes @{ style = $cellStyle } -Content {
+                            New-UDElement -Tag 'b' -Content { $teamName }
+                            if ($teamRow.Fixed) { New-UDChip -Label 'always there' -Size 'small' -Variant 'outlined' -Style @{ marginLeft = '6px' } }
+
+                        }
+                        New-UDElement -Tag 'td' -Attributes @{ style = $cellStyle } -Content { $(if ($teamRow.BuiltInSteps.Count -gt 0) { $teamRow.BuiltInSteps -join ', ' } else { '–' }) }
+                        New-UDElement -Tag 'td' -Attributes @{ style = $cellStyle } -Content { $(if ($teamRow.CustomSteps.Count -gt 0) { $teamRow.CustomSteps -join ', ' } else { '–' }) }
+                        New-UDElement -Tag 'td' -Attributes @{ style = $cellStyle } -Content {
+                            if ($teamRow.Fixed) {
+                                'Always Execute: the team that runs the package'
+                            }
+
+                            elseif ($teamModes.Count -eq 0) {
+                                'None: its steps run as Execute'
+                            }
+                            else {
+                                @($teamModes | ForEach-Object -Process { "$($_.Origin): $($_.Mode)" }) -join ' · '
+                            }
+                        }
+                        New-UDElement -Tag 'td' -Attributes @{ style = $cellStyle } -Content {
+                            if ($canEdit -and $teamRow.Added -and -not $teamRow.Fixed) {
+                                New-UDButton -Text 'Rename' -Variant 'text' -Size 'small' -OnClick {
+                                    Show-UDModal -Header { New-UDTypography -Text "Rename the owner team $teamName" -Variant 'h6' } -Content {
+                                        New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                            New-UDTextbox -Id 'editTeamName' -Label 'Name' -Variant 'outlined' -Value $teamName -FullWidth
+                                            New-UDTypography -Text 'The modes the profiles set for the team move to the new name. Steps name their team in their manifest, so the new name should match them.' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                                        }
+                                    } -Footer {
+                                        New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                        New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
+                                            try {
+                                                $renamedTeam = Rename-SqlWizardAppOwnerTeam -Id $teamId -Name ([string](Get-UDElement -Id 'editTeamName').value) -Confirm:$false
+                                                Show-UDToast -Message "Renamed the owner team to $($renamedTeam.Name)."
+                                                Hide-UDModal
+                                                Sync-UDElement -Id 'profilesView'
+                                            }
+                                            catch {
+                                                Show-UDToast -Message "The team was not renamed: $($_.Exception.Message)" -Duration 10000
+                                            }
+                                        }
+                                    }
+                                }
+                                New-UDButton -Text 'Remove' -Variant 'text' -Size 'small' -Style @{ color = '#b91c1c' } -OnClick {
+                                    try {
+                                        Remove-SqlWizardAppOwnerTeam -Id $teamId -Confirm:$false
+                                        Show-UDToast -Message "Removed the owner team $teamName."
+                                        Sync-UDElement -Id 'profilesView'
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "The team was not removed: $($_.Exception.Message)" -Duration 15000
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            foreach ($stepOnlyTeam in $stepOnlyTeams) {
+                $stepOnlyName = $stepOnlyTeam.Name
+                $stepOnlySteps = @($stepOnlyTeam.BuiltInSteps) + @($stepOnlyTeam.CustomSteps)
+                New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '8px'; marginTop = '10px'; padding = '8px 12px'; background = '#f8fafc'; border = '1px dashed #cbd5e1'; borderRadius = '6px'; fontSize = '13px'; color = '#475569' } } -Content {
+                    New-UDElement -Tag 'span' -Attributes @{ style = @{ flex = '1' } } -Content {
+                        "The steps $($stepOnlySteps -join ', ') name the team $stepOnlyName. Without that team the SQL team runs them in Execute; add it to hand them over or have them checked in a profile."
+                    }
+                    if ($canEdit) {
+                        New-UDButton -Text "Add $stepOnlyName" -Variant 'text' -Size 'small' -OnClick {
+                            try {
+                                $null = New-SqlWizardAppOwnerTeam -CustomerId $profileCustomerId -Name $stepOnlyName -Confirm:$false
+                                Show-UDToast -Message "Added the owner team $stepOnlyName."
+                                Sync-UDElement -Id 'profilesView'
+                            }
+                            catch {
+                                Show-UDToast -Message "The team was not added: $($_.Exception.Message)" -Duration 10000
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

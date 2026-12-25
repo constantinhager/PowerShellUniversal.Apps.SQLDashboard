@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-23
+last-verified: 2026-12-25
 owner: active-agent
 source: repository evidence
 ---
@@ -8,6 +8,16 @@ source: repository evidence
 # Active context
 
 ## Current focus
+
+2026-12-25 (review 2): Compare-SqlWizardDefinition now uses ConvertTo-SqlWizardCanonicalJson (draft stored engineAccount as name/type, version as type/name, so Changes since version listed them). Step 9 chip after the step name in a 460px name column. Commit 2a10820, 2289 tests. WP14 accepted by the owner; PR phase-2-WP14 to main opened and merged on the owners go-ahead (publishes a prerelease). Next: WP15.
+
+2026-12-25 (later): Criterion 9 passed on LAB (lab/results/wp14/WP14-handoff-v1-82A2C4537EFD/result.md, ignored by git); checkpoint BeforeWP14 on SQLLabSQL2 taken first; AD now holds sqlwp14$ with its two SPNs, SQLLabSQL2 runs MSSQL$WP14 on 14334. Owner feedback fixed: step 9 one line per built-in step (name, description, team/mode chip; "Execute · SQL team" without the team), Profiles lists only added teams with a hint + Add for step-only teams, step 6 SPN table in New-UDDynamic 'wizard-spn-section' follows the typed port ($Session:SqlWizardSpnPort), Mode column and notice by AD mode, preview requests.md only rendered. Draft state has OwnerTeams (names of added teams); step 4/6 ignore modes of a team not added.
+
+2026-12-25: Owner feedback on slice 2: the requests card moved above Settings by wizard step; Preview requests.md is Show-SqlWizardAppRequestPreview (tabs Preview via New-UDMarkdown after ConvertTo-SqlWizardSafeMarkdown, Markdown via read-only New-UDCodeEditor); step 4 gained the Execute notice (the SQL team alone can do gMSA and SPNs: no AD team, no mode, Execute). New lab script lab/Invoke-SqlWizardHandoffRun.ps1 for criterion 9: CheckOnly 2, run 2 with no node, Request-AD.ps1 on SQLLabDC1 as adteam1 via $PSDefaultParameterValues, CheckOnly 0, install, rerun 0 changes. Owner allowed own gMSA/SPN names in the lab: sqlwp14$ in OU=SQL gMSAs, named instance WP14 on SQLLabSQL2, port 14334. 2288 tests.
+
+2026-12-25: PR #3 merged WP10 to WP13 into main (merge commit 271197c; main published 0.3.0-preview0001 to the Gallery and GitHub). WP14 continues on branch phase-2-WP14. Slice 2 built (2273 tests): GmsaAccount step (LDAP state via msDS-GroupMSAMembership + LDAP_MATCHING_RULE_IN_CHAIN, create with the run host's AD module), Spn 2.0.0 (PreInstall, AD, LDAP, no dbatools), setting gmsaOu (Kind DistinguishedName), Get-SqlWizardOwnerTeamRequest + Get-SqlWizardRequestFile (requests.md and Request-<Team>.ps1, CRLF, no hash/time/user), Definition.psd1 ExecutionModes only when set (golden package unchanged otherwise), orchestrator: Get-SqlInstallStep -ExecutionMode (team mode wins, SQL ignored), Invoke-SqlInstallPrerequisite, -CheckOnly with results/prerequisites-<run id>.json, status Waiting and exit code 2, access denied remedy naming Handoff; wizard step 4 notice, step 10 requests card with requests.md preview, step 11 notice. Next: deploy to LAB, owner check, then the criterion 9 LAB run (Prod AD = Handoff, new gMSA, exit 2, AD team runs Request-AD.ps1, run passes); lab AD changes need the owner's OK. Then PR phase-2-WP14 to main (publishes a prerelease; ask first).
+
+2026-12-25: WP14 slice 1 built and committed (owner teams card, profile modes card, modes in the version copy, step 9 read-only mode; 2215 tests). Next: deploy to LAB, owner checks slice 1, then slice 2 (GmsaAccount, Spn 2.0.0, requests and scripts, prerequisites stage, -CheckOnly, LAB run for criterion 9).
 
 2026-12-25: WP14 designed with mockups (scratchpad mock6: owner teams card, profile modes card, steps 4/9 read-only mode, step 10 requests card, requests.md + Request-AD.ps1 + run console). Owner took all recommendations: owner team names now on Customer > Profiles, roles in WP15 (P42); any profile of any layer sets modes, later layer wins, baseline Execute (P43); profile mode wins over step 9, read-only with origin (P44); prerequisites stage covers Verify/Handoff steps of Validate and PreInstall, later ones wait in place (P45). P46 (mine, owner informed): GmsaAccount built-in (LDAP test, AD module on run host for Execute, setting gMSA OU), Spn 2.0.0 moves to PreInstall with LDAP test, requests.md + Request-<Team>.ps1 plain commands (custom steps: RequestTemplate + optional Request.ps1 template, text substitution only), access denied names Handoff. Slice 1 = app side (migration 0013 OwnerTeam + Profile.ExecutionModes, cards, version copy, step 9 lock); slice 2 = built-in steps, package requests, prerequisites stage, -CheckOnly, LAB.
 

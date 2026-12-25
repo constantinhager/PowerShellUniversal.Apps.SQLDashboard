@@ -89,6 +89,7 @@ function Get-SqlWizardReviewSection {
         agentAccount        = @(4, 'SQL Server Agent service')
         authenticationMode  = @(4, 'Authentication')
         saSecretName        = @(4, 'sa password secret')
+        gmsaOu              = @(4, 'gMSA OU')
         sysadminGroups      = @(4, 'sysadmin groups')
         dataPath            = @(5, 'Data')
         logPath             = @(5, 'Log')

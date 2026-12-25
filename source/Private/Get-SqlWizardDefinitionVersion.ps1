@@ -121,12 +121,13 @@ ORDER BY v.Version DESC;
                 Baseline   = if ($layerDocument['baseline'] -is [System.Collections.IDictionary]) { $layerDocument['baseline'] } else { @{} }
                 Profiles   = @(foreach ($layerProfile in @($layerDocument['profiles'] | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
                         [pscustomobject]@{
-                            LayerId     = $layerProfile['layerId']
-                            LayerName   = $layerProfile['layerName']
-                            ProfileId   = $layerProfile['profileId']
-                            ProfileName = $layerProfile['profileName']
-                            Origin      = "$($layerProfile['layerName']) $($layerProfile['profileName'])"
-                            Settings    = if ($layerProfile['settings'] -is [System.Collections.IDictionary]) { $layerProfile['settings'] } else { @{} }
+                            LayerId        = $layerProfile['layerId']
+                            LayerName      = $layerProfile['layerName']
+                            ProfileId      = $layerProfile['profileId']
+                            ProfileName    = $layerProfile['profileName']
+                            Origin         = "$($layerProfile['layerName']) $($layerProfile['profileName'])"
+                            Settings       = if ($layerProfile['settings'] -is [System.Collections.IDictionary]) { $layerProfile['settings'] } else { @{} }
+                            ExecutionModes = if ($layerProfile['modes'] -is [System.Collections.IDictionary]) { $layerProfile['modes'] } else { @{} }
                         }
                     })
                 Ignored    = @()

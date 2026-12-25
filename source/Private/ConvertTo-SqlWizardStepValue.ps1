@@ -29,7 +29,7 @@ function ConvertTo-SqlWizardStepValue {
         productKeySecret; step 3 features, instanceType (Default or Named),
         instanceName, and collation; step 4 accountType (Gmsa, DomainUser,
         or Virtual), engineAccountName, engineAccountSecret, agentAccountName,
-        agentAccountSecret, authenticationMode, saSecretName, and
+        agentAccountSecret, gmsaOu, authenticationMode, saSecretName, and
         sysadminGroups (a list, or text separated by commas or lines); step 5
         the four paths and optionally checkAllocationUnit and nodeVolumes; step 6 tcpPort,
         openFirewall, tlsThumbprint, and registerSpn; step 8 the six numeric
@@ -169,6 +169,8 @@ function ConvertTo-SqlWizardStepValue {
             }
             $result['engineAccount'] = & $newAccount $engineName $engineSecret
             $result['agentAccount'] = & $newAccount $agentName $agentSecret
+            # Only a gMSA is created by the package, so only a gMSA keeps the OU it goes to.
+            $result['gmsaOu'] = if ($accountType -eq 'Gmsa') { & $toText $Value['gmsaOu'] } else { $null }
             $result['authenticationMode'] = & $toText $Value['authenticationMode']
             $result['saSecretName'] = if ($result['authenticationMode'] -eq 'Mixed') { & $toText $Value['saSecretName'] } else { $null }
             $groups = & $toList $Value['sysadminGroups']

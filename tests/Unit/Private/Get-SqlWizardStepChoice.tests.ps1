@@ -74,4 +74,27 @@ Describe 'Get-SqlWizardStepChoice' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $missing.Selected | Should -BeTrue
         }
     }
+
+    It 'Lets a mode a profile sets for the owner team win, read-only with its origin (P44)' {
+        $teamIds = Initialize-SqlWizardTestTeamStep -Data $script:data -Root $TestDrive
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; TeamIds = $teamIds } -ScriptBlock {
+            param ($Data, $TeamIds)
+            $modes = @{ AD = [pscustomobject]@{ Team = 'AD'; Mode = 'Handoff'; Origin = 'Environment Prod' } }
+            $selected = @(@{ stepVersionId = $TeamIds['AdThing']; mode = 'Execute'; parameters = @{} })
+            $choices = @(Get-SqlWizardStepChoice -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Topology 'Standalone' -Selected $selected -ExecutionMode $modes)
+            $adThing = $choices | Where-Object -Property Name -EQ 'AdThing'
+            $adThing.Mode | Should -Be 'Handoff'
+            $adThing.ModeLocked | Should -BeTrue
+            $adThing.ModeOrigin | Should -Be 'Environment Prod'
+            $first = $choices | Where-Object -Property Name -EQ 'First'
+            $first.ModeLocked | Should -BeFalse -Because 'its team SQL has no mode in a profile'
+            $builtIn = @($choices | Where-Object -Property BuiltIn)
+            $builtIn[0].Mode | Should -Be 'Execute'
+            $builtIn[0].OwnerTeam | Should -Not -BeNullOrEmpty
+
+            $free = Get-SqlWizardStepChoice -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Topology 'Standalone' -Selected $selected | Where-Object -Property Name -EQ 'AdThing'
+            $free.Mode | Should -Be 'Execute'
+            $free.ModeLocked | Should -BeFalse
+        }
+    }
 }

@@ -14,6 +14,9 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         @{ Kind = 'CustomerName'; Value = 'Contoso-EU' }
         @{ Kind = 'DefinitionName'; Value = 'PRD-SQL-01' }
         @{ Kind = 'ProfileName'; Value = 'Prod-Frankfurt' }
+        @{ Kind = 'TeamName'; Value = 'Network2' }
+        @{ Kind = 'DistinguishedName'; Value = 'OU=SQL gMSAs,OU=SqlWizardLab,DC=sqlwizard,DC=lab' }
+        @{ Kind = 'DistinguishedName'; Value = 'CN=Managed Service Accounts,DC=contoso,DC=com' }
         @{ Kind = 'ComputerName'; Value = 'SQL01' }
         @{ Kind = 'ComputerName'; Value = 'SQL-PRD-NODE-01' }
         @{ Kind = 'InstanceName'; Value = 'MSSQLSERVER' }
@@ -44,6 +47,10 @@ Describe 'Test-SqlWizardValue' -Tag 'Unit' {
         @{ Kind = 'DefinitionName'; Case = 'with an injection'; Value = "x'; Remove-Item C:\ -Recurse; '" }
         @{ Kind = 'ProfileName'; Case = 'of 33 characters'; Value = ('A' * 33) }
         @{ Kind = 'ProfileName'; Case = 'with a space'; Value = 'Prod Frankfurt' }
+        @{ Kind = 'TeamName'; Case = 'with a hyphen'; Value = 'AD-Team' }
+        @{ Kind = 'TeamName'; Case = 'starting with a digit'; Value = '2ndLevel' }
+        @{ Kind = 'DistinguishedName'; Case = 'without an OU'; Value = 'DC=contoso,DC=com' }
+        @{ Kind = 'DistinguishedName'; Case = 'as a DNS name'; Value = 'contoso.com/SQL' }
         @{ Kind = 'ComputerName'; Case = 'of 16 characters'; Value = ('S' * 16) }
         @{ Kind = 'ComputerName'; Case = 'of digits only'; Value = '12345' }
         @{ Kind = 'ComputerName'; Case = 'ending with a hyphen'; Value = 'SQL01-' }

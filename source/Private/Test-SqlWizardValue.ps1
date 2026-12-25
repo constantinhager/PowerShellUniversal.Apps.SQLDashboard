@@ -11,8 +11,8 @@ function Test-SqlWizardValue {
         computer names, definition and profile names, SQL Server instance names, UNC and
         local paths without parent segments, TCP ports, account and group
         names, secret reference names, collations (only those of the list
-        Get-SqlWizardAppCollation returns), and certificate
-        thumbprints.
+        Get-SqlWizardAppCollation returns), certificate
+        thumbprints, and distinguished names of an OU or container.
 
     .PARAMETER Kind
         Kind of value, for example ComputerName or LocalPath. It selects the
@@ -40,9 +40,9 @@ function Test-SqlWizardValue {
     param (
         [Parameter(Mandatory)]
         [ValidateSet(
-            'CustomerName', 'DefinitionName', 'ProfileName', 'ComputerName', 'InstanceName', 'DomainName',
+            'CustomerName', 'DefinitionName', 'ProfileName', 'TeamName', 'ComputerName', 'InstanceName', 'DomainName',
             'UncPath', 'LocalPath', 'TcpPort', 'GmsaAccount', 'DomainUserAccount',
-            'WindowsGroup', 'SecretName', 'Collation', 'Thumbprint'
+            'WindowsGroup', 'SecretName', 'Collation', 'Thumbprint', 'DistinguishedName'
         )]
         [string]
         $Kind,
@@ -86,6 +86,11 @@ function Test-SqlWizardValue {
                 'Use 1 to 32 letters, digits, or hyphens, starting with a letter or digit.'
             }
         }
+        'TeamName' {
+            if ($text -cnotmatch '^[A-Za-z][A-Za-z0-9]{0,23}$') {
+                'Use 1 to 24 letters or digits, starting with a letter. The name becomes part of a PSU role and of a script name.'
+            }
+        }
         'ComputerName' {
             if ($text -cnotmatch '^[A-Za-z0-9]([A-Za-z0-9-]{0,13}[A-Za-z0-9])?$') {
                 'Use a NetBIOS name: 1 to 15 letters, digits, or hyphens, not starting or ending with a hyphen.'
@@ -105,6 +110,11 @@ function Test-SqlWizardValue {
         'DomainName' {
             if ($text.Length -gt 253 -or $text -cnotmatch '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$') {
                 'Use the fully qualified DNS name of the domain, for example contoso.com.'
+            }
+        }
+        'DistinguishedName' {
+            if ($text.Length -gt 512 -or $text -notmatch '^((OU|CN)=([^,\\=]|\\.)+,)+DC=[A-Za-z0-9-]+(,DC=[A-Za-z0-9-]+)*$') {
+                'Use the distinguished name of an OU or container, for example OU=SQL,OU=Servers,DC=contoso,DC=com.'
             }
         }
         'UncPath' {

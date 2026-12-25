@@ -5,8 +5,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `Spn` step 2.0.0 belongs to the team `AD` and runs in PreInstall: it
+  derives the SPNs from node, domain, instance, and port and reads and
+  writes them over LDAP, without dbatools and without an installed
+  instance. It still stops on an SPN that another account holds and never
+  removes one.
+
 ### Added
 
+- Handoff to owner teams (phase 2 WP14 slice 2): the built-in step
+  `GmsaAccount` (team `AD`, PreInstall, once) checks over LDAP that each
+  gMSA exists and that every node may retrieve its password, directly or
+  through a group, and in `Execute` creates it or adds the missing nodes
+  with the Active Directory module of the run host, in the new setting
+  **gMSA OU** of step 4. The package carries `prerequisites/requests.md`
+  and `prerequisites/Request-<Team>.ps1` for every team in `Handoff`; the
+  app writes the gMSA and SPN requests and fills a custom step's
+  `RequestTemplate` and `Request.ps1` template. The orchestrator runs a
+  prerequisites stage before any change, which tests the `Verify` and
+  `Handoff` steps of PreInstall and Validate on every node;
+  `Install-SqlServer.ps1` exits with code 2 while a request is open, and
+  `-CheckOnly` runs only the stage and writes its result to `results/`.
+  Step 4 shows what the AD team's mode means for the gMSA, also in
+  `Execute`, where the SQL team's run creates it and needs no AD team;
+  step 10 gains the section **Requests for owner teams** above the
+  settings, with a rendered preview of requests.md; step 11 names the
+  files to send. Step 6 shows per the AD team's mode who takes care of the
+  SPNs, and its SPN table follows the port as typed. Step 9 shows one line
+  per built-in step. Customer > Profiles lists only added owner teams; a
+  team only a step names shows as a hint with Add. An *access denied* of another team's
+  step in `Execute` names `Handoff` as the remedy.
+- Owner teams and execution modes (phase 2 WP14 slice 1): the card **Owner
+  teams** on Customer > Profiles lists `SQL`, the customer's teams, and the
+  teams a step names that are not added yet, with their built-in steps,
+  custom steps, and the profiles that set a mode; the customer's Admin adds,
+  renames, and removes teams (migration `0013`, table `OwnerTeam`). A team a
+  profile sets a mode for is not removed, and the message names the
+  profiles. The profile editor gains the card **Execution modes per owner
+  team** (Not set, `Execute`, `Verify`, `Handoff`; `SQL` fixed at
+  `Execute`), stored in `Profile.ExecutionModes`; a later layer wins and a
+  saved version keeps the modes. Step 9 shows a mode a profile sets
+  read-only with its origin, a saved version pins that mode, and a step
+  that does not offer it blocks saving with the profile's name.
 - Wizard step 9, custom steps (phase 2 WP13 slice 1): every phase in run
   order, the built-in steps grey, and a tick box for each step the customer
   enabled. A ticked step opens its mode and its typed parameters in place; a
@@ -143,6 +185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Changes since version N no longer lists a service account as changed when
+  the draft stores its name and type in another order than the saved version.
 - The sample step MarkerFile 1.0.1 writes its file with .NET: version 1.0.0
   failed on the node, where the script block runs in Windows PowerShell 5.1
   and `Set-Content` knows no `-Encoding utf8NoBOM`. The app imports 1.0.1 on

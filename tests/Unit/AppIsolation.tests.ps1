@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -75,6 +75,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $layerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Environment' -Confirm:$false).Id
         $emptyLayerId = (New-SqlWizardAppProfileLayer -CustomerId $script:data.ContosoId -Name 'Spare' -Confirm:$false).Id
         $profileId = (New-SqlWizardAppProfile -LayerId $layerId -Name 'Prod' -Confirm:$false).Id
+        $teamId = (New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'AD' -Confirm:$false).Id
 
         $script:ids = @{
             CustomerId   = $script:data.ContosoId
@@ -82,6 +83,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             ProfileId    = $profileId
             LayerId      = $layerId
             EmptyLayerId = $emptyLayerId
+            TeamId       = $teamId
         }
         $script:unknownIds = @{
             CustomerId   = [guid]::NewGuid().ToString()
@@ -89,6 +91,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             ProfileId    = [guid]::NewGuid().ToString()
             LayerId      = [guid]::NewGuid().ToString()
             EmptyLayerId = [guid]::NewGuid().ToString()
+            TeamId       = [guid]::NewGuid().ToString()
         }
 
         # Commands that change a customer's profiles: they need the customer's Admin role (plan P30).
@@ -100,6 +103,9 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppProfileLayer'    = { param ($Ids) Set-SqlWizardAppProfileLayer -Id $Ids.LayerId -Move Down -Confirm:$false }
             'Remove-SqlWizardAppProfileLayer' = { param ($Ids) Remove-SqlWizardAppProfileLayer -Id $Ids.EmptyLayerId -Confirm:$false }
             'Remove-SqlWizardAppProfile'      = { param ($Ids) Remove-SqlWizardAppProfile -Id $Ids.ProfileId -Confirm:$false }
+            'New-SqlWizardAppOwnerTeam'       = { param ($Ids) New-SqlWizardAppOwnerTeam -CustomerId $Ids.CustomerId -Name 'Intruder' -Confirm:$false }
+            'Rename-SqlWizardAppOwnerTeam'    = { param ($Ids) Rename-SqlWizardAppOwnerTeam -Id $Ids.TeamId -Name 'Intruder' -Confirm:$false }
+            'Remove-SqlWizardAppOwnerTeam'    = { param ($Ids) Remove-SqlWizardAppOwnerTeam -Id $Ids.TeamId -Confirm:$false }
         }
 
         # Commands that read or change customer data, with a call that takes the IDs to use.
@@ -143,8 +149,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         # only draw what the page passes them; their buttons call Set-SqlWizardAppProfileSetting, covered above.
         # Get-SqlWizardAppProfileEditorInput and Get-SqlWizardAppProfileEditorPolicy read the fields of the page only, and
         # Show-SqlWizardAppPolicyRule and Show-SqlWizardAppPolicyRuleAdder draw the rules the page passes them; Show-SqlWizardAppStepImportResult
-        # and Show-SqlWizardAppStepDetail draw an import result and a library step the page passes them.
-        $script:exemptCommands = 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail'
+        # and Show-SqlWizardAppStepDetail draw an import result and a library step the page passes them; Show-SqlWizardAppRequestPreview draws the requests.md text the page passes it.
+        $script:exemptCommands = 'Show-SqlWizardAppRequestPreview', 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail', 'Get-SqlWizardAppProfileEditorMode'
     }
 
     BeforeEach {
@@ -162,7 +168,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor') + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam') + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -182,6 +188,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppDefinition -Id $script:ids.DefinitionId | Should -BeNullOrEmpty
             Get-SqlWizardAppProfileLayer | Should -BeNullOrEmpty
             Get-SqlWizardAppProfileLayer -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+            Get-SqlWizardAppOwnerTeam -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
         }
 
         It 'Gets the same error from the profile editor for a Contoso profile as for an unknown one' {
@@ -203,7 +210,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             & $script:getState | Should -BeExactly $before
         }
 
-        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile') {
+        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:profileCommands[$_]
@@ -286,7 +293,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         }
 
         It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile') {
+            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
             }

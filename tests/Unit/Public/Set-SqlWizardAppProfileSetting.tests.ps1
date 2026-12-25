@@ -141,4 +141,18 @@ Describe 'Set-SqlWizardAppProfileSetting' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
         { Set-SqlWizardAppProfileSetting -Kind Profile -Id $Id -Name 'maxDop' -Value '2' -Confirm:$false } | Should -Throw -ExceptionType $Exception
     }
+
+    It 'Saves the execution modes of a profile with its fields, and refuses them for the baseline (P43)' {
+        $User = 'erin'
+        $Roles = @('SqlWizard-User', 'Contoso-Admin')
+        $null = New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'AD' -Confirm:$false
+
+        $changed = Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Values @{ maxDop = '4' } -ExecutionMode @{ AD = 'Handoff' } -Confirm:$false
+
+        $changed.ExecutionModes['AD'] | Should -Be 'Handoff'
+        $changed.Settings['maxDop'] | Should -Be 4
+        $User = 'admin'
+        $Roles = @('Administrator')
+        { Set-SqlWizardAppProfileSetting -Kind Baseline -Values @{} -ExecutionMode @{ AD = 'Handoff' } -Confirm:$false } | Should -Throw -ExpectedMessage 'The baseline has no execution modes*'
+    }
 }

@@ -101,7 +101,9 @@ function Save-SqlWizardDefinitionVersion {
     $pinnedSteps = @()
     $stepErrors = @()
     if ($definitionRecord -and @($CustomStep | Where-Object -FilterScript { $null -ne $_ }).Count -gt 0) {
-        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definitionRecord.CustomerId -Topology $Topology -Selected @($CustomStep))
+        # A mode the chosen profiles set for a step's owner team wins and is what the version pins (plan P44).
+        $chosenLayers = Get-SqlWizardDefinitionLayer -Context $Context -CustomerId $definitionRecord.CustomerId -ProfileId $ProfileId
+        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definitionRecord.CustomerId -Topology $Topology -Selected @($CustomStep) -ExecutionMode (Get-SqlWizardExecutionMode -Layers $chosenLayers))
         $stepErrors = @(Test-SqlWizardStepSelection -Choice $stepChoices)
         $pinnedSteps = @(foreach ($stepChoice in @($stepChoices | Where-Object -FilterScript { -not $_.BuiltIn -and $_.Selected })) {
                 [pscustomobject]@{ StepVersionId = $stepChoice.Id; Hash = $stepChoice.Hash; Mode = $stepChoice.Mode; Parameters = $stepChoice.Values }

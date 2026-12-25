@@ -95,20 +95,9 @@ function Show-SqlWizardAppStepDetail {
 
     if (-not [string]::IsNullOrWhiteSpace($Readme)) {
         New-UDTypography -Text 'README' -Variant 'subtitle1' -Sx $section
-        # Escape HTML outside code, keep image text only, and drop script links; code spans and fences stay as written.
-        $parts = [regex]::Split($Readme, '(?s)(```.*?```|`[^`\r\n]*`)')
-        $safe = foreach ($part in $parts) {
-            if ($part.StartsWith('`')) {
-                $part
-            }
-            else {
-                $text = $part.Replace('<', '&lt;')
-                $text = [regex]::Replace($text, '!\[([^\]]*)\]\([^)]*\)', '$1')
-                [regex]::Replace($text, '(?i)\]\(\s*(javascript|vbscript|data):(?:[^()]|\([^()]*\))*\)', ']()')
-            }
-        }
+        $safe = ConvertTo-SqlWizardSafeMarkdown -Markdown $Readme
         New-UDElement -Tag 'div' -Attributes @{ style = @{ border = '1px solid #e3e6eb'; borderRadius = '6px'; padding = '4px 16px'; background = '#fafbfc' } } -Content {
-            New-UDMarkdown -Children ($safe -join '')
+            New-UDMarkdown -Children $safe
         }
     }
 }

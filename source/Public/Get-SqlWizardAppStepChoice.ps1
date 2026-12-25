@@ -32,5 +32,5 @@ function Get-SqlWizardAppStepChoice {
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
     $state = Get-SqlWizardDraftState -Context $context -DefinitionId $DefinitionId
-    Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($state.CustomSteps)
+    Get-SqlWizardStepChoice -Context $context -CustomerId $state.Definition.CustomerId -Topology $state.Topology -Selected @($state.CustomSteps) -ExecutionMode (Get-SqlWizardExecutionMode -Layers $state.Layers)
 }

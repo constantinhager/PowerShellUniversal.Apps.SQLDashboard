@@ -1,14 +1,14 @@
 @{
     Name           = 'Spn'
-    Version        = '1.1.0'
+    Version        = '2.0.0'
     Owner          = 'SQL Install Wizard'
-    OwnerTeam      = 'SQL'
-    Description    = 'Registers the missing service principal names; reports them for the AD team when the rights are missing, and stops when another account holds one, which breaks Kerberos logins.'
-    Phase          = 'PostInstall'
-    Order          = 30
+    OwnerTeam      = 'AD'
+    Description    = 'Derives the service principal names from the node name, domain, instance, and port, and checks them over LDAP before the install; in Execute registers the missing ones, and stops when another account holds one, which breaks Kerberos logins.'
+    Phase          = 'PreInstall'
+    Order          = 35
     Scope          = 'EveryNode'
     Topologies     = @('Standalone')
     RequiresReboot = $false
     Idempotent     = $true
-    ExecutionModes = @('Execute')
+    ExecutionModes = @('Execute', 'Verify', 'Handoff')
 }

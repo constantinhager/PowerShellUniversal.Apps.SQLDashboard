@@ -41,7 +41,7 @@ Describe 'Get-SqlWizardAppProfileEditorInput' -Tag 'Unit' {
     It 'Reads one entry per setting of the catalog' {
         $values = Get-SqlWizardAppProfileEditorInput
 
-        $values.Count | Should -Be 31
+        $values.Count | Should -Be 32
         $values.ContainsKey('mediaMode') | Should -BeTrue
     }
 

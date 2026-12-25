@@ -1,25 +1,70 @@
-function Get-SqlStepSpnMissing {
+function Get-SqlStepSpnRequired {
     <#
     .SYNOPSIS
-        Returns the required service principal names of the instance that are not registered.
+        Returns the service principal names the instance needs on this node.
+
+    .DESCRIPTION
+        Derives them from the node name, the domain, the instance name, and
+        the TCP port, so the check needs no installed instance: the default
+        instance needs MSSQLSvc/<fqdn> and MSSQLSvc/<fqdn>:<port>, a named
+        instance MSSQLSvc/<fqdn>:<instance> and MSSQLSvc/<fqdn>:<port>.
 
     .PARAMETER Context
         Run context of the node.
 
     .EXAMPLE
-        Get-SqlStepSpnMissing -Context $Context
+        Get-SqlStepSpnRequired -Context $Context
     #>
     [CmdletBinding()]
-    [OutputType([System.Object])]
+    [OutputType([string])]
     param (
         [Parameter(Mandatory)]
         [System.Object]
         $Context
     )
 
-    $credential = Get-SqlInstallCredentialParameter -Context $Context
-    Test-DbaSpn -ComputerName $Context.ComputerName @credential -EnableException |
-        Where-Object -FilterScript { $_.InstanceName -eq $Context.Settings['instanceName'] -and -not $_.IsSet }
+    $fqdn = "$($Context.ComputerName).$($Context.Settings['domain'])"
+    $instanceName = [string]$Context.Settings['instanceName']
+    if ([string]::IsNullOrWhiteSpace($instanceName) -or $instanceName -eq 'MSSQLSERVER') {
+        "MSSQLSvc/$fqdn"
+    }
+    else {
+        "MSSQLSvc/$fqdn`:$instanceName"
+    }
+    $port = [string]$Context.Settings['tcpPort']
+    if ($port -and $port -ne '0') {
+        "MSSQLSvc/$fqdn`:$port"
+    }
+}
+
+function Get-SqlStepSpnAccountName {
+    <#
+    .SYNOPSIS
+        Returns the sAMAccountName that should hold the SPNs of the instance.
+
+    .DESCRIPTION
+        A gMSA or a domain user registers the SPNs on itself; a virtual
+        account on the node's computer account.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-SqlStepSpnAccountName -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $account = $Context.Settings['engineAccount']
+    if ($account -is [System.Collections.IDictionary] -and $account['type'] -cin 'Gmsa', 'DomainUser' -and $account['name']) {
+        return ([string]$account['name'] -split '\\')[-1]
+    }
+    "$($Context.ComputerName)$"
 }
 
 function Get-SqlStepSpnHolder {
@@ -28,9 +73,9 @@ function Get-SqlStepSpnHolder {
         Returns the sAMAccountName of every AD account that holds a service principal name.
 
     .DESCRIPTION
-        Searches the domain of the definition over LDAP, as the run identity
-        or with the -Credential of the run. Any domain account may read
-        servicePrincipalName, so the search needs no extra rights.
+        Searches the domain of the definition over LDAP from the run host.
+        Any domain account may read servicePrincipalName, so the search
+        needs no extra rights.
 
     .PARAMETER Context
         Run context of the node.
@@ -53,62 +98,41 @@ function Get-SqlStepSpnHolder {
         $Spn
     )
 
-    # RFC 4515: escape the characters an LDAP filter value must not hold literally.
-    $value = $Spn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
-    $path = "LDAP://$($Context.Settings['domain'])"
-    $root = if ($Context.Credential) {
-        [System.DirectoryServices.DirectoryEntry]::new($path, $Context.Credential.UserName, $Context.Credential.GetNetworkCredential().Password)
-    }
-    else {
-        [System.DirectoryServices.DirectoryEntry]::new($path)
-    }
-    $searcher = [System.DirectoryServices.DirectorySearcher]::new($root, "(servicePrincipalName=$value)", [string[]]@('sAMAccountName'))
-    try {
-        foreach ($entry in $searcher.FindAll()) {
-            [string]$entry.Properties['samaccountname'][0]
-        }
-    }
-    finally {
-        $searcher.Dispose()
-        $root.Dispose()
+    foreach ($entry in @(Search-SqlInstallDirectory -Context $Context -Filter "(servicePrincipalName=$(ConvertTo-SqlInstallLdapValue -Value $Spn))" -Property 'sAMAccountName')) {
+        [string]@($entry.sAMAccountName)[0]
     }
 }
 
-function Get-SqlStepSpnAccountName {
+function Get-SqlStepSpnState {
     <#
     .SYNOPSIS
-        Returns the sAMAccountName that should hold the SPNs of the instance.
-
-    .DESCRIPTION
-        A virtual account or a built-in account registers its SPNs on the
-        node's computer account; a domain account or gMSA on itself.
+        Returns each required SPN with the account that should hold it and the accounts that do.
 
     .PARAMETER Context
         Run context of the node.
 
-    .PARAMETER ServiceAccount
-        Service account of the instance, as Test-DbaSpn reports it.
-
     .EXAMPLE
-        Get-SqlStepSpnAccountName -Context $Context -ServiceAccount 'CONTOSO\sqldev01$'
+        Get-SqlStepSpnState -Context $Context
     #>
     [CmdletBinding()]
-    [OutputType([string])]
+    [OutputType([System.Management.Automation.PSCustomObject])]
     param (
         [Parameter(Mandatory)]
         [System.Object]
-        $Context,
-
-        [Parameter()]
-        [AllowEmptyString()]
-        [string]
-        $ServiceAccount
+        $Context
     )
 
-    if ([string]::IsNullOrWhiteSpace($ServiceAccount) -or $ServiceAccount -match '^(NT Service|NT AUTHORITY)\\' -or $ServiceAccount -in 'LocalSystem', 'LocalService', 'NetworkService') {
-        return "$($Context.ComputerName)$"
+    $account = Get-SqlStepSpnAccountName -Context $Context
+    foreach ($spn in @(Get-SqlStepSpnRequired -Context $Context)) {
+        $holders = @(Get-SqlStepSpnHolder -Context $Context -Spn $spn | Where-Object -FilterScript { $_ })
+        [pscustomobject]@{
+            PSTypeName = 'SqlInstall.SpnState'
+            Spn        = $spn
+            Account    = $account
+            IsSet      = @($holders | Where-Object -FilterScript { $_ -ieq $account }).Count -gt 0
+            Conflicts  = [string[]]@($holders | Where-Object -FilterScript { $_ -ine $account })
+        }
     }
-    ($ServiceAccount -split '\\')[-1]
 }
 
 function Test-SqlStepSpnApplicable {
@@ -136,7 +160,7 @@ function Test-SqlStepSpnApplicable {
 function Test-SqlStepSpn {
     <#
     .SYNOPSIS
-        Tests that every required service principal name is registered.
+        Tests that the right account holds every required SPN and no other account holds one.
 
     .PARAMETER Context
         Run context of the node.
@@ -152,24 +176,53 @@ function Test-SqlStepSpn {
         $Context
     )
 
-    @(Get-SqlStepSpnMissing -Context $Context).Count -eq 0
+    @(Get-SqlStepSpnState -Context $Context | Where-Object -FilterScript { -not $_.IsSet -or $_.Conflicts.Count -gt 0 }).Count -eq 0
+}
+
+function Get-SqlStepSpnRequest {
+    <#
+    .SYNOPSIS
+        Words the request for the AD team from the SPNs that are missing.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .EXAMPLE
+        Get-SqlStepSpnRequest -Context $Context
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context
+    )
+
+    $states = @(Get-SqlStepSpnState -Context $Context | Where-Object -FilterScript { -not $_.IsSet -or $_.Conflicts.Count -gt 0 })
+    if ($states.Count -eq 0) {
+        return ''
+    }
+    $text = "Register $(($states.Spn) -join ' and ') on $($states[0].Account)."
+    foreach ($state in @($states | Where-Object -FilterScript { $_.Conflicts.Count -gt 0 })) {
+        $text += " $($state.Spn) is registered on $($state.Conflicts -join ', ') and must move."
+    }
+    $text
 }
 
 function Set-SqlStepSpn {
     <#
     .SYNOPSIS
-        Registers the missing service principal names.
+        Registers the missing service principal names on the account of the instance.
 
     .DESCRIPTION
-        When an SPN cannot be registered, returns a warning with the setspn
-        commands for the AD team instead of failing (spec: Execute where
-        possible, otherwise Verify and report). Set-DbaSpn does not throw
-        when AD refuses an SPN, for example because another account already
-        holds it; it returns IsSet false, so the step reads its result. An
-        SPN that another account holds is never removed from that account.
-        That case fails the step, with the account and the setspn -D and -S
-        commands: Kerberos would issue tickets for the holder, so Windows
-        logins to the instance fail with "Cannot generate SSPI context".
+        Adds each missing SPN to servicePrincipalName of the account over
+        LDAP from the run host. An SPN that another account holds is never
+        removed from that account: the step fails with the account and the
+        setspn -D and -S commands, because Kerberos would issue tickets for
+        the holder, so Windows logins to the instance fail with "Cannot
+        generate SSPI context". When AD refuses the change, the step returns
+        a warning with the setspn commands, because Windows logins still
+        work over NTLM, and names Handoff for the team AD as the remedy.
 
     .PARAMETER Context
         Run context of the node.
@@ -185,49 +238,52 @@ function Set-SqlStepSpn {
         $Context
     )
 
-    $credential = Get-SqlInstallCredentialParameter -Context $Context
-    $missing = 0
-    $conflicts = [System.Collections.Generic.List[string]]::new()
-    $commands = [System.Collections.Generic.List[string]]::new()
-    foreach ($spn in Get-SqlStepSpnMissing -Context $Context) {
-        if (-not $PSCmdlet.ShouldProcess($spn.RequiredSPN, "Register for $($spn.InstanceServiceAccount)")) {
-            continue
+    $states = @(Get-SqlStepSpnState -Context $Context)
+    $conflicts = @($states | Where-Object -FilterScript { $_.Conflicts.Count -gt 0 })
+    if ($conflicts.Count -gt 0) {
+        $commands = foreach ($state in $conflicts) {
+            foreach ($holder in $state.Conflicts) {
+                "setspn -D $($state.Spn) $holder"
+            }
+            "setspn -S $($state.Spn) $($state.Account)"
         }
-        $registered = $false
-        try {
-            $result = @(Set-DbaSpn -SPN $spn.RequiredSPN -ServiceAccount $spn.InstanceServiceAccount @credential -EnableException -Confirm:$false)
-            $registered = $result.Count -gt 0 -and @($result | Where-Object -FilterScript { -not $_.IsSet }).Count -eq 0
-        }
-        catch {
-            Write-PSFMessage -Level Verbose -Message "Set-DbaSpn $($spn.RequiredSPN): $($_.Exception.Message)" -Tag $Context.ComputerName
-        }
-        if ($registered) {
-            continue
-        }
+        $found = ($conflicts | ForEach-Object -Process { "$($_.Spn) is registered on $($_.Conflicts -join ', ')" }) -join '; '
+        throw "Could not register $($conflicts.Count) SPN(s): $found, so AD refuses it for $($conflicts[0].Account), and Windows logins to the instance fail with 'Cannot generate SSPI context' until it moves. Ask the AD team to run: $(@($commands) -join '; ')"
+    }
 
-        $missing++
-        $account = $spn.InstanceServiceAccount
-        $owner =Get-SqlStepSpnAccountName -Context $Context -ServiceAccount $spn.InstanceServiceAccount
-        $holders = @(try {
-                Get-SqlStepSpnHolder -Context $Context -Spn $spn.RequiredSPN | Where-Object -FilterScript { $_ -and $_ -ne $owner }
+    $missing = @($states | Where-Object -FilterScript { -not $_.IsSet })
+    if ($missing.Count -eq 0) {
+        return @{}
+    }
+    $account = $missing[0].Account
+    $found = @(Search-SqlInstallDirectory -Context $Context -Filter "(sAMAccountName=$(ConvertTo-SqlInstallLdapValue -Value $account))")
+    if ($found.Count -eq 0) {
+        throw "The account $account that should hold the SPNs is not in the domain $($Context.Settings['domain'])."
+    }
+    $refused = [System.Collections.Generic.List[string]]::new()
+    $entry = Get-SqlInstallDirectoryEntry -Context $Context -DistinguishedName $found[0].DistinguishedName
+    try {
+        foreach ($state in $missing) {
+            if (-not $PSCmdlet.ShouldProcess($state.Spn, "Register on $account")) {
+                continue
+            }
+            try {
+                $null = $entry.Properties['servicePrincipalName'].Add($state.Spn)
+                $entry.CommitChanges()
             }
             catch {
-                Write-PSFMessage -Level Verbose -Message "Could not search AD for $($spn.RequiredSPN): $($_.Exception.Message)" -Tag $Context.ComputerName
-            })
-        foreach ($holder in $holders) {
-            $conflicts.Add("$($spn.RequiredSPN) is registered on $holder")
-            $commands.Add("setspn -D $($spn.RequiredSPN) $holder")
+                $entry.RefreshCache()
+                Write-PSFMessage -Level Verbose -Message "Registering $($state.Spn) on $account failed: $($_.Exception.Message)" -Tag $Context.ComputerName
+                $refused.Add($state.Spn)
+            }
         }
-        $commands.Add("setspn -S $($spn.RequiredSPN) $($spn.InstanceServiceAccount)")
     }
-
-    if ($conflicts.Count -gt 0) {
-        # Kerberos then issues tickets for the holder, not for the service account: Windows logins fail with
-        # "Cannot generate SSPI context" instead of falling back to NTLM, so the run stops here with the cause.
-        throw "Could not register $missing SPN(s): $($conflicts -join '; '), so AD refuses it for $account, and Windows logins to the instance fail with 'Cannot generate SSPI context' until it moves. Ask the AD team to run: $($commands -join '; ')"
+    finally {
+        $entry.Dispose()
     }
-    if ($missing -gt 0) {
-        return @{ Status = 'Warning'; Message = "Could not register $missing SPN(s). The run identity may lack the rights in AD; Windows logins use NTLM until they are registered. Ask the AD team to run: $($commands -join '; ')" }
+    if ($refused.Count -gt 0) {
+        $commands = ($refused | ForEach-Object -Process { "setspn -S $_ $account" }) -join '; '
+        return @{ Status = 'Warning'; Message = "Could not register $($refused.Count) SPN(s) on $account. The run identity lacks the rights of the AD team; Windows logins use NTLM until they are registered. Ask the AD team to run: $commands, or set the team AD to Handoff in the profile, so the package carries the request." }
     }
     @{}
 }

@@ -37,6 +37,9 @@ function Import-SqlInstallTestStub {
         'Install-DbaWhoIsActive'       = 'SqlInstance, Database, LocalFile, [switch]$EnableException'
         'Install-DbaFirstResponderKit' = 'SqlInstance, Database, LocalFile, [switch]$EnableException'
         'Get-DbatoolsConfigValue'      = 'FullName'
+        'Get-ADServiceAccount'         = 'Identity, Properties, Server, [pscredential]$Credential'
+        'New-ADServiceAccount'         = 'Name, SamAccountName, DNSHostName, Path, PrincipalsAllowedToRetrieveManagedPassword, Enabled, Server, [pscredential]$Credential'
+        'Set-ADServiceAccount'         = 'Identity, PrincipalsAllowedToRetrieveManagedPassword, Server, [pscredential]$Credential'
     }
 
     $code = foreach ($name in $stubs.Keys) {
@@ -139,6 +142,8 @@ function New-SqlInstallTestContext {
 
     [pscustomobject]@{
         ComputerName  = 'SQLN1'
+        FirstNode     = 'SQLN1'
+        NodeNames     = [string[]]@('SQLN1')
         Settings      = $effective
         Origin        = $originMap
         Facts         = @{ MemoryGB = 32; LogicalCores = 8 }

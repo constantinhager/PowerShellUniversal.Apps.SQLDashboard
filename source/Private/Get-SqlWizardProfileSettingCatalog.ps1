@@ -58,6 +58,7 @@ function Get-SqlWizardProfileSettingCatalog {
         @{ Step = 3; Name = 'collation'; Label = 'Collation'; Kind = 'Text'; Help = 'Server collation from the list SQL Server offers, for example Latin1_General_CI_AS.' }
         @{ Step = 4; Name = 'engineAccount'; Label = 'Database Engine account'; Kind = 'Account'; Choices = $accountTypes; Help = 'Service account of the Database Engine in the domain of this site.' }
         @{ Step = 4; Name = 'agentAccount'; Label = 'SQL Server Agent account'; Kind = 'Account'; Choices = $accountTypes; Help = 'Service account of SQL Server Agent; the wizard uses the Database Engine account when none is set.' }
+        @{ Step = 4; Name = 'gmsaOu'; Label = 'gMSA OU'; Kind = 'Text'; Help = 'OU in which the package creates a new gMSA, as a distinguished name; empty means the Managed Service Accounts container of the domain.' }
         @{ Step = 4; Name = 'authenticationMode'; Label = 'Authentication mode'; Kind = 'Choice'; Choices = @('Windows', 'Mixed'); Help = 'Windows logins only, or Windows and SQL Server logins.' }
         @{ Step = 4; Name = 'saSecretName'; Label = 'sa password secret'; Kind = 'Text'; Help = 'With mixed mode: name of the secret on the run host that holds the sa password.' }
         @{ Step = 4; Name = 'sysadminGroups'; Label = 'sysadmin groups'; Kind = 'List'; Help = 'Windows groups that become sysadmin, as DOMAIN\Group, one per line.' }

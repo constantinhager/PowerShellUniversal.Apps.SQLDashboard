@@ -404,62 +404,187 @@ Describe 'Built-in install steps' -Tag 'Unit' {
         }
     }
     Context 'Spn' {
-        It 'Reports the setspn commands when the run identity cannot register an SPN' {
-            $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
-            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
-                param ($Context)
-                Mock -CommandName Test-DbaSpn -MockWith { [pscustomobject]@{ InstanceName = 'MSSQLSERVER'; IsSet = $false; RequiredSPN = 'MSSQLSvc/SQLN1.contoso.com:14330'; InstanceServiceAccount = 'CONTOSO\sqldev01$' } }
-                Mock -CommandName Set-DbaSpn -MockWith { throw 'Insufficient access rights' }
-                Mock -CommandName Get-SqlStepSpnHolder -MockWith { }
-
-                $result = Set-SqlStepSpn -Context $Context
-
-                $result.Status | Should -Be 'Warning'
-                $result.Message | Should -BeLike '*may lack the rights*setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
+        It 'Derives the SPNs of <Case> from node, domain, instance, and port' -ForEach @(
+            @{ Case = 'the default instance'; Instance = 'MSSQLSERVER'; Expected = @('MSSQLSvc/SQLN1.contoso.com', 'MSSQLSvc/SQLN1.contoso.com:14330') }
+            @{ Case = 'a named instance'; Instance = 'VA'; Expected = @('MSSQLSvc/SQLN1.contoso.com:VA', 'MSSQLSvc/SQLN1.contoso.com:14330') }
+        ) {
+            $context = New-SqlInstallTestContext -Settings @{ instanceName = $Instance }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Expected = $Expected } -ScriptBlock {
+                param ($Context, $Expected)
+                @(Get-SqlStepSpnRequired -Context $Context) | Should -Be $Expected
             }
         }
 
-        It 'Fails with the account that holds an SPN when Set-DbaSpn returns IsSet false without throwing' {
+        It 'Expects the SPNs of a <Type> on <Expected>' -ForEach @(
+            @{ Type = 'Gmsa'; Account = @{ type = 'Gmsa'; name = 'CONTOSO\sqldev01$' }; Expected = 'sqldev01$' }
+            @{ Type = 'DomainUser'; Account = @{ type = 'DomainUser'; name = 'CONTOSO\svc-sql'; secretName = 'svc' }; Expected = 'svc-sql' }
+            @{ Type = 'Virtual'; Account = @{ type = 'Virtual' }; Expected = 'SQLN1$' }
+        ) {
+            $context = New-SqlInstallTestContext -Settings @{ engineAccount = $Account }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Expected = $Expected } -ScriptBlock {
+                param ($Context, $Expected)
+                Get-SqlStepSpnAccountName -Context $Context | Should -Be $Expected
+            }
+        }
+
+        It 'Passes when the account holds every SPN, and words the request for the missing ones' {
             $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
             Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
                 param ($Context)
-                Mock -CommandName Test-DbaSpn -MockWith { [pscustomobject]@{ InstanceName = 'MSSQLSERVER'; IsSet = $false; RequiredSPN = 'MSSQLSvc/SQLN1.contoso.com:14330'; InstanceServiceAccount = 'CONTOSO\sqldev01$' } }
-                Mock -CommandName Set-DbaSpn -MockWith { [pscustomobject]@{ Name = $SPN; ServiceAccount = $ServiceAccount; IsSet = $false; Notes = 'Failed to add SPN' } }
-                Mock -CommandName Get-SqlStepSpnHolder -MockWith { 'SQLN1$' }
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { 'SQLDEV01$' }
+                Test-SqlStepSpn -Context $Context | Should -BeTrue
+                Get-SqlStepSpnRequest -Context $Context | Should -BeNullOrEmpty
+
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { if ($Spn -like '*:14330') { 'sqldev01$' } }
+                Test-SqlStepSpn -Context $Context | Should -BeFalse
+                Get-SqlStepSpnRequest -Context $Context | Should -Be 'Register MSSQLSvc/SQLN1.contoso.com on sqldev01$.'
+            }
+        }
+
+        It 'Fails with the account that holds an SPN and the setspn commands, and never removes it' {
+            $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { if ($Spn -like '*:14330') { 'SQLN1$' } else { 'sqldev01$' } }
+                Mock -CommandName Get-SqlInstallDirectoryEntry -MockWith { throw 'must not change AD' }
 
                 $failure = { Set-SqlStepSpn -Context $Context } | Should -Throw -PassThru
 
-                $failure.Exception.Message | Should -BeLike '*MSSQLSvc/SQLN1.contoso.com:14330 is registered on SQLN1$, so AD refuses it for CONTOSO\sqldev01$*Cannot generate SSPI context*'
-                $failure.Exception.Message | Should -BeLike '*setspn -D MSSQLSvc/SQLN1.contoso.com:14330 SQLN1$; setspn -S MSSQLSvc/SQLN1.contoso.com:14330 CONTOSO\sqldev01$*'
+                $failure.Exception.Message | Should -BeLike '*MSSQLSvc/SQLN1.contoso.com:14330 is registered on SQLN1$, so AD refuses it for sqldev01$*Cannot generate SSPI context*'
+                $failure.Exception.Message | Should -BeLike '*setspn -D MSSQLSvc/SQLN1.contoso.com:14330 SQLN1$; setspn -S MSSQLSvc/SQLN1.contoso.com:14330 sqldev01$*'
             }
         }
 
-        It 'Reports nothing when Set-DbaSpn registers every SPN' {
+        It 'Registers the missing SPNs on the account over LDAP' {
             $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
-            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
-                param ($Context)
-                Mock -CommandName Test-DbaSpn -MockWith { [pscustomobject]@{ InstanceName = 'MSSQLSERVER'; IsSet = $false; RequiredSPN = 'MSSQLSvc/SQLN1.contoso.com:14330'; InstanceServiceAccount = 'CONTOSO\sqldev01$' } }
-                Mock -CommandName Set-DbaSpn -MockWith { [pscustomobject]@{ Name = $SPN; ServiceAccount = $ServiceAccount; IsSet = $true } }
-                Mock -CommandName Get-SqlStepSpnHolder -MockWith { throw 'must not search AD' }
+            $entry = [pscustomobject]@{ Properties = @{ servicePrincipalName = [System.Collections.ArrayList]::new() }; Commits = 0 }
+            $entry | Add-Member -MemberType ScriptMethod -Name 'CommitChanges' -Value { $this.Commits++ }
+            $entry | Add-Member -MemberType ScriptMethod -Name 'RefreshCache' -Value { }
+            $entry | Add-Member -MemberType ScriptMethod -Name 'Dispose' -Value { }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Entry = $entry } -ScriptBlock {
+                param ($Context, $Entry)
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { }
+                Mock -CommandName Search-SqlInstallDirectory -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=sqldev01,CN=Managed Service Accounts,DC=contoso,DC=com' } }
+                Mock -CommandName Get-SqlInstallDirectoryEntry -MockWith { $Entry }
 
-                (Set-SqlStepSpn -Context $Context).Count | Should -Be 0
+                (Set-SqlStepSpn -Context $Context -Confirm:$false).Count | Should -Be 0
+                @($Entry.Properties['servicePrincipalName']) | Should -Be @('MSSQLSvc/SQLN1.contoso.com', 'MSSQLSvc/SQLN1.contoso.com:14330')
+                Should -Invoke -CommandName Get-SqlInstallDirectoryEntry -Times 1 -Exactly -ParameterFilter { $DistinguishedName -eq 'CN=sqldev01,CN=Managed Service Accounts,DC=contoso,DC=com' }
             }
         }
 
-        It 'Expects the SPNs of <ServiceAccount> on <Expected>' -ForEach @(
-            @{ ServiceAccount = 'CONTOSO\sqldev01$'; Expected = 'sqldev01$' }
-            @{ ServiceAccount = 'CONTOSO\svc-sql'; Expected = 'svc-sql' }
-            @{ ServiceAccount = 'NT Service\MSSQL$VA'; Expected = 'SQLN1$' }
-            @{ ServiceAccount = 'LocalSystem'; Expected = 'SQLN1$' }
-        ) {
-            $context = New-SqlInstallTestContext
-            Invoke-InSqlInstall -Parameters @{ Context = $context; ServiceAccount = $ServiceAccount; Expected = $Expected } -ScriptBlock {
-                param ($Context, $ServiceAccount, $Expected)
-                Get-SqlStepSpnAccountName -Context $Context -ServiceAccount $ServiceAccount | Should -Be $Expected
+        It 'Warns with the setspn commands and names Handoff when AD refuses the change' {
+            $context = New-SqlInstallTestContext -Settings @{ registerSpn = $true }
+            $entry = [pscustomobject]@{ Properties = @{ servicePrincipalName = [System.Collections.ArrayList]::new() } }
+            $entry | Add-Member -MemberType ScriptMethod -Name 'CommitChanges' -Value { throw [System.UnauthorizedAccessException]::new('Access is denied.') }
+            $entry | Add-Member -MemberType ScriptMethod -Name 'RefreshCache' -Value { $this.Properties['servicePrincipalName'].Clear() }
+            $entry | Add-Member -MemberType ScriptMethod -Name 'Dispose' -Value { }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Entry = $entry } -ScriptBlock {
+                param ($Context, $Entry)
+                Mock -CommandName Get-SqlStepSpnHolder -MockWith { }
+                Mock -CommandName Search-SqlInstallDirectory -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=sqldev01,DC=contoso,DC=com' } }
+                Mock -CommandName Get-SqlInstallDirectoryEntry -MockWith { $Entry }
+
+                $result = Set-SqlStepSpn -Context $Context -Confirm:$false
+
+                $result.Status | Should -Be 'Warning'
+                $result.Message | Should -BeLike '*setspn -S MSSQLSvc/SQLN1.contoso.com sqldev01$; setspn -S MSSQLSvc/SQLN1.contoso.com:14330 sqldev01$*set the team AD to Handoff*'
             }
         }
     }
 
+    Context 'GmsaAccount' {
+        BeforeAll {
+            $script:computerSid = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-21-1000-2000-3000-1105')
+            $script:sidBytes = {
+                param ([System.Security.Principal.SecurityIdentifier]$Sid)
+                $bytes = [byte[]]::new($Sid.BinaryLength)
+                $Sid.GetBinaryForm($bytes, 0)
+                , $bytes
+            }
+            $script:membership = {
+                param ([string]$Sid)
+                $descriptor = [System.Security.AccessControl.RawSecurityDescriptor]::new("O:SYD:(A;;0x000f01ff;;;$Sid)")
+                $bytes = [byte[]]::new($descriptor.BinaryLength)
+                $descriptor.GetBinaryForm($bytes, 0)
+                , $bytes
+            }
+            # The node's computer account as the LDAP search of the step returns it.
+            $script:computer = [pscustomobject]@{ DistinguishedName = 'CN=SQLN1,OU=Servers,DC=contoso,DC=com'; objectSid = [object[]]@(, (& $script:sidBytes $script:computerSid)) }
+        }
+        It 'Finds a missing gMSA and asks the AD team to create it in the Managed Service Accounts container' {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Computer = $script:computer; Gmsa = $null; Group = @(); InGroup = $false } -ScriptBlock {
+                param ($Context, $Computer, $Gmsa, $Group, $InGroup)
+                # The mock body sees the step's own variables, so the directory lives in the module's script scope.
+                $script:testDirectory = @{ Computer = $Computer; Gmsa = $Gmsa; Group = $Group; InGroup = $InGroup }
+                Mock -CommandName Search-SqlInstallDirectory -MockWith { $d = $script:testDirectory; if ($Filter -like '*objectCategory=computer*') { $d.Computer } elseif ($Filter -like '*msDS-GroupManagedServiceAccount*') { if ($d.Gmsa) { $d.Gmsa } } elseif ($Filter -like '*objectCategory=group*') { $d.Group } elseif ($Filter -like '*memberOf:1.2.840.113556.1.4.1941*' -and $d.InGroup) { $d.Computer } }
+                Test-SqlStepGmsaAccountApplicable -Context $Context | Should -BeTrue
+                Test-SqlStepGmsaAccount -Context $Context | Should -BeFalse
+                Get-SqlStepGmsaAccountRequest -Context $Context | Should -Be 'Create the gMSA sqldev01$ in CN=Managed Service Accounts,DC=contoso,DC=com and allow SQLN1$ to retrieve its password.'
+            }
+        }
+
+        It 'Passes when the gMSA allows the computer account <Case>' -ForEach @(
+            @{ Case = 'directly'; Direct = $true }
+            @{ Case = 'through a group it belongs to'; Direct = $false }
+        ) {
+            $context = New-SqlInstallTestContext
+            $allowed = if ($Direct) { $script:computerSid.Value } else { 'S-1-5-21-1000-2000-3000-2201' }
+            $gmsa = [pscustomobject]@{ DistinguishedName = 'CN=sqldev01,CN=Managed Service Accounts,DC=contoso,DC=com'; 'msDS-GroupMSAMembership' = [object[]]@(, (& $script:membership $allowed)) }
+            $group = @([pscustomobject]@{ DistinguishedName = 'CN=SQL Servers,OU=Groups,DC=contoso,DC=com' })
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Computer = $script:computer; Gmsa = $gmsa; Group = $group; InGroup = $true } -ScriptBlock {
+                param ($Context, $Computer, $Gmsa, $Group, $InGroup)
+                # The mock body sees the step's own variables, so the directory lives in the module's script scope.
+                $script:testDirectory = @{ Computer = $Computer; Gmsa = $Gmsa; Group = $Group; InGroup = $InGroup }
+                Mock -CommandName Search-SqlInstallDirectory -MockWith { $d = $script:testDirectory; if ($Filter -like '*objectCategory=computer*') { $d.Computer } elseif ($Filter -like '*msDS-GroupManagedServiceAccount*') { if ($d.Gmsa) { $d.Gmsa } } elseif ($Filter -like '*objectCategory=group*') { $d.Group } elseif ($Filter -like '*memberOf:1.2.840.113556.1.4.1941*' -and $d.InGroup) { $d.Computer } }
+                Test-SqlStepGmsaAccount -Context $Context | Should -BeTrue
+            }
+        }
+
+        It 'Asks to allow the node when the gMSA exists without it, in the OU of the setting' {
+            $context = New-SqlInstallTestContext -Settings @{ gmsaOu = 'OU=SQL,DC=contoso,DC=com' }
+            $gmsa = [pscustomobject]@{ DistinguishedName = 'CN=sqldev01,OU=SQL,DC=contoso,DC=com'; 'msDS-GroupMSAMembership' = [object[]]@(, (& $script:membership 'S-1-5-21-1000-2000-3000-9999')) }
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Computer = $script:computer; Gmsa = $gmsa; Group = @(); InGroup = $false } -ScriptBlock {
+                param ($Context, $Computer, $Gmsa, $Group, $InGroup)
+                # The mock body sees the step's own variables, so the directory lives in the module's script scope.
+                $script:testDirectory = @{ Computer = $Computer; Gmsa = $Gmsa; Group = $Group; InGroup = $InGroup }
+                Mock -CommandName Search-SqlInstallDirectory -MockWith { $d = $script:testDirectory; if ($Filter -like '*objectCategory=computer*') { $d.Computer } elseif ($Filter -like '*msDS-GroupManagedServiceAccount*') { if ($d.Gmsa) { $d.Gmsa } } elseif ($Filter -like '*objectCategory=group*') { $d.Group } elseif ($Filter -like '*memberOf:1.2.840.113556.1.4.1941*' -and $d.InGroup) { $d.Computer } }
+                Get-SqlStepGmsaAccountOu -Context $Context | Should -Be 'OU=SQL,DC=contoso,DC=com'
+                Get-SqlStepGmsaAccountRequest -Context $Context | Should -Be 'Allow SQLN1$ to retrieve the password of the gMSA sqldev01$.'
+            }
+        }
+
+        It 'Names Handoff as the way out when the run host has no Active Directory module' {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context } -ScriptBlock {
+                param ($Context)
+                Mock -CommandName Get-Module -ParameterFilter { $ListAvailable } -MockWith { }
+                { Set-SqlStepGmsaAccount -Context $Context -Confirm:$false } | Should -Throw '*RSAT-AD-PowerShell*set the team AD to Handoff*'
+            }
+        }
+
+        It 'Creates the missing gMSA in the OU for every node with the AD module of the run host' {
+            $context = New-SqlInstallTestContext
+            Invoke-InSqlInstall -Parameters @{ Context = $context; Computer = $script:computer; Gmsa = $null; Group = @(); InGroup = $false } -ScriptBlock {
+                param ($Context, $Computer, $Gmsa, $Group, $InGroup)
+                Mock -CommandName Get-Module -ParameterFilter { $ListAvailable } -MockWith { [pscustomobject]@{ Name = 'ActiveDirectory' } }
+                Mock -CommandName Import-Module -ParameterFilter { $Name -eq 'ActiveDirectory' } -MockWith { }
+                # The mock body sees the step's own variables, so the directory lives in the module's script scope.
+                $script:testDirectory = @{ Computer = $Computer; Gmsa = $Gmsa; Group = $Group; InGroup = $InGroup }
+                Mock -CommandName Search-SqlInstallDirectory -MockWith { $d = $script:testDirectory; if ($Filter -like '*objectCategory=computer*') { $d.Computer } elseif ($Filter -like '*msDS-GroupManagedServiceAccount*') { if ($d.Gmsa) { $d.Gmsa } } elseif ($Filter -like '*objectCategory=group*') { $d.Group } elseif ($Filter -like '*memberOf:1.2.840.113556.1.4.1941*' -and $d.InGroup) { $d.Computer } }
+                Mock -CommandName New-ADServiceAccount -MockWith { }
+                Mock -CommandName Start-Sleep -MockWith { }
+
+                $result = Set-SqlStepGmsaAccount -Context $Context -Confirm:$false
+
+                Should -Invoke -CommandName New-ADServiceAccount -Times 1 -Exactly -ParameterFilter {
+                    $Name -eq 'sqldev01' -and $SamAccountName -eq 'sqldev01$' -and $DNSHostName -eq 'sqldev01.contoso.com' -and $Path -eq 'CN=Managed Service Accounts,DC=contoso,DC=com' -and @($PrincipalsAllowedToRetrieveManagedPassword) -contains 'CN=SQLN1,OU=Servers,DC=contoso,DC=com' -and $Server -eq 'contoso.com'
+                }
+                $result.Message | Should -BeLike '*created the gMSA sqldev01$*'
+            }
+        }
+    }
     Context 'ResourceSetting' {
         BeforeAll {
             $script:configured = {

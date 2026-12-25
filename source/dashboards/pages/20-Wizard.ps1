@@ -537,7 +537,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 }
                                                 else {
-                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; must exist already' }
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; the step GmsaAccount checks it and creates it in Execute' }
                                                 }
                                             }
                                         }
@@ -550,6 +550,29 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 default { 'Domain user: the passwords come from the named secrets on the run host and are never stored in the package.' }
                             }
                             & $infoBox $accountNote '#f5f3ff'
+
+                            if ($accountType -eq 'Gmsa') {
+                                & $fieldRow 'gMSA OU' { New-UDTextbox -Id 'wizard-gmsaOu' -OnBlur $recheckOnBlur -Value $answers['gmsaOu'] -Placeholder 'empty: CN=Managed Service Accounts' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('gmsaOu')) } 'Where a new gMSA goes, as a distinguished name' -Setting 'gmsaOu'
+                                # Plan P46, mockup 3: who creates the gMSA, when a profile hands the AD team's steps over.
+                                # Without an AD team the SQL team's run does the AD steps (plan P42), whatever a profile once set.
+                                $adMode = if (@($state.OwnerTeams) -contains 'AD') { $state.ExecutionModes['AD'] } else { $null }
+                                $gmsaNames = @(foreach ($account in @($engineAccount, $agentAccount)) { if ($account -is [System.Collections.IDictionary] -and $account['name']) { ([string]$account['name'] -split '\\')[-1] } }) | Sort-Object -Unique
+                                $gmsaOu = if ($answers['gmsaOu']) { [string]$answers['gmsaOu'] } elseif ($answers['domain']) { 'CN=Managed Service Accounts,' + (@(([string]$answers['domain']).Split('.') | ForEach-Object -Process { "DC=$_" }) -join ',') } else { 'the Managed Service Accounts container' }
+                                $nodeAccounts = (@($nodes | ForEach-Object -Process { "$($_['ComputerName'])`$" }) -join ', ')
+                                if (-not $adMode -or $adMode.Mode -ceq 'Execute') {
+                                    # No team takes the AD steps over, so the SQL team's run does them (plan P43): the customer needs no AD team.
+                                    & $infoBox "The run creates this gMSA when it is missing (Execute$(if ($adMode) { ", from $($adMode.Origin)" } else { $(if (@($state.OwnerTeams) -contains 'AD') { ': no profile hands the AD steps to the AD team' } else { ': the customer has no AD team, so the SQL team does them' }) })): $($gmsaNames -join ', ') in $gmsaOu, allowed for $nodeAccounts, and the SPNs on it. The run identity needs the right to create gMSAs in that OU and to write their SPNs; without it, the run names the missing rights and Handoff as the way out." '#f0fdf4'
+                                }
+                                else {
+                                    $gmsaNotice = if ($adMode.Mode -ceq 'Handoff') {
+                                        "The AD team creates this gMSA (Handoff, from $($adMode.Origin)): the package carries the request `"Create the gMSA $($gmsaNames -join ', ') in $gmsaOu and allow $nodeAccounts to retrieve its password`" and the script Request-AD.ps1. The run stops before any change until it exists."
+                                    }
+                                    else {
+                                        "The AD team provides this gMSA (Verify, from $($adMode.Origin)): the run checks before any change that $($gmsaNames -join ', ') exists and that $nodeAccounts may retrieve its password, and stops until it does. The package carries no request."
+                                    }
+                                    & $infoBox $gmsaNotice '#fff7e6'
+                                }
+                            }
 
                             & $optionRow 'Authentication' {
                                 New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor -or $profileSet.Contains('authenticationMode')) -Children {
@@ -626,19 +649,59 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                         }
                         6 {
                             New-UDTypography -Text '6  Network' -Variant 'h6' -GutterBottom
-                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tcpPort')) } 'Static; 1024 to 65535, not 1434, 5985, or 5986' -Setting 'tcpPort'
+                            # The SPNs follow the port as typed, not only the saved one (owner, 2026-12-25).
+                            $portOnBlur = {
+                                if ($savesInput -and @($Session:SqlWizardErrors[$DefinitionId]).Count -gt 0) {
+                                    $recheck = Save-SqlWizardAppDraft -DefinitionId $DefinitionId -Step $current -Value (Get-SqlWizardAppStepInput -Step $current -NodeCount $nodeCount -VolumeLetter $volumeLetters -ProfileLayerId $profileLayerIds -CustomStep $customStepFields) -CurrentStep $current -Confirm:$false
+                                    $Session:SqlWizardErrors[$DefinitionId] = @($recheck.Errors)
+                                    Sync-UDElement -Id 'wizardErrors'
+                                }
+                                if (-not $Session:SqlWizardSpnPort) { $Session:SqlWizardSpnPort = @{} }
+                                $Session:SqlWizardSpnPort[$DefinitionId] = [string](Get-UDElement -Id 'wizard-tcpPort').value
+                                Sync-UDElement -Id 'wizard-spn-section'
+                            }
+                            if ($Session:SqlWizardSpnPort) { $Session:SqlWizardSpnPort.Remove($DefinitionId) }
+                            & $fieldRow 'TCP port' { New-UDTextbox -Id 'wizard-tcpPort' -OnBlur $portOnBlur -Value $(if ($null -ne $answers['tcpPort']) { [string]$answers['tcpPort'] } else { '1433' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tcpPort')) } 'Static; 1024 to 65535, not 1434, 5985, or 5986' -Setting 'tcpPort'
                             & $optionRow 'Firewall and SPNs' {
                                 New-UDCheckBox -Id 'wizard-openFirewall' -Label 'Create a Windows firewall rule for the port' -Checked $(if ($null -ne $answers['openFirewall']) { [bool]$answers['openFirewall'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('openFirewall'))
-                                New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Register the SPNs where the deploy identity has the rights' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('registerSpn'))
+                                New-UDCheckBox -Id 'wizard-registerSpn' -Label 'Take care of the SPNs: register, check, or request them by the AD team''s mode' -Checked $(if ($null -ne $answers['registerSpn']) { [bool]$answers['registerSpn'] } else { $true }) -Disabled:(-not $isAuthor -or $profileSet.Contains('registerSpn'))
                             } -Setting 'openFirewall', 'registerSpn'
                             & $sectionTitle 'TLS certificate'
                             & $fieldRow 'Thumbprint' { New-UDTextbox -Id 'wizard-tlsThumbprint' -OnBlur $recheckOnBlur -Value $answers['tlsThumbprint'] -Placeholder 'optional' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('tlsThumbprint')) } 'Certificate in the machine store of every node; empty: none' -Setting 'tlsThumbprint'
 
                             & $sectionTitle 'Service principal names'
-                            $port = if ($null -ne $answers['tcpPort']) { $answers['tcpPort'] } else { 1433 }
+                            $savedPort = if ($null -ne $answers['tcpPort']) { $answers['tcpPort'] } else { 1433 }
                             $engineAccount = $answers['engineAccount']
                             $spnAccount = if ($engineAccount -is [System.Collections.IDictionary] -and $engineAccount['type'] -ne 'Virtual' -and $engineAccount['name']) { $engineAccount['name'] } else { 'computer account' }
-                            $spnMode = if ($answers['registerSpn'] -eq $false) { 'Verify only' } else { 'Register, else report' }
+                            # The Spn step belongs to the team AD (plan P46): its mode decides who registers the SPNs.
+                            $spnTeamMode = if (@($state.OwnerTeams) -contains 'AD') { $state.ExecutionModes['AD'] } else { $null }
+                            $spnMode = if ($answers['registerSpn'] -eq $false) {
+                                'Not handled: the Spn step is off'
+                            }
+                            elseif ($spnTeamMode -and $spnTeamMode.Mode -ceq 'Handoff') {
+                                'Request to the AD team'
+                            }
+                            elseif ($spnTeamMode -and $spnTeamMode.Mode -ceq 'Verify') {
+                                'Checked; the AD team registers'
+                            }
+                            else {
+                                'Registered by the run, else reported'
+                            }
+                            if ($answers['registerSpn'] -ne $false) {
+                                $spnNotice = if ($spnTeamMode -and $spnTeamMode.Mode -ceq 'Handoff') {
+                                    "The AD team registers these SPNs (Handoff, from $($spnTeamMode.Origin)): the package carries the request in prerequisites/requests.md and the commands in Request-AD.ps1. The run stops before any change until they are registered."
+                                }
+                                elseif ($spnTeamMode -and $spnTeamMode.Mode -ceq 'Verify') {
+                                    "The AD team registers these SPNs (Verify, from $($spnTeamMode.Origin)): the run checks before any change that $spnAccount holds them and stops until it does. The package carries no request."
+                                }
+                                else {
+                                    "The run registers the missing SPNs on $spnAccount (Execute). The run identity needs the right to write SPNs on that account; without it the run warns with the setspn commands and names Handoff for the AD team."
+                                }
+                                & $infoBox $spnNotice $(if ($spnTeamMode -and $spnTeamMode.Mode -cne 'Execute') { '#fff7e6' } else { '#f0fdf4' })
+                            }
+                            New-UDDynamic -Id 'wizard-spn-section' -Content {
+                            $typedPort = if ($Session:SqlWizardSpnPort) { [string]$Session:SqlWizardSpnPort[$DefinitionId] } else { '' }
+                            $port = if ($typedPort -match '^\d{1,5}$') { [int]$typedPort } else { $savedPort }
                             $spnRows = @(foreach ($node in $nodes) {
                                     $hostName = if ($answers['domain']) { "$($node['ComputerName']).$($answers['domain'])" } else { $node['ComputerName'] }
                                     $instanceSpn = if ($instanceName -eq 'MSSQLSERVER') { "MSSQLSvc/$hostName" } else { "MSSQLSvc/$($hostName):$instanceName" }
@@ -697,7 +760,8 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         Show-UDToast -Message $_.Exception.Message -Duration 10000
                                     }
                                 }
-                                New-UDTypography -Text 'Reads AD as the PSU service account; nothing is changed. Uses the saved port and accounts.' -Variant 'caption' -Sx @{ color = 'text.secondary'; ml = 1 }
+                                New-UDTypography -Text 'Reads AD as the PSU service account; nothing is changed. Uses the port above and the saved accounts.' -Variant 'caption' -Sx @{ color = 'text.secondary'; ml = 1 }
+                            }
                             }
                         }
                         8 {
@@ -783,12 +847,30 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 New-UDElement -Tag 'div' -Attributes @{ style = @{ borderLeft = '2px solid #e2e8f0'; marginLeft = '6px'; paddingLeft = '16px' } } -Content {
                                     foreach ($group in $groups) {
                                         if ($group.BuiltIn) {
-                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; flexWrap = 'wrap'; gap = '8px'; color = '#64748b'; fontSize = '14px'; padding = '6px 0' } } -Content {
-                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#d97706' } } -Content { New-UDIcon -Icon 'Lock' -Size 'xs' }
+                                            # One grey line per built-in step (owner, 2026-12-25): the lock, the name, what it does, and for a step of another team its team and mode.
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '4px 0' } } -Content {
                                                 foreach ($builtInStep in $group.Items) {
-                                                    New-UDElement -Tag 'span' -Attributes @{ title = $builtInStep.Description } -Content { $builtInStep.Name }
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '10px'; color = '#64748b'; fontSize = '14px'; padding = '3px 0' } } -Content {
+                                                        New-UDElement -Tag 'span' -Attributes @{ title = 'Built-in step: runs in every package'; style = @{ color = '#d97706'; width = '14px'; flexShrink = '0' } } -Content { New-UDIcon -Icon 'Lock' -Size 'xs' }
+                                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '8px'; width = '460px'; flexShrink = '0' } } -Content {
+                                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#334155'; fontWeight = '500' } } -Content { $builtInStep.Name }
+                                                            # A built-in step of another team shows its team and the mode right after its name (plan P44, owner 2026-12-25); without that team the SQL team runs it (P42).
+                                                            if ($builtInStep.OwnerTeam -and $builtInStep.OwnerTeam -ne 'SQL') {
+                                                                $builtInModeText = if (@($state.OwnerTeams) -notcontains $builtInStep.OwnerTeam) {
+                                                                    "Execute · SQL team, no $($builtInStep.OwnerTeam) team added"
+                                                                }
+                                                                elseif ($builtInStep.ModeLocked) {
+                                                                    "team $($builtInStep.OwnerTeam) · $($builtInStep.Mode) · $($builtInStep.ModeOrigin)"
+                                                                }
+                                                                else {
+                                                                    "team $($builtInStep.OwnerTeam) · $($builtInStep.Mode), no profile sets a mode"
+                                                                }
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ flexShrink = '0'; fontSize = '12px'; fontWeight = '600'; color = '#a16207'; backgroundColor = '#fff7e6'; border = '1px solid #f3d38a'; borderRadius = '10px'; padding = '0 8px' } } -Content { $builtInModeText }
+                                                            }
+                                                        }
+                                                        New-UDElement -Tag 'span' -Attributes @{ title = $builtInStep.Description; style = @{ flex = '1'; minWidth = '0'; overflow = 'hidden'; textOverflow = 'ellipsis'; whiteSpace = 'nowrap'; fontSize = '13px' } } -Content { $builtInStep.Description }
+                                                    }
                                                 }
-                                                & $tag 'built in'
                                             }
                                             continue
                                         }
@@ -862,13 +944,22 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '16px'; marginBottom = '10px' } } -Content {
                                                         New-UDTypography -Text 'Mode' -Variant 'body2' -Style @{ width = '180px'; flexShrink = '0'; fontWeight = '600' }
                                                         New-UDElement -Tag 'div' -Attributes @{ style = @{ width = '340px'; flexShrink = '0' } } -Content {
-                                                            New-UDRadioGroup -Id "step9-$key-mode" -Value $choice.Mode -Disabled:(-not $isAuthor) -Sx @{ flexDirection = 'row' } -Children {
+                                                            # A mode a chosen profile sets for the step's team wins and shows read-only (plan P44).
+                                                            New-UDRadioGroup -Id "step9-$key-mode" -Value $choice.Mode -Disabled:(-not $isAuthor -or $choice.ModeLocked) -Sx @{ flexDirection = 'row' } -Children {
                                                                 foreach ($executionMode in @($choice.ExecutionModes)) {
                                                                     New-UDRadio -Label $executionMode -Value $executionMode
                                                                 }
                                                             }
+                                                            if ($choice.ModeLocked) {
+                                                                New-UDTypography -Text "From $($choice.ModeOrigin) (team $($choice.OwnerTeam))" -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block' }
+                                                            }
                                                         }
-                                                        New-UDTypography -Text $(@($choice.ExecutionModes | ForEach-Object -Process { $modeNote[$_] }) -join ' ') -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                        if ($choice.ModeLocked) {
+                                                            New-UDTypography -Text "The profile $($choice.ModeOrigin) sets the mode of the team $($choice.OwnerTeam). $($modeNote[$choice.Mode])" -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                        }
+                                                        else {
+                                                            New-UDTypography -Text $(@($choice.ExecutionModes | ForEach-Object -Process { $modeNote[$_] }) -join ' ') -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                                                        }
                                                     }
                                                     foreach ($parameterDefinition in @($choice.Parameters | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })) {
                                                         $parameterName = [string]$parameterDefinition['Name']
@@ -1136,6 +1227,54 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 }
                             }
 
+                            # Plan P46, mockup 4: what the owner teams in Handoff or Verify provide, above the settings (owner, 2026-12-25).
+                            $ownerRequests = @($review.Requests)
+                            if ($ownerRequests.Count -gt 0) {
+                                & $sectionTitle 'Requests for owner teams'
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ border = '1px solid #e5e7eb'; borderRadius = '6px'; overflow = 'hidden'; backgroundColor = '#ffffff'; marginBottom = '8px' } } -Content {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; backgroundColor = '#fff7e6'; borderBottom = '1px solid #e5e7eb'; padding = '6px 12px' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600' } } -Content { "$($ownerRequests.Count) request(s) for $(@($ownerRequests.Team | Sort-Object -Unique) -join ', ')" }
+                                        if ($review.RequestsMarkdown) {
+                                            New-UDButton -Text 'Preview requests.md' -Variant 'text' -Size 'small' -OnClick {
+                                                $requestsMarkdown = (Get-SqlWizardAppReview -DefinitionId $DefinitionId).RequestsMarkdown
+                                                Show-UDModal -Header { New-UDTypography -Text 'prerequisites/requests.md' -Variant 'h6' } -Content {
+                                                    Show-SqlWizardAppRequestPreview -Markdown $requestsMarkdown
+                                                } -Footer {
+                                                    New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
+                                                } -FullWidth -MaxWidth 'lg'
+                                            }
+                                        }
+                                    }
+                                    $requestHead = @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #f1f5f9' } }
+                                    $requestCell = @{ style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } }
+                                    New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px' } } -Content {
+                                        New-UDElement -Tag 'thead' -Content {
+                                            New-UDElement -Tag 'tr' -Content {
+                                                foreach ($header in 'Team', 'Mode', 'Request', 'From') {
+                                                    New-UDElement -Tag 'th' -Attributes $requestHead -Content { $header }
+                                                }
+                                            }
+                                        }
+                                        New-UDElement -Tag 'tbody' -Content {
+                                            foreach ($ownerRequest in $ownerRequests) {
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { New-UDElement -Tag 'b' -Content { $ownerRequest.Team } }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { $ownerRequest.Mode }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content {
+                                                        New-UDElement -Tag 'div' -Content { $ownerRequest.Title }
+                                                        if (@($ownerRequest.Details).Count -gt 0) {
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#475569'; fontSize = '13px' } } -Content { @($ownerRequest.Details) -join ' · ' }
+                                                        }
+                                                    }
+                                                    New-UDElement -Tag 'td' -Attributes $requestCell -Content { $(if ($ownerRequest.Origin) { $ownerRequest.Origin } else { 'step 9' }) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '8px 12px'; fontSize = '13px'; color = '#475569' } } -Content { 'The run stops before any change while one of them is missing (exit code 2). Install-SqlServer.ps1 -CheckOnly checks them without installing. A request never blocks saving or generating.' }
+                                }
+                            }
+
                             $nodeNames = @($review.Configurations | ForEach-Object -Process { [string]$_.ComputerName })
                             & $sectionTitle 'Settings by wizard step'
                             $settingsIntro = 'Your answers merged with the baseline and the profiles of the definition. The tag after a value names where it comes from.'
@@ -1300,6 +1439,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             if ($review.Errors.Count -gt 0) {
                                 New-UDAlert -Severity 'warning' -Text "The draft has $($review.Errors.Count) error(s); fix them on step 10 before saving."
+                            }
+                            # Plan P46, mockup 4: the package carries the requests; the SQL team passes them on.
+                            $handoffRequests = @($review.Requests | Where-Object -FilterScript { $_.Mode -ceq 'Handoff' })
+                            if ($handoffRequests.Count -gt 0) {
+                                $requestTeams = @($handoffRequests | Group-Object -Property Team | Sort-Object -Property Name)
+                                $requestFiles = @('prerequisites/requests.md') + @($requestTeams | Where-Object -FilterScript { @($_.Group | Where-Object -FilterScript { $_.Script }).Count -gt 0 } | ForEach-Object -Process { "Request-$($_.Name -replace '[^A-Za-z0-9]', '').ps1" })
+                                & $infoBox "The package holds $(@($requestTeams | ForEach-Object -Process { "$($_.Count) request(s) for the $($_.Name) team" }) -join ' and '): send $($requestFiles -join ' and ') to them, for example as a ticket. The run stops before any change until they are done; Install-SqlServer.ps1 -CheckOnly checks them without installing." '#fff7e6'
                             }
                             $violationCount = @($review.Violations).Count
                             if ($violationCount -gt 0) {

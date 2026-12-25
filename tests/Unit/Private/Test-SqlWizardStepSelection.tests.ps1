@@ -92,4 +92,12 @@ Describe 'Test-SqlWizardStepSelection' -Tag 'Unit' {
             Test-SqlWizardStepSelection -Choice @($a, $b) | Should -BeNullOrEmpty
         }
     }
+
+    It 'Names the profile when the mode it sets for the team is one the step does not offer (P44)' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ NewChoice = $script:newChoice } -ScriptBlock {
+            param ($NewChoice)
+            $locked = & $NewChoice @{ Mode = 'Verify'; ModeLocked = $true; ModeOrigin = 'Environment Prod'; OwnerTeam = 'AD' }
+            (Test-SqlWizardStepSelection -Choice @($locked)).Message | Should -Be 'The profile Environment Prod sets the team AD to Verify, and the step offers only Execute, Handoff. Untick the step, or change the mode in the profile.'
+        }
+    }
 }

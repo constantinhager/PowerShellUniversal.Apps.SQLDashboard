@@ -32,6 +32,12 @@ function Set-SqlWizardProfile {
         New policy rules of the profile (setting, type, and min, max, or
         values, plus an optional reason); they replace the old ones.
 
+    .PARAMETER ExecutionMode
+        New execution modes per owner team (phase 2 plan P43), for example
+        @{ AD = 'Handoff' }; they replace the old ones. Each key must be an
+        owner team of the customer, each value Execute, Verify, or Handoff;
+        an empty value leaves the team not set.
+
     .EXAMPLE
         Set-SqlWizardProfile -Context $context -Id $profile.Id -Settings @{ maxDop = 8 }
 
@@ -66,7 +72,12 @@ function Set-SqlWizardProfile {
         [AllowEmptyCollection()]
         [AllowNull()]
         [System.Object[]]
-        $Policy
+        $Policy,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [System.Collections.IDictionary]
+        $ExecutionMode
     )
 
     if ($PSBoundParameters.ContainsKey('Name')) {
@@ -127,6 +138,26 @@ function Set-SqlWizardProfile {
             $assignments.Add('Policies = $Policies')
             $queryParameters['Policies'] = ConvertTo-Json -InputObject @($rules) -Depth 32 -Compress
         }
+        if ($PSBoundParameters.ContainsKey('ExecutionMode')) {
+            $teamNames = @(Invoke-SqlWizardQuery -Connection $connection -Parameter @{ CustomerId = $row.CustomerId } -CommandText 'SELECT Name FROM OwnerTeam WHERE CustomerId = $CustomerId;' | ForEach-Object -Process { [string]$_.Name })
+            $modes = [ordered]@{}
+            foreach ($team in @($ExecutionMode.Keys | Sort-Object)) {
+                $mode = [string]$ExecutionMode[$team]
+                if ([string]::IsNullOrWhiteSpace($mode)) {
+                    continue
+                }
+                $teamName = $teamNames | Where-Object -FilterScript { $_ -eq [string]$team } | Select-Object -First 1
+                if (-not $teamName) {
+                    throw [System.ArgumentException]::new("Execution modes: $team is not an owner team of the customer. Add it on the card Owner teams first.")
+                }
+                if ($mode -notin 'Execute', 'Verify', 'Handoff') {
+                    throw [System.ArgumentException]::new("Execution modes: $mode is not a mode for $teamName. Use Execute, Verify, or Handoff.")
+                }
+                $modes[$teamName] = (Get-Culture).TextInfo.ToTitleCase($mode.ToLowerInvariant())
+            }
+            $assignments.Add('ExecutionModes = $ExecutionModes')
+            $queryParameters['ExecutionModes'] = ConvertTo-Json -InputObject $modes -Compress
+        }
         if ($assignments.Count -gt 0) {
             $assignments.Add('UpdatedAt = $UpdatedAt')
             $assignments.Add('UpdatedBy = $UpdatedBy')
@@ -138,6 +169,6 @@ function Set-SqlWizardProfile {
         $connection.Dispose()
     }
 
-    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings', 'Policy' }); UserName = $Context.UserName }
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) changed the profile $($row.Name)." -Tag 'Profile', 'Audit' -Data @{ ProfileId = $Id; CustomerId = $row.CustomerId; Changed = @($PSBoundParameters.Keys | Where-Object -FilterScript { $_ -in 'Name', 'Settings', 'Policy', 'ExecutionMode' }); UserName = $Context.UserName }
     Get-SqlWizardProfile -Context $Context -Id $Id
 }

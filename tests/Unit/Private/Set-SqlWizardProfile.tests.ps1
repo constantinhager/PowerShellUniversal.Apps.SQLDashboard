@@ -116,4 +116,20 @@ Describe 'Set-SqlWizardProfile' -Tag 'Unit' -Skip:(-not $IsWindows) {
             @((Get-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev).Policies | ForEach-Object -Process { $_['type'] }) | Should -Be @('Range')
         }
     }
+
+    It 'Stores execution modes per owner team, drops a team left not set, and refuses an unknown team or mode' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Ids = $script:ids } -ScriptBlock {
+            param ($Data, $Ids)
+            $null = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'AD' -Confirm:$false
+            $null = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Network' -Confirm:$false
+            $changed = Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -ExecutionMode @{ ad = 'handoff'; Network = '' } -Confirm:$false
+            $changed.ExecutionModes['AD'] | Should -Be 'Handoff' -Because 'the team keeps its stored name and the mode its spelling'
+            $changed.ExecutionModes.ContainsKey('Network') | Should -BeFalse
+            { Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -ExecutionMode @{ Cloud = 'Verify' } -Confirm:$false } | Should -Throw -ExpectedMessage '*Cloud is not an owner team of the customer*'
+            { Set-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev -ExecutionMode @{ AD = 'Later' } -Confirm:$false } | Should -Throw -ExpectedMessage '*Later is not a mode for AD*'
+            (Get-SqlWizardProfile -Context $Data.Admin -Id $Ids.Dev).ExecutionModes['AD'] | Should -Be 'Handoff'
+            $layers = Get-SqlWizardDefinitionLayer -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -ProfileId $Ids.Dev
+            $layers.Profiles[0].ExecutionModes['AD'] | Should -Be 'Handoff'
+        }
+    }
 }

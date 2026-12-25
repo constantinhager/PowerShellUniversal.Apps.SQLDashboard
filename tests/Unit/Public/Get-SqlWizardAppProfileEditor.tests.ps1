@@ -50,7 +50,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $editor.Path | Should -Be 'Profiles > Contoso > Environment > Prod'
         $editor.CanEdit | Should -BeTrue
         $editor.CustomerId | Should -Be $script:data.ContosoId
-        $editor.Fields.Count | Should -Be 32
+        $editor.Fields.Count | Should -Be 33
         $editor.SetCount | Should -Be 2
         $maxDop = $editor.Fields | Where-Object -Property Name -EQ 'maxDop'
         $maxDop.IsSet | Should -BeTrue
@@ -85,7 +85,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
     ) {
         $editor = Get-SqlWizardAppProfileEditor -Kind Baseline
 
-        $editor.Fields.Count | Should -Be 32
+        $editor.Fields.Count | Should -Be 33
         $editor.SetCount | Should -Be 2
         $editor.CanEdit | Should -Be $CanEdit
         @($editor.Fields | Where-Object -Property Inherited) | Should -BeNullOrEmpty
@@ -106,5 +106,21 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $id = if ($Key -eq 'Unknown') { [guid]::NewGuid().ToString() } elseif ($Key) { $script:ids[$Key] } else { '' }
 
         { Get-SqlWizardAppProfileEditor -Kind Profile -Id $id } | Should -Throw -ExceptionType $Exception
+    }
+
+    It 'Lists the customer''s owner teams and the modes the profile sets, and none for the baseline' {
+        $User = 'erin'
+        $Roles = @('SqlWizard-User', 'Contoso-Admin')
+        $null = New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'Network' -Confirm:$false
+        $null = New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'AD' -Confirm:$false
+        $null = Set-SqlWizardAppProfileSetting -Kind Profile -Id $script:ids.Prod -Values @{} -ExecutionMode @{ AD = 'Verify' } -Confirm:$false
+
+        $editor = Get-SqlWizardAppProfileEditor -Kind Profile -Id $script:ids.Prod
+
+        $editor.OwnerTeams | Should -Be @('AD', 'Network')
+        $editor.ExecutionModes['AD'] | Should -Be 'Verify'
+        $User = 'admin'
+        $Roles = @('Administrator')
+        (Get-SqlWizardAppProfileEditor -Kind Baseline).OwnerTeams | Should -BeNullOrEmpty
     }
 }

@@ -14,7 +14,8 @@ function Get-SqlWizardDefinitionLayer {
         as stored; they are always the current ones (plan P34) and are not
         part of a version's copy. Each profile carries
         the label the merge records as the origin of its values, for example
-        Environment Prod. A profile ID that is not a profile of the customer
+        Environment Prod, and its execution modes per owner team (plan P43),
+        which the version's copy keeps too. A profile ID that is not a profile of the customer
         (one removed since it was chosen), or a second one in the same layer,
         is left out and listed in Ignored. The caller's access to the
         definition must be checked before; this function reads profile data
@@ -76,7 +77,7 @@ function Get-SqlWizardDefinitionLayer {
         $baselineRow = Invoke-SqlWizardQuery -Connection $connection -CommandText 'SELECT Settings, Policies FROM BaselineProfile WHERE Id = 1;'
         $profileRows = @(if ($chosen.Count -gt 0) {
                 Invoke-SqlWizardQuery -Connection $connection -Parameter @{ CustomerId = $CustomerId; Chosen = (ConvertTo-Json -InputObject $chosen -Compress) } -CommandText @'
-SELECT l.Id AS LayerId, l.Name AS LayerName, p.Id AS ProfileId, p.Name AS ProfileName, p.Settings, p.Policies
+SELECT l.Id AS LayerId, l.Name AS LayerName, p.Id AS ProfileId, p.Name AS ProfileName, p.Settings, p.Policies, p.ExecutionModes
 FROM Profile p
 JOIN ProfileLayer l ON l.Id = p.LayerId
 WHERE l.CustomerId = $CustomerId AND p.Id IN (SELECT value FROM json_each($Chosen))
@@ -99,13 +100,14 @@ ORDER BY l.Position;
     $profiles = @(foreach ($row in $profileRows) {
             if ($usedLayers[$row.LayerId] -eq $row.ProfileId) {
                 [pscustomobject]@{
-                    LayerId     = $row.LayerId
-                    LayerName   = $row.LayerName
-                    ProfileId   = $row.ProfileId
-                    ProfileName = $row.ProfileName
-                    Origin      = "$($row.LayerName) $($row.ProfileName)"
-                    Settings    = & $readSettings $row.Settings
-                    Policies    = @(& $readPolicies $row.Policies)
+                    LayerId        = $row.LayerId
+                    LayerName      = $row.LayerName
+                    ProfileId      = $row.ProfileId
+                    ProfileName    = $row.ProfileName
+                    Origin         = "$($row.LayerName) $($row.ProfileName)"
+                    Settings       = & $readSettings $row.Settings
+                    Policies       = @(& $readPolicies $row.Policies)
+                    ExecutionModes = & $readSettings $row.ExecutionModes
                 }
             }
         })

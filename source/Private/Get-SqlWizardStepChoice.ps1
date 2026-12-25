@@ -11,7 +11,10 @@ function Get-SqlWizardStepChoice {
         deprecated, retired, or turned it off. Each custom step tells whether it
         fits the topology, whether it may still be saved (Choosable), the mode
         and parameter values chosen, and the newest Enabled version when the
-        chosen one is older. Key names the fields of a custom step on the
+        chosen one is older. When a chosen profile sets the mode of a step's
+        owner team (ExecutionMode), that mode wins over the one chosen in step
+        9 and the step carries ModeLocked and ModeOrigin (phase 2 plan P44);
+        a built-in step gets the team's mode, or Execute. Key names the fields of a custom step on the
         wizard page (its name, letters and digits only). The list is sorted by phase, the step's Order, and
         its name, the order the package runs the steps in.
 
@@ -28,6 +31,10 @@ function Get-SqlWizardStepChoice {
     .PARAMETER Selected
         The custom steps the definition chose: entries with stepVersionId,
         mode, and parameters, as the draft stores them.
+
+    .PARAMETER ExecutionMode
+        The execution modes per owner team of the chosen profiles, as
+        Get-SqlWizardExecutionMode returns them; none leaves step 9 free.
 
     .EXAMPLE
         Get-SqlWizardStepChoice -Context $context -CustomerId $customerId -Topology Standalone -Selected $state.CustomSteps
@@ -60,13 +67,24 @@ function Get-SqlWizardStepChoice {
         [AllowEmptyCollection()]
         [AllowNull()]
         [object[]]
-        $Selected = @()
+        $Selected = @(),
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Collections.IDictionary]
+        $ExecutionMode
     )
 
     $rule = Get-SqlWizardStepManifestRule
     $phaseIndex = @{}
     for ($index = 0; $index -lt $rule.Phases.Count; $index++) {
         $phaseIndex[$rule.Phases[$index]] = $index
+    }
+    $teamModes = @{}
+    if ($ExecutionMode) {
+        foreach ($team in $ExecutionMode.Keys) {
+            $teamModes[[string]$team] = $ExecutionMode[$team]
+        }
     }
     $chosen = @{}
     foreach ($entry in @($Selected | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] -and $_['stepVersionId'] })) {
@@ -79,17 +97,24 @@ function Get-SqlWizardStepChoice {
     $builtInPath = Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'PackageTemplate\Steps'
     foreach ($manifestFile in @(Get-ChildItem -LiteralPath $builtInPath -Filter 'step.psd1' -Recurse -File -ErrorAction SilentlyContinue)) {
         $manifest = Import-PowerShellDataFile -LiteralPath $manifestFile.FullName
+        $builtInTeam = if ($manifest['OwnerTeam']) { [string]$manifest['OwnerTeam'] } else { 'SQL' }
+        $builtInMode = $teamModes[$builtInTeam]
         $choices.Add([pscustomobject]@{
-                PSTypeName  = 'SqlWizard.StepChoice'
-                BuiltIn     = $true
-                Id          = $null
-                Name        = [string]$manifest['Name']
-                Description = [string]$manifest['Description']
-                Phase       = [string]$manifest['Phase']
-                PhaseIndex  = [int]$phaseIndex[[string]$manifest['Phase']]
-                Order       = [int]$manifest['Order']
-                Applicable  = $true
-                Selected    = $false
+                PSTypeName     = 'SqlWizard.StepChoice'
+                BuiltIn        = $true
+                Id             = $null
+                Name           = [string]$manifest['Name']
+                Description    = [string]$manifest['Description']
+                OwnerTeam      = $builtInTeam
+                Phase          = [string]$manifest['Phase']
+                PhaseIndex     = [int]$phaseIndex[[string]$manifest['Phase']]
+                Order          = [int]$manifest['Order']
+                ExecutionModes = [string[]]@($manifest['ExecutionModes'])
+                Applicable     = $true
+                Selected       = $false
+                Mode           = if ($builtInMode) { $builtInMode.Mode } else { 'Execute' }
+                ModeLocked     = $null -ne $builtInMode
+                ModeOrigin     = if ($builtInMode) { $builtInMode.Origin } else { $null }
             })
     }
 
@@ -115,6 +140,7 @@ function Get-SqlWizardStepChoice {
                 if ($step.ModuleStatus -eq 'Retired' -or $step.State -eq 'Retired') { "Version $($step.Version) is retired." } else { "Version $($step.Version) is turned off for this customer." }
             }
             $parameterValues = if ($entry -and $entry['parameters'] -is [System.Collections.IDictionary]) { $entry['parameters'] } else { @{} }
+            $teamMode = if ($step.OwnerTeam) { $teamModes[[string]$step.OwnerTeam] } else { $null }
             $choices.Add([pscustomobject]@{
                     PSTypeName     = 'SqlWizard.StepChoice'
                     BuiltIn        = $false
@@ -143,7 +169,9 @@ function Get-SqlWizardStepChoice {
                     Choosable      = $choosable
                     Reason         = $reason
                     Selected       = $null -ne $entry
-                    Mode           = if ($entry -and $entry['mode']) { [string]$entry['mode'] } else { $null }
+                    Mode           = if ($teamMode) { $teamMode.Mode } elseif ($entry -and $entry['mode']) { [string]$entry['mode'] } else { $null }
+                    ModeLocked     = $null -ne $teamMode
+                    ModeOrigin     = if ($teamMode) { $teamMode.Origin } else { $null }
                     Values         = $parameterValues
                     NewerId        = if ($newest -and $newest.Id -ne $step.Id -and [version]$newest.Version -gt [version]$step.Version) { $newest.Id } else { $null }
                     NewerVersion   = if ($newest -and $newest.Id -ne $step.Id -and [version]$newest.Version -gt [version]$step.Version) { $newest.Version } else { $null }
@@ -179,6 +207,8 @@ function Get-SqlWizardStepChoice {
                 Reason         = 'The library no longer holds this step version; remove it.'
                 Selected       = $true
                 Mode           = [string]$chosen[$missingId]['mode']
+                ModeLocked     = $false
+                ModeOrigin     = $null
                 Values         = @{}
                 NewerId        = $null
                 NewerVersion   = $null
