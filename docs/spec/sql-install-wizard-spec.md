@@ -886,8 +886,9 @@ From WP15 the card has two more columns (plan P49). **Group (role)** shows
 the team's Windows group and its PSU role `<Customer>-OwnerTeam-<Team>`, or
 that nobody sees the team's requests in the app. **Open requests** counts the
 team's requests in `Created`, `Sent`, `Checking`, or `CheckFailed`. The
-Admin sets the group when adding the team or with **Edit**, which also
-renames it; an empty group removes the role. Renaming a team moves its role
+Admin sets the group when adding the team, with **+ Team** or with **Add
+<team>** of the hint, which fills in the name the steps use, or later with
+**Edit**, which also renames it; an empty group removes the role. Renaming a team moves its role
 to the new name with the same group, and a team with open requests is not
 removed. A team's role grants no access to the customer's definitions: it
 only shows the team's requests. As with the customer roles, the members also

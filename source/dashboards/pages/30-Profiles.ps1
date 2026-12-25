@@ -410,14 +410,39 @@ New-UDPage -Name 'Profiles' -Url '/profiles' -Content {
                         "The steps $($stepOnlySteps -join ', ') name the team $stepOnlyName. Without that team the SQL team runs them in Execute; add it to hand them over or have them checked in a profile."
                     }
                     if ($canEdit) {
+                        # Same dialog as + Team, with the name the steps use (owner, 2026-12-25).
                         New-UDButton -Text "Add $stepOnlyName" -Variant 'text' -Size 'small' -OnClick {
-                            try {
-                                $null = New-SqlWizardAppOwnerTeam -CustomerId $profileCustomerId -Name $stepOnlyName -Confirm:$false
-                                Show-UDToast -Message "Added the owner team $stepOnlyName."
-                                Sync-UDElement -Id 'profilesView'
-                            }
-                            catch {
-                                Show-UDToast -Message "The team was not added: $($_.Exception.Message)" -Duration 10000
+                            Show-UDModal -Header { New-UDTypography -Text "New owner team for $profileCustomerName" -Variant 'h6' } -Content {
+                                New-UDStack -Direction 'column' -Spacing 3 -FullWidth -Children {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ height = '4px' } }
+                                    New-UDTextbox -Id 'newTeamName' -Label 'Name' -Variant 'outlined' -Value $stepOnlyName -Disabled -HelperText 'The name the steps use for the team' -FullWidth
+                                    New-UDTextbox -Id 'newTeamGroup' -Label 'Group (optional)' -Variant 'outlined' -HelperText 'Windows group as DOMAIN\Group or SID; its members see the team''s requests. Empty: the requests are only in the package.' -FullWidth
+                                }
+                            } -Footer {
+                                New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                New-UDButton -Text 'Add' -Variant 'contained' -OnClick {
+                                    try {
+                                        $createdTeam = New-SqlWizardAppOwnerTeam -CustomerId $profileCustomerId -Name $stepOnlyName -Confirm:$false
+                                        $newTeamGroup = ([string](Get-UDElement -Id 'newTeamGroup').value).Trim()
+                                        if ($newTeamGroup) {
+                                            try {
+                                                $createdTeam = Set-SqlWizardAppOwnerTeamGroup -Id $createdTeam.Id -IdentityGroup $newTeamGroup -Confirm:$false
+                                            }
+                                            catch {
+                                                Show-UDToast -Message "Added the owner team $($createdTeam.Name), but not its group: $($_.Exception.Message)" -Duration 15000
+                                                Hide-UDModal
+                                                Sync-UDElement -Id 'profilesView'
+                                                return
+                                            }
+                                        }
+                                        Show-UDToast -Message "Added the owner team $($createdTeam.Name)."
+                                        Hide-UDModal
+                                        Sync-UDElement -Id 'profilesView'
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "The team was not added: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
                             }
                         }
                     }
