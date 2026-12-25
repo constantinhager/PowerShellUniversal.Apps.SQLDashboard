@@ -9,7 +9,7 @@ source: repository evidence
 
 ## Current focus
 
-2026-12-25 (review 2): Compare-SqlWizardDefinition now uses ConvertTo-SqlWizardCanonicalJson (draft stored engineAccount as name/type, version as type/name, so Changes since version listed them). Step 9 chip after the step name in a 460px name column. Commit 2a10820, 2289 tests. Waiting for the owner to accept WP14; PR to main needs the owner go-ahead (publishes a prerelease).
+2026-12-25 (review 2): Compare-SqlWizardDefinition now uses ConvertTo-SqlWizardCanonicalJson (draft stored engineAccount as name/type, version as type/name, so Changes since version listed them). Step 9 chip after the step name in a 460px name column. Commit 2a10820, 2289 tests. WP14 accepted by the owner; PR phase-2-WP14 to main opened and merged on the owners go-ahead (publishes a prerelease). Next: WP15.
 
 2026-12-25 (later): Criterion 9 passed on LAB (lab/results/wp14/WP14-handoff-v1-82A2C4537EFD/result.md, ignored by git); checkpoint BeforeWP14 on SQLLabSQL2 taken first; AD now holds sqlwp14$ with its two SPNs, SQLLabSQL2 runs MSSQL$WP14 on 14334. Owner feedback fixed: step 9 one line per built-in step (name, description, team/mode chip; "Execute · SQL team" without the team), Profiles lists only added teams with a hint + Add for step-only teams, step 6 SPN table in New-UDDynamic 'wizard-spn-section' follows the typed port ($Session:SqlWizardSpnPort), Mode column and notice by AD mode, preview requests.md only rendered. Draft state has OwnerTeams (names of added teams); step 4/6 ignore modes of a team not added.
 
