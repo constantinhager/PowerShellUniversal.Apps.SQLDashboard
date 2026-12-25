@@ -26,6 +26,16 @@ Describe 'Compare-SqlWizardDefinition' -Tag 'Unit' {
         }
     }
 
+    It 'Returns nothing when a dictionary holds the same values in another key order' {
+        $saved = [pscustomobject]@{ Topology = 'Standalone'; SqlVersion = '2022'; Answers = @{ engineAccount = [ordered]@{ type = 'Gmsa'; name = 'SQLWIZARD\sqlwp14$' } }; Nodes = @() }
+        $draft = [pscustomobject]@{ Topology = 'Standalone'; SqlVersion = '2022'; Answers = @{ engineAccount = [ordered]@{ name = 'SQLWIZARD\sqlwp14$'; type = 'Gmsa' } }; Nodes = @() }
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Previous = $saved; Current = $draft } -ScriptBlock {
+            param ($Previous, $Current)
+            @(Compare-SqlWizardDefinition -Previous $Previous -Current $Current).Count | Should -Be 0
+            @(Compare-SqlWizardDefinition -Previous $Previous -Current $Current -Detail).Count | Should -Be 0
+        }
+    }
+
     It 'Lists changed, added, and removed answers and nodes' {
         $current = [pscustomobject]@{
             Topology   = 'Standalone'

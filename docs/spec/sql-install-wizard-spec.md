@@ -487,8 +487,8 @@ block.
 
 Every phase in the order the package runs it. The built-in steps show grey
 for orientation, one line each with the lock, the name, and what the step
-does; a built-in step of another team adds its team and mode, or "Execute ·
-SQL team" when the customer has not added that team. Each custom step the customer has enabled gets a tick box.
+does; a built-in step of another team shows its team and mode right after
+the name, or "Execute · SQL team" when the customer has not added that team. Each custom step the customer has enabled gets a tick box.
 A ticked step opens its mode (the step's `ExecutionModes`) and its
 parameters, typed by the manifest (text, list, whole number, yes or no), in
 place. The order inside a phase comes from the step's `Order`, and a step

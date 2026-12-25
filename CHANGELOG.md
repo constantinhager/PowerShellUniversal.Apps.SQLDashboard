@@ -185,6 +185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Changes since version N no longer lists a service account as changed when
+  the draft stores its name and type in another order than the saved version.
 - The sample step MarkerFile 1.0.1 writes its file with .NET: version 1.0.0
   failed on the node, where the script block runs in Windows PowerShell 5.1
   and `Set-Content` knows no `-Encoding utf8NoBOM`. The app imports 1.0.1 on

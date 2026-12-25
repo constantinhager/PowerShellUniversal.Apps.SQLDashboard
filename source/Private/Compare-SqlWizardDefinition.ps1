@@ -76,11 +76,12 @@ function Compare-SqlWizardDefinition {
         foreach ($entry in Get-SqlWizardProfileSettingCatalog) {
             $labels[$entry.Name] = $entry.Label
         }
+        # Keys sorted: the draft and a saved version may store an account's name and type in another order (2026-12-25).
         $key = {
             param ($Value)
             if ($null -eq $Value) { return '' }
             if ($Value -is [string]) { return $Value }
-            ConvertTo-Json -InputObject $Value -Depth 16 -Compress
+            ConvertTo-SqlWizardCanonicalJson -Value $Value
         }
         $text = {
             param ([string]$Name, $Value)
@@ -242,7 +243,7 @@ function Compare-SqlWizardDefinition {
         if ($Value -is [string]) {
             return $Value
         }
-        ConvertTo-Json -InputObject $Value -Depth 16 -Compress
+        ConvertTo-SqlWizardCanonicalJson -Value $Value
     }
 
     $compare = {

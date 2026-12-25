@@ -852,21 +852,23 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                 foreach ($builtInStep in $group.Items) {
                                                     New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '10px'; color = '#64748b'; fontSize = '14px'; padding = '3px 0' } } -Content {
                                                         New-UDElement -Tag 'span' -Attributes @{ title = 'Built-in step: runs in every package'; style = @{ color = '#d97706'; width = '14px'; flexShrink = '0' } } -Content { New-UDIcon -Icon 'Lock' -Size 'xs' }
-                                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ width = '160px'; flexShrink = '0'; color = '#334155'; fontWeight = '500' } } -Content { $builtInStep.Name }
-                                                        New-UDElement -Tag 'span' -Attributes @{ title = $builtInStep.Description; style = @{ flex = '1'; minWidth = '0'; overflow = 'hidden'; textOverflow = 'ellipsis'; whiteSpace = 'nowrap'; fontSize = '13px' } } -Content { $builtInStep.Description }
-                                                        # A built-in step of another team shows its team and the mode the profiles give it (plan P44); without that team the SQL team runs it (P42).
-                                                        if ($builtInStep.OwnerTeam -and $builtInStep.OwnerTeam -ne 'SQL') {
-                                                            $builtInModeText = if (@($state.OwnerTeams) -notcontains $builtInStep.OwnerTeam) {
-                                                                "Execute · SQL team, no $($builtInStep.OwnerTeam) team added"
+                                                        New-UDElement -Tag 'span' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; gap = '8px'; width = '460px'; flexShrink = '0' } } -Content {
+                                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ color = '#334155'; fontWeight = '500' } } -Content { $builtInStep.Name }
+                                                            # A built-in step of another team shows its team and the mode right after its name (plan P44, owner 2026-12-25); without that team the SQL team runs it (P42).
+                                                            if ($builtInStep.OwnerTeam -and $builtInStep.OwnerTeam -ne 'SQL') {
+                                                                $builtInModeText = if (@($state.OwnerTeams) -notcontains $builtInStep.OwnerTeam) {
+                                                                    "Execute · SQL team, no $($builtInStep.OwnerTeam) team added"
+                                                                }
+                                                                elseif ($builtInStep.ModeLocked) {
+                                                                    "team $($builtInStep.OwnerTeam) · $($builtInStep.Mode) · $($builtInStep.ModeOrigin)"
+                                                                }
+                                                                else {
+                                                                    "team $($builtInStep.OwnerTeam) · $($builtInStep.Mode), no profile sets a mode"
+                                                                }
+                                                                New-UDElement -Tag 'span' -Attributes @{ style = @{ flexShrink = '0'; fontSize = '12px'; fontWeight = '600'; color = '#a16207'; backgroundColor = '#fff7e6'; border = '1px solid #f3d38a'; borderRadius = '10px'; padding = '0 8px' } } -Content { $builtInModeText }
                                                             }
-                                                            elseif ($builtInStep.ModeLocked) {
-                                                                "team $($builtInStep.OwnerTeam) · $($builtInStep.Mode) · $($builtInStep.ModeOrigin)"
-                                                            }
-                                                            else {
-                                                                "team $($builtInStep.OwnerTeam) · $($builtInStep.Mode), no profile sets a mode"
-                                                            }
-                                                            New-UDElement -Tag 'span' -Attributes @{ style = @{ flexShrink = '0'; fontSize = '12px'; fontWeight = '600'; color = '#a16207'; backgroundColor = '#fff7e6'; border = '1px solid #f3d38a'; borderRadius = '10px'; padding = '0 8px' } } -Content { $builtInModeText }
                                                         }
+                                                        New-UDElement -Tag 'span' -Attributes @{ title = $builtInStep.Description; style = @{ flex = '1'; minWidth = '0'; overflow = 'hidden'; textOverflow = 'ellipsis'; whiteSpace = 'nowrap'; fontSize = '13px' } } -Content { $builtInStep.Description }
                                                     }
                                                 }
                                             }
