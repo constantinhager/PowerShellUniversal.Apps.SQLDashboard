@@ -406,9 +406,13 @@ may retrieve its password, directly or through a group. In `Execute` it
 creates a missing gMSA, or adds the missing nodes, with the Active Directory
 module of the run host. With a gMSA, step 4 shows the field **gMSA OU**, where
 a new gMSA goes; empty means the Managed Service Accounts container. A notice
-below it says what happens for the AD team's mode: in `Handoff` the request
-text and that the package carries it with `Request-AD.ps1`, in `Verify` that
-the run only checks.
+below it says what happens for the AD team's mode: in `Execute`, the default
+when no profile sets one, that the run creates the gMSA and its SPNs and
+which rights the run identity needs for that; in `Handoff` the request text
+and that the package carries it with `Request-AD.ps1`; in `Verify` that the
+run only checks. A customer whose SQL team does everything adds no AD team
+and sets no mode: then `GmsaAccount` and `Spn` run in `Execute` with the
+deploy identity, and the package carries no requests.
 
 ![Wizard step 4: service accounts and security](images/wizard-04-service-accounts.svg)
 
@@ -511,10 +515,14 @@ with a link back to it; the custom steps of step 9 follow card 8 as one
 full-width card with a table (phase, step, version, mode, parameters, owner
 team), a tag for an added or changed step, a removed one struck through, and
 a missing required value in red. When a team runs in `Handoff` or `Verify`,
-the full-width card **Requests for owner teams** follows: one row per
-request with team, mode, the request and its details, and the profile that
-set the mode; a `Verify` row says what the run checks instead. **Preview
-requests.md** shows the file the package will carry, and a note says that the
+the section **Requests for owner teams** comes before the settings by wizard
+step: one row per request with team, mode, the request and its details, and
+the profile that set the mode; a `Verify` row says what the run checks
+instead. **Preview requests.md** opens the file the package will carry in two
+tabs: **Preview** renders it as formatted Markdown, with HTML, images, and
+script links of custom step templates made harmless, and **Markdown** shows
+the source in a read-only Markdown editor; the file is part of the hashed
+package, so a change belongs in the definition or the step. A note says that the
 run stops before any change while a request is open (exit code 2), that
 `Install-SqlServer.ps1 -CheckOnly` checks them without installing, and that a
 request never blocks saving or generating. Values read as words (for example "Virtual account", "Yes",

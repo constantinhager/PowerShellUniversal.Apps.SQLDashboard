@@ -28,9 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Handoff` steps of PreInstall and Validate on every node;
   `Install-SqlServer.ps1` exits with code 2 while a request is open, and
   `-CheckOnly` runs only the stage and writes its result to `results/`.
-  Step 4 shows what the AD team's mode means for the gMSA, step 10 gains
-  the card **Requests for owner teams** with a preview of requests.md, and
-  step 11 names the files to send. An *access denied* of another team's
+  Step 4 shows what the AD team's mode means for the gMSA, also in
+  `Execute`, where the SQL team's run creates it and needs no AD team;
+  step 10 gains the section **Requests for owner teams** above the
+  settings, with requests.md as rendered Markdown and in a read-only
+  Markdown editor; step 11 names the files to send. An *access denied* of another team's
   step in `Execute` names `Handoff` as the remedy.
 - Owner teams and execution modes (phase 2 WP14 slice 1): the card **Owner
   teams** on Customer > Profiles lists `SQL`, the customer's teams, and the
