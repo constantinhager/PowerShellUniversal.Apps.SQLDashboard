@@ -362,6 +362,48 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
+    Context 'Requests for owner teams' {
+        BeforeAll {
+            $answers = New-SqlWizardTestAnswers
+            $answers['registerSpn'] = $true
+            $answers['gmsaOu'] = 'OU=SQL,DC=contoso,DC=com'
+            $node = New-SqlWizardTestNode -ComputerName 'Req-N1'
+            $script:requestVersion = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Answers = $answers; Node = $node } -ScriptBlock {
+                param ($Data, $Answers, $Node)
+                $null = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'AD' -Confirm:$false
+                $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+                $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Prod' -Confirm:$false
+                $null = Set-SqlWizardProfile -Context $Data.Admin -Id $prod.Id -ExecutionMode @{ AD = 'Handoff' } -Confirm:$false
+                $definition = New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'Req' -Owner 'DBA team'
+                Save-SqlWizardDefinitionVersion -Context $Data.ContosoAuthor -DefinitionId $definition.Id -Topology Standalone -SqlVersion '2022' -Answers $Answers -Node @($Node) -ProfileId $prod.Id
+            }
+            $script:requestPackage = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:requestVersion.Id -OutputPath (Join-Path -Path $TestDrive -ChildPath 'request-packages') -TemplatePath $script:template
+            $script:requestExtracted = Join-Path -Path $TestDrive -ChildPath 'request-extracted'
+            Expand-Archive -LiteralPath $script:requestPackage.FilePath -DestinationPath $script:requestExtracted
+        }
+
+        It 'Writes the team modes of the profiles into the definition' {
+            $definition = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'Definition.psd1')
+
+            $definition.ExecutionModes.AD | Should -BeExactly 'Handoff'
+        }
+
+        It 'Carries requests.md and the script of the AD team, covered by the manifest' {
+            $markdown = Get-Content -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'prerequisites/requests.md') -Raw
+            $script = Get-Content -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'prerequisites/Request-AD.ps1') -Raw
+
+            $markdown | Should -BeLike '*# Requests for Req, version 1*## AD team*Create the gMSA sqldev01$*- OU: OU=SQL,DC=contoso,DC=com*Step GmsaAccount, Handoff from the profile Environment Prod.*Register the SPNs on sqldev01$*- MSSQLSvc/Req-N1.contoso.com*'
+            $script | Should -BeLike "#Requires -Modules ActiveDirectory*New-ADServiceAccount -Name 'sqldev01'*Set-ADObject*"
+            $manifest = Get-Content -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'manifest.json') -Raw | ConvertFrom-Json
+            @($manifest.files | Where-Object -FilterScript { $_ -like 'prerequisites/*' }).Count | Should -Be 2
+        }
+
+        It 'Writes no prerequisites folder and no team modes without them' {
+            Test-Path -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'prerequisites') | Should -BeFalse
+            (Import-PowerShellDataFile -LiteralPath (Join-Path -Path $script:extracted -ChildPath 'Definition.psd1')).ContainsKey('ExecutionModes') | Should -BeFalse
+        }
+    }
+
     # Last, because the required SSMS version it sets goes into every package generated afterwards.
     Context 'Required SSMS version and layout share' {
         BeforeAll {

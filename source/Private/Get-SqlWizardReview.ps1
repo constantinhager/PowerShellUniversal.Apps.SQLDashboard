@@ -24,7 +24,11 @@ function Get-SqlWizardReview {
         changed. The caller needs the Read permission on the definition's
         customer. Violations lists every broken policy of the baseline and
         the chosen profiles (Get-SqlWizardPolicyViolation, plan P34); a
-        violation, like an error, keeps CanSave false.
+        violation, like an error, keeps CanSave false. Requests lists what
+        the owner teams whose steps run in Handoff or Verify must provide
+        (Get-SqlWizardOwnerTeamRequest, plan P46), and RequestsMarkdown the
+        prerequisites/requests.md the next package carries, empty without a
+        Handoff request.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext; its permissions apply.
@@ -194,23 +198,27 @@ function Get-SqlWizardReview {
     $changes = @($changes) + $stepChanges
     $changeDetails = @($changeDetails) + $stepChanges
     $errors = @($draftErrors) + @($nodeErrors) + @($stepErrors)
+    $requests = @(Get-SqlWizardOwnerTeamRequest -Choice $stepChoices -Configuration $configurations)
+    $requestsFile = @(Get-SqlWizardRequestFile -Request $requests -DefinitionName ([string]$state.Definition.Name) -Version $(if ($latestVersion -gt 0 -and $changes.Count -eq 0) { $latestVersion } else { $latestVersion + 1 }) -CustomerName ([string]$state.Definition.CustomerName) | Where-Object -FilterScript { $_.RelativePath -ceq 'prerequisites/requests.md' })
     [pscustomobject]@{
-        PSTypeName     = 'SqlWizard.Review'
-        Definition     = $state.Definition
-        Permission     = $state.Permission
-        Source         = $state.Source
-        LatestVersion  = $latestVersion
-        Errors         = $errors
-        Violations     = $violations
-        Checks         = $checks.ToArray()
-        Configurations = $configurations
-        Sections       = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
-        Changes        = $changes
-        ChangeDetails  = $changeDetails
-        CustomSteps    = $stepRows
-        StepChanges    = $stepChanges.Count
-        LatestSavedAt  = $(if ($previous) { $previous.CreatedAt })
-        HasChanges     = ($latestVersion -eq 0 -or $changes.Count -gt 0)
-        CanSave        = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and $violations.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
+        PSTypeName       = 'SqlWizard.Review'
+        Definition       = $state.Definition
+        Permission       = $state.Permission
+        Source           = $state.Source
+        LatestVersion    = $latestVersion
+        Errors           = $errors
+        Violations       = $violations
+        Checks           = $checks.ToArray()
+        Configurations   = $configurations
+        Sections         = @(Get-SqlWizardReviewSection -Configuration $configurations -Node $state.Nodes -Topology $state.Topology -SqlVersion $state.SqlVersion)
+        Changes          = $changes
+        ChangeDetails    = $changeDetails
+        CustomSteps      = $stepRows
+        StepChanges      = $stepChanges.Count
+        Requests         = $requests
+        RequestsMarkdown = if ($requestsFile.Count -gt 0) { [string]$requestsFile[0].Content } else { '' }
+        LatestSavedAt    = $(if ($previous) { $previous.CreatedAt })
+        HasChanges       = ($latestVersion -eq 0 -or $changes.Count -gt 0)
+        CanSave          = ($state.Permission -eq 'Author' -and $errors.Count -eq 0 -and $violations.Count -eq 0 -and ($latestVersion -eq 0 -or $changes.Count -gt 0))
     }
 }

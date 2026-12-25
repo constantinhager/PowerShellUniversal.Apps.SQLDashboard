@@ -119,7 +119,7 @@ function Get-SqlWizardAppStepInput {
             }
         }
         4 {
-            foreach ($name in 'accountType', 'engineAccountName', 'engineAccountSecret', 'agentAccountName', 'agentAccountSecret', 'authenticationMode', 'saSecretName', 'sysadminGroups') {
+            foreach ($name in 'accountType', 'engineAccountName', 'engineAccountSecret', 'agentAccountName', 'agentAccountSecret', 'gmsaOu', 'authenticationMode', 'saSecretName', 'sysadminGroups') {
                 $stepInput[$name] = & $read "wizard-$name"
             }
         }

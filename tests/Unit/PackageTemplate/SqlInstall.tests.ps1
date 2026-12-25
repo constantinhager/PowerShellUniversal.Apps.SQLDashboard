@@ -28,7 +28,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $package.Nodes.Count | Should -Be 1
             $package.Nodes[0].Settings.tcpPort | Should -Be 1433
             $package.RequiredModules.dbatools | Should -Not -BeNullOrEmpty
-            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaRetrieval', 'InstallMedia', 'AllocationUnit', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'Spn', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool', 'ManagementStudio')
+            $package.Steps.Name | Should -Be @('Prerequisite', 'AdPowerShell', 'GmsaAccount', 'GmsaRetrieval', 'Spn', 'InstallMedia', 'AllocationUnit', 'PowerPlan', 'Instance', 'Network', 'TlsCertificate', 'ResourceSetting', 'ErrorLog', 'ServiceRestart', 'OptionalTool', 'ManagementStudio')
         }
 
         It 'Refuses a package whose <Name>' -ForEach @(
@@ -47,14 +47,14 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
     Context 'Get-SqlInstallStep' {
         BeforeEach {
             $script:stepsPath = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
-            Copy-Item -LiteralPath (Join-Path -Path $script:packagePath -ChildPath 'Steps\Spn') -Destination (Join-Path -Path $script:stepsPath -ChildPath 'Spn') -Recurse
-            $script:manifestPath = Join-Path -Path $script:stepsPath -ChildPath 'Spn\step.psd1'
+            Copy-Item -LiteralPath (Join-Path -Path $script:packagePath -ChildPath 'Steps\ErrorLog') -Destination (Join-Path -Path $script:stepsPath -ChildPath 'ErrorLog') -Recurse
+            $script:manifestPath = Join-Path -Path $script:stepsPath -ChildPath 'ErrorLog\step.psd1'
         }
 
         It 'Refuses a manifest with <Name>' -ForEach @(
             @{ Name = 'Idempotent set to false'; Find = 'Idempotent     = $true'; Replace = 'Idempotent     = $false'; Message = '*not marked idempotent*' }
             @{ Name = 'an unknown phase'; Find = "Phase          = 'PostInstall'"; Replace = "Phase          = 'Later'"; Message = '*unknown phase*' }
-            @{ Name = 'a name other than its folder'; Find = "Name           = 'Spn'"; Replace = "Name           = 'Other'"; Message = '*equal to its folder name*' }
+            @{ Name = 'a name other than its folder'; Find = "Name           = 'ErrorLog'"; Replace = "Name           = 'Other'"; Message = '*equal to its folder name*' }
             @{ Name = 'an unknown scope'; Find = "Scope          = 'EveryNode'"; Replace = "Scope          = 'Somewhere'"; Message = '*unknown scope*' }
             @{ Name = 'a dependency the package lacks'; Find = 'Idempotent     = $true'; Replace = ('Idempotent     = $true' + "`r`n    DependsOn      = @('Nothing')"); Message = "*needs the step 'Nothing', and the package does not have it*" }
         ) {
@@ -66,7 +66,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         It 'Refuses a step without Test and Set functions' {
             $folder = Join-Path -Path $script:stepsPath -ChildPath 'Unknown'
             $null = New-Item -Path $folder -ItemType Directory
-            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("'Spn'", "'Unknown'") | Set-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'step.psd1')
+            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("'ErrorLog'", "'Unknown'") | Set-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'step.psd1')
 
             { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone } | Should -Throw '*does not define the function Test-SqlStepUnknown*'
         }
@@ -83,14 +83,14 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         It 'Takes the mode and the values of a chosen step' {
             (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("ExecutionModes = @('Execute')", "ExecutionModes = @('Execute', 'Verify')") | Set-Content -LiteralPath $script:manifestPath
 
-            $step = Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone -CustomStep @{ Spn = @{ Mode = 'Verify'; Parameters = @{ Text = 'hi' } } }
+            $step = Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone -CustomStep @{ ErrorLog = @{ Mode = 'Verify'; Parameters = @{ Text = 'hi' } } }
 
             $step.Mode | Should -Be 'Verify'
             $step.Parameters['Text'] | Should -Be 'hi'
         }
 
         It 'Refuses <Name>' -ForEach @(
-            @{ Name = 'a mode the step does not offer'; Choice = @{ Spn = @{ Mode = 'Handoff' } }; Message = "*chosen in the mode 'Handoff', and it offers only Execute*" }
+            @{ Name = 'a mode the step does not offer'; Choice = @{ ErrorLog = @{ Mode = 'Handoff' } }; Message = "*chosen in the mode 'Handoff', and it offers only Execute*" }
             @{ Name = 'a chosen step the package lacks'; Choice = @{ Missing = @{ Mode = 'Execute' } }; Message = "*chooses the custom step 'Missing', and the package has no such step*" }
         ) {
             { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone -CustomStep $Choice } | Should -Throw $Message
@@ -99,18 +99,37 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         It 'Refuses a dependency that runs later' {
             $later = Join-Path -Path $script:stepsPath -ChildPath 'Later'
             $null = New-Item -Path $later -ItemType Directory
-            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("'Spn'", "'Later'").Replace("Phase          = 'PostInstall'", "Phase          = 'Validate'") | Set-Content -LiteralPath (Join-Path -Path $later -ChildPath 'step.psd1')
+            (Get-Content -LiteralPath $script:manifestPath -Raw).Replace("'ErrorLog'", "'Later'").Replace("Phase          = 'PostInstall'", "Phase          = 'Validate'") | Set-Content -LiteralPath (Join-Path -Path $later -ChildPath 'step.psd1')
             (Get-Content -LiteralPath $script:manifestPath -Raw).Replace('Idempotent     = $true', ('Idempotent     = $true' + "`r`n    DependsOn      = @('Later')")) | Set-Content -LiteralPath $script:manifestPath
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 function script:Test-SqlStepLater { $true }
                 function script:Set-SqlStepLater { @{} }
             }
             try {
-                { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone } | Should -Throw "*'Spn' needs the step 'Later', which runs after it*"
+                { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone } | Should -Throw "*'ErrorLog' needs the step 'Later', which runs after it*"
             }
             finally {
                 InModuleScope -ModuleName 'SqlInstall' -ScriptBlock { Remove-Item -Path 'function:Test-SqlStepLater', 'function:Set-SqlStepLater' -ErrorAction SilentlyContinue }
             }
+        }
+
+        It 'Runs every step of a team in the mode the profiles set for it, and the SQL team always in Execute' {
+            Copy-Item -LiteralPath (Join-Path -Path $script:packagePath -ChildPath 'Steps\GmsaAccount') -Destination (Join-Path -Path $script:stepsPath -ChildPath 'GmsaAccount') -Recurse
+
+            $steps = @(Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone -CustomStep @{ GmsaAccount = @{ Mode = 'Execute' } } -ExecutionMode @{ ad = 'Handoff'; SQL = 'Verify' })
+
+            ($steps | Where-Object -FilterScript { $_.Name -eq 'GmsaAccount' }).Mode | Should -BeExactly 'Handoff'
+            ($steps | Where-Object -FilterScript { $_.Name -eq 'GmsaAccount' }).OwnerTeam | Should -BeExactly 'AD'
+            ($steps | Where-Object -FilterScript { $_.Name -eq 'ErrorLog' }).Mode | Should -BeExactly 'Execute'
+        }
+
+        It 'Refuses a team mode that a step of the team does not offer' {
+            $folder = Join-Path -Path $script:stepsPath -ChildPath 'GmsaAccount'
+            Copy-Item -LiteralPath (Join-Path -Path $script:packagePath -ChildPath 'Steps\GmsaAccount') -Destination $folder -Recurse
+            $manifest = Join-Path -Path $folder -ChildPath 'step.psd1'
+            (Get-Content -LiteralPath $manifest -Raw).Replace("@('Execute', 'Verify', 'Handoff')", "@('Execute')") | Set-Content -LiteralPath $manifest
+
+            { Get-SqlInstallStep -Path $script:stepsPath -Topology Standalone -ExecutionMode @{ AD = 'Handoff' } } | Should -Throw "*The profiles set the team AD to Handoff, and the step 'GmsaAccount' offers only Execute*"
         }
 
         It 'Leaves out steps for other topologies' {
@@ -507,9 +526,35 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             }
 
             $result.Steps[0].Status | Should -Be 'Failed'
-            $result.Steps[0].Message | Should -BeExactly 'Waiting for the AD team: Exclude S:\Data, L:\Log on SQLN1, port 1433, {Unknown}. Run the package again when it is done.'
+            $result.Steps[0].Message | Should -BeExactly 'Waiting for the AD team: Exclude S:\Data, L:\Log on SQLN1, port 1433, {Unknown}. The request is in prerequisites/requests.md. Run the package again when it is done.'
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Set-SqlStepPowerPlan -Times 0 -Exactly
+            }
+        }
+
+        It 'Names Handoff as the way out when <Team> step in Execute meets access denied' -ForEach @(
+            @{ Team = 'an AD'; OwnerTeam = 'AD'; Remedy = $true }
+            @{ Team = 'a SQL'; OwnerTeam = 'SQL'; Remedy = $false }
+        ) {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Test-SqlStepPowerPlan -MockWith { $false }
+                Mock -CommandName Set-SqlStepPowerPlan -MockWith { throw [System.UnauthorizedAccessException]::new('Access is denied.') }
+                Mock -CommandName Write-PSFMessage -MockWith { }
+            }
+            $step = [pscustomobject]@{ Name = 'PowerPlan'; Phase = 'PreInstall'; RequiresReboot = $false; Mode = 'Execute'; OwnerTeam = $OwnerTeam; Parameters = @{} }
+            $package = [pscustomobject]@{ ContentHash = 'ABC'; Definition = @{ SqlVersion = '2022'; Topology = 'Standalone' }; Steps = @($step) }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters ($script:nodeParameters + @{ TestPackage = $package }) -ScriptBlock {
+                param ($Package, $Node, $Secrets, $RunRoot, $TestPackage)
+                Invoke-SqlInstallNode -Package $TestPackage -Node $Node -Secrets $Secrets -RunRoot $RunRoot
+            }
+
+            $result.Steps[0].Status | Should -Be 'Failed'
+            if ($Remedy) {
+                $result.Steps[0].Message | Should -BeExactly 'Access is denied. The run identity lacks the rights of the AD team for this step: have them delegated to it, or set the team AD to Handoff in the profile, so the package carries a request and a script for that team.'
+            }
+            else {
+                $result.Steps[0].Message | Should -BeExactly 'Access is denied.'
             }
         }
 
@@ -559,6 +604,115 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
             $result.Status | Should -Be 'Failed'
             $result.Error | Should -Match 'WinRM'
+        }
+    }
+
+    Context 'Test-SqlInstallAccessDenied' {
+        It 'Recognizes <Name>' -ForEach @(
+            @{ Name = 'an UnauthorizedAccessException'; Exception = { [System.UnauthorizedAccessException]::new('Nope.') }; Expected = $true }
+            @{ Name = 'the HRESULT 0x80070005 in an inner exception'; Exception = { [System.InvalidOperationException]::new('Outer', [System.ComponentModel.Win32Exception]::new(5)) }; Expected = $true }
+            @{ Name = 'the LDAP result insufficient access rights'; Exception = { [System.Exception]::new('00002098: SecErr: DSID-03150F94, problem 4003 (INSUFF_ACCESS_RIGHTS), data 0') }; Expected = $true }
+            @{ Name = 'another error as no access problem'; Exception = { [System.Exception]::new('The server is not operational.') }; Expected = $false }
+        ) {
+            $record = [System.Management.Automation.ErrorRecord]::new((& $Exception), 'Test', 'NotSpecified', $null)
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Record = $record; Expected = $Expected } -ScriptBlock {
+                param ($Record, $Expected)
+                Test-SqlInstallAccessDenied -ErrorRecord $Record | Should -Be $Expected
+            }
+        }
+    }
+
+    Context 'ConvertTo-SqlInstallLdapValue' {
+        It 'Escapes the LDAP filter characters of a value' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                ConvertTo-SqlInstallLdapValue -Value 'a*b(c)d\e' | Should -BeExactly 'a\2ab\28c\29d\5ce'
+            }
+        }
+    }
+
+    Context 'Invoke-SqlInstallPrerequisite' {
+        BeforeAll {
+            $script:stagePackage = {
+                param ([object[]]$Step)
+                [pscustomobject]@{
+                    ContentHash = 'ABC'
+                    Definition  = @{ SqlVersion = '2022'; Topology = 'Standalone' }
+                    Nodes       = @(@{ ComputerName = 'SQLN1'; NodeOrder = 1; Settings = @{} }, @{ ComputerName = 'SQLN2'; NodeOrder = 2; Settings = @{} })
+                    Steps       = $Step
+                }
+            }
+            $script:stageNodes = [System.Collections.IDictionary[]]@(
+                @{ ComputerName = 'SQLN1'; Settings = @{ instanceName = 'MSSQLSERVER'; tcpPort = 1433 }; Origin = @{}; Facts = @{} }
+                @{ ComputerName = 'SQLN2'; Settings = @{ instanceName = 'MSSQLSERVER'; tcpPort = 1433 }; Origin = @{}; Facts = @{} }
+            )
+        }
+
+        BeforeEach {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Open-SqlInstallSession -MockWith { 'session' }
+                Mock -CommandName Remove-PSSession -RemoveParameterType Session -MockWith { }
+                Mock -CommandName Write-PSFMessage -MockWith { }
+                function script:Test-SqlStepStageOne { param ($Context) $Context.ComputerName -ceq 'SQLN1' }
+                function script:Set-SqlStepStageOne { throw 'must not change anything' }
+                function script:Get-SqlStepStageOneRequest { param ($Context) "Create the thing for $($Context.ComputerName)." }
+                function script:Test-SqlStepStageOnce { throw 'The directory is not reachable.' }
+                function script:Set-SqlStepStageOnce { throw 'must not change anything' }
+            }
+        }
+
+        AfterEach {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Remove-Item -Path 'function:Test-SqlStepStageOne', 'function:Set-SqlStepStageOne', 'function:Get-SqlStepStageOneRequest', 'function:Test-SqlStepStageOnce', 'function:Set-SqlStepStageOnce' -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'Tests Verify and Handoff steps of PreInstall and Validate on each node without changing anything' {
+            $package = & $script:stagePackage @(
+                [pscustomobject]@{ Name = 'StageOne'; Phase = 'PreInstall'; Scope = 'EveryNode'; Mode = 'Handoff'; OwnerTeam = 'AD'; Parameters = @{} }
+                [pscustomobject]@{ Name = 'StageOnce'; Phase = 'Validate'; Scope = 'FirstNode'; Mode = 'Verify'; OwnerTeam = 'Network'; Parameters = @{} }
+                [pscustomobject]@{ Name = 'StageLater'; Phase = 'PostInstall'; Scope = 'EveryNode'; Mode = 'Verify'; OwnerTeam = 'AD'; Parameters = @{} }
+                [pscustomobject]@{ Name = 'StageSql'; Phase = 'PreInstall'; Scope = 'EveryNode'; Mode = 'Execute'; OwnerTeam = 'SQL'; Parameters = @{} }
+            )
+
+            $results = @(InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Package = $package; Nodes = $script:stageNodes } -ScriptBlock {
+                    param ($Package, $Nodes)
+                    Invoke-SqlInstallPrerequisite -Package $Package -Node $Nodes -SecretsByNode @{ SQLN1 = [pscustomobject]@{}; SQLN2 = [pscustomobject]@{} }
+                })
+
+            $results.Count | Should -Be 3
+            $results[0].ComputerName | Should -BeExactly 'SQLN1'
+            $results[0].Step | Should -BeExactly 'StageOne'
+            $results[0].Status | Should -BeExactly 'Fulfilled'
+            $results[1].Step | Should -BeExactly 'StageOnce'
+            $results[1].Status | Should -BeExactly 'Error'
+            $results[1].Message | Should -BeLike '*The directory is not reachable.*'
+            $results[2].ComputerName | Should -BeExactly 'SQLN2'
+            $results[2].Status | Should -BeExactly 'Open'
+            $results[2].Message | Should -BeExactly 'Waiting for the AD team: Create the thing for SQLN2.'
+        }
+
+        It 'Reports a node it cannot reach as an error and never throws' {
+            $package = & $script:stagePackage @([pscustomobject]@{ Name = 'StageOne'; Phase = 'PreInstall'; Scope = 'EveryNode'; Mode = 'Verify'; OwnerTeam = 'AD'; Parameters = @{} })
+
+            $results = @(InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Package = $package; Nodes = $script:stageNodes } -ScriptBlock {
+                    param ($Package, $Nodes)
+                    Mock -CommandName Open-SqlInstallSession -MockWith { throw 'WinRM cannot complete the operation.' }
+                    Invoke-SqlInstallPrerequisite -Package $Package -Node $Nodes -SecretsByNode @{}
+                })
+
+            $results.Count | Should -Be 2
+            @($results.Status | Select-Object -Unique) | Should -Be @('Error')
+            $results[0].Message | Should -BeLike 'The node could not be checked: WinRM cannot complete the operation.*'
+        }
+
+        It 'Returns nothing and opens no session without a Verify or Handoff step' {
+            $package = & $script:stagePackage @([pscustomobject]@{ Name = 'StageOne'; Phase = 'PreInstall'; Scope = 'EveryNode'; Mode = 'Execute'; OwnerTeam = 'AD'; Parameters = @{} })
+
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Package = $package; Nodes = $script:stageNodes } -ScriptBlock {
+                param ($Package, $Nodes)
+                Invoke-SqlInstallPrerequisite -Package $Package -Node $Nodes -SecretsByNode @{} | Should -BeNullOrEmpty
+                Should -Invoke -CommandName Open-SqlInstallSession -Times 0 -Exactly
+            }
         }
     }
 
@@ -702,6 +856,82 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Invoke-SqlInstallNode -Times 1 -Exactly -ParameterFilter { $Node['ComputerName'] -eq 'SQLN0' }
                 Should -Invoke -CommandName Invoke-SqlInstallNode -Times 1 -Exactly
+            }
+        }
+
+        It 'Waits for the owner teams and changes nothing while a request is open' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Invoke-SqlInstallPrerequisite -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.PrerequisiteResult'; ComputerName = 'SQLN1'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Handoff'; Status = 'Open'; Message = 'Waiting for the AD team: Create the gMSA.' } }
+                Mock -CommandName Write-PSFMessage -MockWith { }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -BeExactly 'Waiting'
+            $result.Prerequisites.Count | Should -Be 1
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Invoke-SqlInstallNode -Times 0 -Exactly
+                Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly
+                Should -Invoke -CommandName Write-PSFMessage -ParameterFilter { $Message -like 'Waiting: 1 open request(s) for the team(s) AD*prerequisites/requests.md*' }
+            }
+        }
+
+        It 'Goes on in the preview with an open request' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Invoke-SqlInstallPrerequisite -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.PrerequisiteResult'; ComputerName = 'SQLN1'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Handoff'; Status = 'Open'; Message = 'x' } }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot -WhatIf
+            }
+
+            $result.Status | Should -BeExactly 'Succeeded'
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Invoke-SqlInstallNode -Times 1 -Exactly
+            }
+        }
+
+        It 'Fails and changes nothing when the stage cannot check a step' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Invoke-SqlInstallPrerequisite -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.PrerequisiteResult'; ComputerName = 'SQLN1'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Verify'; Status = 'Error'; Message = 'The check failed: x' } }
+                Mock -CommandName Write-PSFMessage -MockWith { }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot
+            }
+
+            $result.Status | Should -BeExactly 'Failed'
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Invoke-SqlInstallNode -Times 0 -Exactly
+            }
+        }
+
+        It 'Writes the result of -CheckOnly to the results folder and runs no node' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Invoke-SqlInstallPrerequisite -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.PrerequisiteResult'; ComputerName = 'SQLN1'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Handoff'; Status = 'Fulfilled'; Message = $null } }
+            }
+
+            $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
+                param ($PackagePath, $RunRoot)
+                Invoke-SqlInstall -PackagePath $PackagePath -RunRoot $RunRoot -CheckOnly
+            }
+
+            $result.Status | Should -BeExactly 'Succeeded'
+            $result.CheckOnly | Should -BeTrue
+            $result.PrerequisiteResultPath | Should -BeLike (Join-Path -Path $script:runParameters.RunRoot -ChildPath 'results\prerequisites-*.json')
+            $saved = Get-Content -LiteralPath $result.PrerequisiteResultPath -Raw | ConvertFrom-Json
+            $saved.status | Should -BeExactly 'Fulfilled'
+            $saved.definitionName | Should -BeExactly 'Orchestrated'
+            $saved.results[0].step | Should -BeExactly 'GmsaAccount'
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Invoke-SqlInstallNode -Times 0 -Exactly
+                Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly
             }
         }
 

@@ -537,7 +537,7 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                                     New-UDElement -Tag 'td' -Attributes $cellStyle -Content { New-UDTextbox -Id "wizard-$($row.Prefix)AccountSecret" -OnBlur $recheckOnBlur -Value $(if ($row.Account -is [System.Collections.IDictionary]) { $row.Account['secretName'] }) -Placeholder $(if ($row.Prefix -eq 'agent') { 'empty: same as the engine' } else { 'svc-sql-password' }) -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains("$($row.Prefix)Account")) }
                                                 }
                                                 else {
-                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; must exist already' }
+                                                    New-UDElement -Tag 'td' -Attributes $cellStyle -Content { 'gMSA; the step GmsaAccount checks it and creates it in Execute' }
                                                 }
                                             }
                                         }
@@ -550,6 +550,24 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 default { 'Domain user: the passwords come from the named secrets on the run host and are never stored in the package.' }
                             }
                             & $infoBox $accountNote '#f5f3ff'
+
+                            if ($accountType -eq 'Gmsa') {
+                                & $fieldRow 'gMSA OU' { New-UDTextbox -Id 'wizard-gmsaOu' -OnBlur $recheckOnBlur -Value $answers['gmsaOu'] -Placeholder 'empty: CN=Managed Service Accounts' -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains('gmsaOu')) } 'Where a new gMSA goes, as a distinguished name' -Setting 'gmsaOu'
+                                # Plan P46, mockup 3: who creates the gMSA, when a profile hands the AD team's steps over.
+                                $adMode = $state.ExecutionModes['AD']
+                                if ($adMode -and $adMode.Mode -cin 'Handoff', 'Verify') {
+                                    $gmsaNames = @(foreach ($account in @($engineAccount, $agentAccount)) { if ($account -is [System.Collections.IDictionary] -and $account['name']) { ([string]$account['name'] -split '\\')[-1] } }) | Sort-Object -Unique
+                                    $gmsaOu = if ($answers['gmsaOu']) { [string]$answers['gmsaOu'] } elseif ($answers['domain']) { 'CN=Managed Service Accounts,' + (@(([string]$answers['domain']).Split('.') | ForEach-Object -Process { "DC=$_" }) -join ',') } else { 'the Managed Service Accounts container' }
+                                    $nodeAccounts = (@($nodes | ForEach-Object -Process { "$($_['ComputerName'])`$" }) -join ', ')
+                                    $gmsaNotice = if ($adMode.Mode -ceq 'Handoff') {
+                                        "The AD team creates this gMSA (Handoff, from $($adMode.Origin)): the package carries the request `"Create the gMSA $($gmsaNames -join ', ') in $gmsaOu and allow $nodeAccounts to retrieve its password`" and the script Request-AD.ps1. The run stops before any change until it exists."
+                                    }
+                                    else {
+                                        "The AD team provides this gMSA (Verify, from $($adMode.Origin)): the run checks before any change that $($gmsaNames -join ', ') exists and that $nodeAccounts may retrieve its password, and stops until it does. The package carries no request."
+                                    }
+                                    & $infoBox $gmsaNotice '#fff7e6'
+                                }
+                            }
 
                             & $optionRow 'Authentication' {
                                 New-UDRadioGroup -Id 'wizard-authenticationMode' -Value $(if ($answers['authenticationMode']) { $answers['authenticationMode'] } else { 'Windows' }) -Disabled:(-not $isAuthor -or $profileSet.Contains('authenticationMode')) -Children {
@@ -1293,6 +1311,52 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                         }
                                     }
                                 }
+                                # Plan P46, mockup 4: what the owner teams in Handoff or Verify provide, as a full-width card after card 9.
+                                $ownerRequests = @($review.Requests)
+                                if ($ownerRequests.Count -gt 0) {
+                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ gridColumn = '1 / -1'; border = '1px solid #e5e7eb'; borderRadius = '6px'; overflow = 'hidden'; backgroundColor = '#ffffff' } } -Content {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; backgroundColor = '#fff7e6'; borderBottom = '1px solid #e5e7eb'; padding = '6px 12px' } } -Content {
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ fontWeight = '600' } } -Content { 'Requests for owner teams' }
+                                            if ($review.RequestsMarkdown) {
+                                                New-UDButton -Text 'Preview requests.md' -Variant 'text' -Size 'small' -OnClick {
+                                                    $requestsMarkdown = (Get-SqlWizardAppReview -DefinitionId $DefinitionId).RequestsMarkdown
+                                                    Show-UDModal -Header { New-UDTypography -Text 'prerequisites/requests.md' -Variant 'h6' } -Content {
+                                                        New-UDElement -Tag 'pre' -Attributes @{ style = @{ whiteSpace = 'pre-wrap'; fontSize = '13px'; margin = '0' } } -Content { $requestsMarkdown }
+                                                    } -Footer {
+                                                        New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
+                                                    } -FullWidth -MaxWidth 'md'
+                                                }
+                                            }
+                                        }
+                                        $requestHead = @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #f1f5f9' } }
+                                        $requestCell = @{ style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } }
+                                        New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; fontSize = '14px' } } -Content {
+                                            New-UDElement -Tag 'thead' -Content {
+                                                New-UDElement -Tag 'tr' -Content {
+                                                    foreach ($header in 'Team', 'Mode', 'Request', 'From') {
+                                                        New-UDElement -Tag 'th' -Attributes $requestHead -Content { $header }
+                                                    }
+                                                }
+                                            }
+                                            New-UDElement -Tag 'tbody' -Content {
+                                                foreach ($ownerRequest in $ownerRequests) {
+                                                    New-UDElement -Tag 'tr' -Content {
+                                                        New-UDElement -Tag 'td' -Attributes $requestCell -Content { New-UDElement -Tag 'b' -Content { $ownerRequest.Team } }
+                                                        New-UDElement -Tag 'td' -Attributes $requestCell -Content { $ownerRequest.Mode }
+                                                        New-UDElement -Tag 'td' -Attributes $requestCell -Content {
+                                                            New-UDElement -Tag 'div' -Content { $ownerRequest.Title }
+                                                            if (@($ownerRequest.Details).Count -gt 0) {
+                                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#475569'; fontSize = '13px' } } -Content { @($ownerRequest.Details) -join ' · ' }
+                                                            }
+                                                        }
+                                                        New-UDElement -Tag 'td' -Attributes $requestCell -Content { $(if ($ownerRequest.Origin) { $ownerRequest.Origin } else { 'step 9' }) }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ padding = '8px 12px'; fontSize = '13px'; color = '#475569' } } -Content { 'The run stops before any change while one of them is missing (exit code 2). Install-SqlServer.ps1 -CheckOnly checks them without installing. A request never blocks saving or generating.' }
+                                    }
+                                }
                             }
 
                             & $infoBox $(if ($review.Errors.Count -gt 0 -or $violations.Count -gt 0) { 'Errors and policy violations block saving and generating. Warnings are allowed.' } else { 'No blocking errors; warnings are allowed. Continue to Generate to save the version and build the package.' })
@@ -1315,6 +1379,13 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                             }
                             if ($review.Errors.Count -gt 0) {
                                 New-UDAlert -Severity 'warning' -Text "The draft has $($review.Errors.Count) error(s); fix them on step 10 before saving."
+                            }
+                            # Plan P46, mockup 4: the package carries the requests; the SQL team passes them on.
+                            $handoffRequests = @($review.Requests | Where-Object -FilterScript { $_.Mode -ceq 'Handoff' })
+                            if ($handoffRequests.Count -gt 0) {
+                                $requestTeams = @($handoffRequests | Group-Object -Property Team | Sort-Object -Property Name)
+                                $requestFiles = @('prerequisites/requests.md') + @($requestTeams | Where-Object -FilterScript { @($_.Group | Where-Object -FilterScript { $_.Script }).Count -gt 0 } | ForEach-Object -Process { "Request-$($_.Name -replace '[^A-Za-z0-9]', '').ps1" })
+                                & $infoBox "The package holds $(@($requestTeams | ForEach-Object -Process { "$($_.Count) request(s) for the $($_.Name) team" }) -join ' and '): send $($requestFiles -join ' and ') to them, for example as a ticket. The run stops before any change until they are done; Install-SqlServer.ps1 -CheckOnly checks them without installing." '#fff7e6'
                             }
                             $violationCount = @($review.Violations).Count
                             if ($violationCount -gt 0) {

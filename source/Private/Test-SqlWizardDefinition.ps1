@@ -225,6 +225,9 @@ function Test-SqlWizardDefinition {
             }
         }
 
+        if ($Answers['gmsaOu']) {
+            & $checkValue 4 'gmsaOu' 'DistinguishedName' $Answers['gmsaOu']
+        }
         & $checkChoice 4 'authenticationMode' $Answers['authenticationMode'] @('Windows', 'Mixed')
         if ($Answers['authenticationMode'] -ceq 'Mixed') {
             & $checkValue 4 'saSecretName' 'SecretName' $Answers['saSecretName']

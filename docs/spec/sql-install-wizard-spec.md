@@ -275,7 +275,7 @@ stateDiagram-v2
 | 3 | Features and instance | Features, default or named instance, collation | `Install-DbaInstance -Feature -InstanceName -SqlCollation` |
 | 4 | Service accounts and security | gMSA (default), domain user, or virtual account (standalone only) per service; auth mode; sysadmin groups | `-EngineCredential -AgentCredential -AdminAccount -AuthenticationMode` |
 | 5 | Storage layout | Data, log, TempDB, backup paths; volume checks; shared disks for FCI | `-DataPath -LogPath -TempPath -BackupPath`, `Test-DbaDiskAllocation` |
-| 6 | Network | TCP port, firewall rules, TLS certificate, SPN; Check in AD shows which account holds each SPN | `Set-DbaTcpPort`, `Set-DbaNetworkCertificate`, `Set-DbaSpn` |
+| 6 | Network | TCP port, firewall rules, TLS certificate, SPN; Check in AD shows which account holds each SPN | `Set-DbaTcpPort`, `Set-DbaNetworkCertificate`, the `Spn` step over LDAP |
 | 7 | High availability | Cluster, quorum, FCI network name, AG replicas, listener | See [High availability topologies](#high-availability-topologies) |
 | 8 | Instance configuration | Max memory, MAXDOP, cost threshold, TempDB files, power plan, error logs, community tools, SSMS | `Set-DbaMaxMemory`, `Set-DbaMaxDop`, `Set-DbaSpConfigure`, `Set-DbaTempDbConfig`, `Set-DbaPowerPlan`, `Set-DbaErrorLogConfig` |
 | 9 | Custom steps | Pick, order, and parameterize steps from the step library | See [Custom install steps](#custom-install-steps) |
@@ -400,8 +400,15 @@ setup would reject.
 
 #### Step 4: Service accounts and security
 
-gMSA is the default. Creating the gMSAs becomes a request to the AD team; the
-pipeline only verifies them.
+gMSA is the default. The built-in step `GmsaAccount` (team `AD`, PreInstall,
+once for all nodes) checks over LDAP that each gMSA exists and that every node
+may retrieve its password, directly or through a group. In `Execute` it
+creates a missing gMSA, or adds the missing nodes, with the Active Directory
+module of the run host. With a gMSA, step 4 shows the field **gMSA OU**, where
+a new gMSA goes; empty means the Managed Service Accounts container. A notice
+below it says what happens for the AD team's mode: in `Handoff` the request
+text and that the package carries it with `Request-AD.ps1`, in `Verify` that
+the run only checks.
 
 ![Wizard step 4: service accounts and security](images/wizard-04-service-accounts.svg)
 
@@ -419,7 +426,11 @@ Paths, allocation unit checks, and a per-node volume check.
 #### Step 6: Network
 
 Port, firewall, TLS, and SPNs. Without AD rights, SPN registration is a
-handoff.
+handoff. The `Spn` step 2.0.0 belongs to the team `AD` and runs in
+PreInstall: it derives the SPNs from the node name, the domain, the instance,
+and the port, `MSSQLSvc/<fqdn>` or `MSSQLSvc/<fqdn>:<instance>` plus
+`MSSQLSvc/<fqdn>:<port>`, and reads and writes them over LDAP on the engine
+account, so it needs no installed instance.
 
 **Check in AD** reads, as the PSU service account, which AD account holds
 each SPN the install will register, and changes nothing. An SPN that another
@@ -430,7 +441,8 @@ Kerberos would issue tickets for the holder, so Windows logins to the
 instance would fail with "Cannot generate SSPI context". The install's Spn
 step therefore stops on such a conflict; it never removes an SPN from another
 account. A merely missing SPN, when the run identity lacks the rights, is a
-warning: Windows logins use NTLM until the AD team registers it.
+warning that names the setspn commands and setting the team `AD` to `Handoff`:
+Windows logins use NTLM until the AD team registers it.
 
 The install's Prerequisite step stops before setup when another program, for
 example another instance on the node, already listens on the TCP port. The
@@ -498,7 +510,14 @@ settings after the profile merge are grouped by wizard step, one card per step
 with a link back to it; the custom steps of step 9 follow card 8 as one
 full-width card with a table (phase, step, version, mode, parameters, owner
 team), a tag for an added or changed step, a removed one struck through, and
-a missing required value in red. Values read as words (for example "Virtual account", "Yes",
+a missing required value in red. When a team runs in `Handoff` or `Verify`,
+the full-width card **Requests for owner teams** follows: one row per
+request with team, mode, the request and its details, and the profile that
+set the mode; a `Verify` row says what the run checks instead. **Preview
+requests.md** shows the file the package will carry, and a note says that the
+run stops before any change while a request is open (exit code 2), that
+`Install-SqlServer.ps1 -CheckOnly` checks them without installing, and that a
+request never blocks saving or generating. Values read as words (for example "Virtual account", "Yes",
 "2048 MB"), not as JSON; each node gets a column, a value shared by all nodes
 shows once, and a tag names the layer each value comes from.
 
@@ -510,7 +529,9 @@ Saving the draft as the next version, the list of packages with the download
 or publish actions, and a summary of the newest package: start script,
 definition, node files, steps, tests, file count, and content hash. The
 validation results are one line, because a package is written only when every
-check passes.
+check passes. When the package carries requests, a notice names them per team
+and the files to send, for example "The package holds 2 request(s) for the AD
+team: send prerequisites/requests.md and Request-AD.ps1 to them".
 
 ![Wizard step 11: generate](images/wizard-11-generate.svg)
 
@@ -1053,10 +1074,10 @@ domain, and as `Handoff` in Prod.
 
 | Prerequisite | Owner team | Verified with |
 | --- | --- | --- |
-| gMSA creation and `PrincipalsAllowedToRetrieveManagedPassword` | AD | `Test-ADServiceAccount` on every node |
+| gMSA creation and `PrincipalsAllowedToRetrieveManagedPassword` | AD | `GmsaAccount` step: the gMSA exists over LDAP, and its `msDS-GroupMSAMembership` allows every node, directly or through a group |
 | Pre-staged CNO for the cluster | AD | Computer object exists and is disabled, cluster account has Full Control |
 | Pre-staged VCO for listener or FCI network name | AD | Computer object exists, CNO has Full Control |
-| SPN registration | AD | `Test-DbaSpn`; an SPN that another account holds stops the install |
+| SPN registration | AD | `Spn` step over LDAP; an SPN that another account holds stops the install |
 | IP addresses for cluster, listener, FCI | Network | Address reserved and not answering ping |
 | DNS records | Network | `Resolve-DnsName` |
 | Azure storage account for the cloud witness | Cloud | Secret exists and the blob endpoint answers on 443 |
@@ -1085,6 +1106,28 @@ sequenceDiagram
         Pipe->>N: Continue with PreInstall and later phases
     end
 ```
+
+For every team in `Handoff` the package carries `prerequisites/requests.md`,
+one section per team with numbered requests in plain language and the
+profile that set the mode, and `prerequisites/Request-<Team>.ps1`, plain
+commands with `-WhatIf` support that change only what is missing, so the team
+can run them twice. The app writes the requests of `GmsaAccount` (one per
+gMSA) and `Spn` (one per account) itself, and fills a custom step's
+`RequestTemplate` and optional `Request.ps1` template by text substitution
+only (plan P18, P46). Neither file holds a time, a user, or the content hash,
+because both are part of the hashed content.
+
+The prerequisites stage runs on the run host after the secrets are resolved
+and before any node changes. It runs Test of every `Verify` and `Handoff`
+step of the phases PreInstall and Validate on every node, over its own WinRM
+session, and logs one line per node and step: `Fulfilled`, `Open` with the
+request, or `Error`. A `Verify` or `Handoff` step of a later phase still waits
+in its place, because its test may need the installed instance (plan P45).
+While a request is open the run changes nothing and `Install-SqlServer.ps1`
+exits with code 2; a check that fails with an error exits with 1. `-WhatIf`
+reports open requests and goes on with the preview. `-CheckOnly` runs only
+the stage and writes `results/prerequisites-<run id>.json` with the
+definition, version, content hash, time, and each result.
 
 Design rules:
 
@@ -1381,6 +1424,9 @@ generic; everything that differs between nodes is data.
 - Supports `-WhatIf` to list what would change.
 - Handles reboots: writes a checkpoint per node, restarts the node, waits for
   WinRM, and resumes from the next step.
+- Runs the prerequisites stage before any change and exits with code 2 while
+  an owner team's request is open; `-CheckOnly` runs only that stage (see
+  [Handoff flow](#handoff-flow)).
 - Exits non-zero on the first failed step so the pipeline stops.
 
 ### Generation sequence

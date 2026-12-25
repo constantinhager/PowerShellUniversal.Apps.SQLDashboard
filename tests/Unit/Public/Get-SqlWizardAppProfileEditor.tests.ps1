@@ -50,7 +50,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $editor.Path | Should -Be 'Profiles > Contoso > Environment > Prod'
         $editor.CanEdit | Should -BeTrue
         $editor.CustomerId | Should -Be $script:data.ContosoId
-        $editor.Fields.Count | Should -Be 32
+        $editor.Fields.Count | Should -Be 33
         $editor.SetCount | Should -Be 2
         $maxDop = $editor.Fields | Where-Object -Property Name -EQ 'maxDop'
         $maxDop.IsSet | Should -BeTrue
@@ -85,7 +85,7 @@ Describe 'Get-SqlWizardAppProfileEditor' -Tag 'Unit' -Skip:(-not $IsWindows) {
     ) {
         $editor = Get-SqlWizardAppProfileEditor -Kind Baseline
 
-        $editor.Fields.Count | Should -Be 32
+        $editor.Fields.Count | Should -Be 33
         $editor.SetCount | Should -Be 2
         $editor.CanEdit | Should -Be $CanEdit
         @($editor.Fields | Where-Object -Property Inherited) | Should -BeNullOrEmpty

@@ -21,7 +21,11 @@ function New-SqlWizardPackage {
         the custom steps the version pins (plan WP13), each copied from the
         step cache into Steps/<Name> and checked against the pinned hash,
         with their mode and parameter values as CustomSteps in
-        Definition.psd1, and manifest.json with the content hash. The pinned
+        Definition.psd1, the execution mode per owner team that the
+        version's profiles set as ExecutionModes in Definition.psd1 (plan
+        P43), prerequisites/requests.md and one
+        prerequisites/Request-<Team>.ps1 per team for the steps in Handoff
+        (P46), and manifest.json with the content hash. The pinned
         steps are checked against today's step library like in step 9: a
         retired version or one turned off for the customer stops the
         generation with an error of step 9. Every rendered file is parsed
@@ -131,10 +135,12 @@ function New-SqlWizardPackage {
         }
     }
     # The pinned custom steps meet today's library like in step 9: a retired or turned-off version stops the package.
+    # The version's copy of its profiles decides the execution mode per owner team (plan P43, P44).
     $pinnedSteps = @($version.CustomSteps)
+    $teamModes = Get-SqlWizardExecutionMode -Layers $version.Layers
+    $stepEntries = @($pinnedSteps | ForEach-Object -Process { @{ stepVersionId = [string]$_.StepVersionId; mode = [string]$_.Mode; parameters = $_.Parameters } })
+    $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definition.CustomerId -Topology $version.Topology -Selected $stepEntries -ExecutionMode $teamModes)
     if ($pinnedSteps.Count -gt 0) {
-        $stepEntries = @($pinnedSteps | ForEach-Object -Process { @{ stepVersionId = [string]$_.StepVersionId; mode = [string]$_.Mode; parameters = $_.Parameters } })
-        $stepChoices = @(Get-SqlWizardStepChoice -Context $Context -CustomerId $definition.CustomerId -Topology $version.Topology -Selected $stepEntries -ExecutionMode (Get-SqlWizardExecutionMode -Layers $version.Layers))
         foreach ($stepError in @(Test-SqlWizardStepSelection -Choice $stepChoices)) {
             $validationErrors.Add($stepError)
         }
@@ -233,6 +239,13 @@ function New-SqlWizardPackage {
             }
             $definitionData['CustomSteps'] = $customStepTable
         }
+        if ($teamModes.Count -gt 0) {
+            $modeTable = @{}
+            foreach ($team in $teamModes.Keys) {
+                $modeTable[[string]$teamModes[$team].Team] = [string]$teamModes[$team].Mode
+            }
+            $definitionData['ExecutionModes'] = $modeTable
+        }
         & $writeFile 'Definition.psd1' (ConvertTo-SqlWizardPsd1 -InputObject $definitionData)
 
         foreach ($configuration in $configurations) {
@@ -314,6 +327,19 @@ function New-SqlWizardPackage {
             $targetPath = Join-Path -Path $stagingPath -ChildPath $relativePath
             $null = New-Item -Path (Split-Path -Path $targetPath -Parent) -ItemType Directory -Force
             Copy-Item -LiteralPath $toolArchive.FilePath -Destination $targetPath
+        }
+
+        # Plan P46: what the owner teams in Handoff must do, as requests.md and one script per team.
+        $requestScripts = @{}
+        foreach ($pinnedStep in $pinnedSteps) {
+            $requestTemplatePath = Join-Path -Path $stagingPath -ChildPath "Steps/$($pinnedStep.Name)/Request.ps1"
+            if (Test-Path -LiteralPath $requestTemplatePath -PathType Leaf) {
+                $requestScripts[[string]$pinnedStep.Name] = [System.IO.File]::ReadAllText($requestTemplatePath)
+            }
+        }
+        $requests = @(Get-SqlWizardOwnerTeamRequest -Choice $stepChoices -Configuration $configurations -RequestScript $requestScripts)
+        foreach ($requestFile in @(Get-SqlWizardRequestFile -Request $requests -DefinitionName ([string]$definition.Name) -Version ([int]$version.Version) -CustomerName ([string]$definition.CustomerName))) {
+            & $writeFile $requestFile.RelativePath $requestFile.Content
         }
 
         $hash = Get-SqlWizardContentHash -Path $stagingPath

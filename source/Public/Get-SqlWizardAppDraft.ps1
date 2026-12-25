@@ -13,7 +13,10 @@ function Get-SqlWizardAppDraft {
         Also returns the definition and the user's permission on it, Read or
         Author, the chosen profiles (ProfileIds, Layers), and ProfileLayers:
         the customer's layers in merge order with their profiles (Id, Name),
-        from which step 1 chooses at most one per layer (phase 2 plan P33). A definition the user cannot access is reported as not found.
+        from which step 1 chooses at most one per layer (phase 2 plan P33),
+        and ExecutionModes: per owner team the mode the chosen profiles set,
+        with its origin (P43). A definition the user cannot access is
+        reported as not found.
 
     .PARAMETER DefinitionId
         ID of the install definition.
@@ -44,5 +47,6 @@ function Get-SqlWizardAppDraft {
                 Profiles = @(foreach ($layerProfile in @($layer.Profiles)) { [pscustomobject]@{ Id = $layerProfile.Id; Name = $layerProfile.Name } })
             }
         })
-    $state | Add-Member -NotePropertyName 'ProfileLayers' -NotePropertyValue $profileLayers -PassThru
+    $state | Add-Member -NotePropertyName 'ProfileLayers' -NotePropertyValue $profileLayers
+    $state | Add-Member -NotePropertyName 'ExecutionModes' -NotePropertyValue (Get-SqlWizardExecutionMode -Layers $state.Layers) -PassThru
 }

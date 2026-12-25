@@ -63,5 +63,24 @@ Describe 'Get-SqlWizardAppDraft' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $state.ProfileLayers[1].Profiles | Should -BeNullOrEmpty
         $state.ProfileIds | Should -Be @($ids.Prod)
         $state.Layers.Profiles.Origin | Should -Be @('Environment Prod')
+        $state.ExecutionModes.Count | Should -Be 0
+    }
+
+    It 'Returns the execution modes the chosen profiles set per owner team' {
+        $User = 'alice'
+        $Roles = @('SqlWizard-User', 'Contoso-Author')
+        $definitionId = InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $null = New-SqlWizardOwnerTeam -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'AD' -Confirm:$false
+            $layer = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Operations' -Confirm:$false
+            $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $layer.Id -Name 'Critical' -Confirm:$false
+            $null = Set-SqlWizardProfile -Context $Data.Admin -Id $prod.Id -ExecutionMode @{ AD = 'Handoff' } -Confirm:$false
+            (New-SqlWizardDefinition -Context $Data.ContosoAuthor -CustomerId $Data.ContosoId -Name 'SQL-Modes' -Owner 'x' -ProfileId $prod.Id -Confirm:$false).Id
+        }
+
+        $state = Get-SqlWizardAppDraft -DefinitionId $definitionId
+
+        $state.ExecutionModes['AD'].Mode | Should -BeExactly 'Handoff'
+        $state.ExecutionModes['AD'].Origin | Should -BeExactly 'Operations Critical'
     }
 }

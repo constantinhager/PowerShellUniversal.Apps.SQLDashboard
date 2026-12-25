@@ -5,8 +5,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `Spn` step 2.0.0 belongs to the team `AD` and runs in PreInstall: it
+  derives the SPNs from node, domain, instance, and port and reads and
+  writes them over LDAP, without dbatools and without an installed
+  instance. It still stops on an SPN that another account holds and never
+  removes one.
+
 ### Added
 
+- Handoff to owner teams (phase 2 WP14 slice 2): the built-in step
+  `GmsaAccount` (team `AD`, PreInstall, once) checks over LDAP that each
+  gMSA exists and that every node may retrieve its password, directly or
+  through a group, and in `Execute` creates it or adds the missing nodes
+  with the Active Directory module of the run host, in the new setting
+  **gMSA OU** of step 4. The package carries `prerequisites/requests.md`
+  and `prerequisites/Request-<Team>.ps1` for every team in `Handoff`; the
+  app writes the gMSA and SPN requests and fills a custom step's
+  `RequestTemplate` and `Request.ps1` template. The orchestrator runs a
+  prerequisites stage before any change, which tests the `Verify` and
+  `Handoff` steps of PreInstall and Validate on every node;
+  `Install-SqlServer.ps1` exits with code 2 while a request is open, and
+  `-CheckOnly` runs only the stage and writes its result to `results/`.
+  Step 4 shows what the AD team's mode means for the gMSA, step 10 gains
+  the card **Requests for owner teams** with a preview of requests.md, and
+  step 11 names the files to send. An *access denied* of another team's
+  step in `Execute` names `Handoff` as the remedy.
 - Owner teams and execution modes (phase 2 WP14 slice 1): the card **Owner
   teams** on Customer > Profiles lists `SQL`, the customer's teams, and the
   teams a step names that are not added yet, with their built-in steps,

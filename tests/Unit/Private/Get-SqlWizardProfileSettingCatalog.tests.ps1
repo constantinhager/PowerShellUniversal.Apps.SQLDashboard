@@ -28,7 +28,7 @@ Describe 'Get-SqlWizardProfileSettingCatalog' -Tag 'Unit' {
             $mediaMode.Step | Should -Be 2
             $mediaMode.Kind | Should -Be 'Choice'
             $mediaMode.Choices | Should -Be @('Copy', 'CredSsp')
-            @(Get-SqlWizardProfileSettingCatalog).Count | Should -Be 31
+            @(Get-SqlWizardProfileSettingCatalog).Count | Should -Be 32
             @(Get-SqlWizardProfileSettingCatalog | Where-Object -FilterScript { -not $_.Help -or -not $_.StepTitle }) | Should -BeNullOrEmpty
         }
     }

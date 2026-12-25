@@ -101,6 +101,20 @@ Describe 'ConvertTo-SqlWizardStepValue' -Tag 'Unit' {
         }
     }
 
+    It 'Keeps the gMSA OU only for a gMSA, and checks it as a distinguished name' {
+        InModuleScope -ModuleName $script:moduleName -ScriptBlock {
+            $gmsa = ConvertTo-SqlWizardStepValue -Step 4 -Value @{ accountType = 'Gmsa'; engineAccountName = 'CONTOSO\sqlerp01$'; gmsaOu = ' OU=SQL,OU=Servers,DC=contoso,DC=com '; authenticationMode = 'Windows'; sysadminGroups = 'CONTOSO\DBA' }
+            $user = ConvertTo-SqlWizardStepValue -Step 4 -Value @{ accountType = 'DomainUser'; engineAccountName = 'CONTOSO\svc'; engineAccountSecret = 's'; gmsaOu = 'OU=SQL,DC=contoso,DC=com' }
+            $wrong = ConvertTo-SqlWizardStepValue -Step 4 -Value @{ accountType = 'Gmsa'; engineAccountName = 'CONTOSO\sqlerp01$'; gmsaOu = 'SQL Servers'; authenticationMode = 'Windows'; sysadminGroups = 'CONTOSO\DBA' }
+
+            $gmsa.gmsaOu | Should -BeExactly 'OU=SQL,OU=Servers,DC=contoso,DC=com'
+            $user.gmsaOu | Should -BeNullOrEmpty
+            Test-SqlWizardDefinition -Topology 'Standalone' -SqlVersion '2022' -Answers $gmsa -Node @() -SupportedSqlVersion @('2022') -Step 4 | Should -BeNullOrEmpty
+            $errors = @(Test-SqlWizardDefinition -Topology 'Standalone' -SqlVersion '2022' -Answers $wrong -Node @() -SupportedSqlVersion @('2022') -Step 4)
+            $errors.Field | Should -Be @('gmsaOu')
+        }
+    }
+
     It 'Gives virtual accounts no name' {
         InModuleScope -ModuleName $script:moduleName -ScriptBlock {
             $result = ConvertTo-SqlWizardStepValue -Step 4 -Value @{ accountType = 'Virtual'; engineAccountName = 'CONTOSO\x$' }

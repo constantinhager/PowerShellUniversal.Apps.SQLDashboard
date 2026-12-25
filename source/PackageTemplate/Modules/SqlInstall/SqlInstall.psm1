@@ -79,9 +79,11 @@ function Get-SqlInstallStep {
 
         A custom step takes its execution mode and parameter values from the
         definition's CustomSteps; a built-in step runs as Execute without
-        parameters. The function refuses a mode the step does not offer, a
-        chosen custom step the package lacks, and a DependsOn step that is
-        missing or runs later.
+        parameters. When the definition's ExecutionModes set a mode for the
+        step's owner team (plan P43, P44), that mode wins for built-in and
+        custom steps; the team SQL always runs as Execute. The function
+        refuses a mode the step does not offer, a chosen custom step the
+        package lacks, and a DependsOn step that is missing or runs later.
 
     .PARAMETER Path
         Steps folder of the package.
@@ -93,8 +95,12 @@ function Get-SqlInstallStep {
         CustomSteps of Definition.psd1: per step name a table with Mode and
         Parameters.
 
+    .PARAMETER ExecutionMode
+        ExecutionModes of Definition.psd1: per owner team the mode the
+        chosen profiles set.
+
     .EXAMPLE
-        Get-SqlInstallStep -Path .\Steps -Topology Standalone -CustomStep $definition.CustomSteps
+        Get-SqlInstallStep -Path .\Steps -Topology Standalone -CustomStep $definition.CustomSteps -ExecutionMode $definition.ExecutionModes
     #>
     [CmdletBinding()]
     [OutputType([System.Management.Automation.PSCustomObject])]
@@ -112,11 +118,24 @@ function Get-SqlInstallStep {
         [Parameter()]
         [AllowNull()]
         [System.Collections.IDictionary]
-        $CustomStep
+        $CustomStep,
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Collections.IDictionary]
+        $ExecutionMode
     )
 
     if ($null -eq $CustomStep) {
         $CustomStep = @{}
+    }
+    $teamModes = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    if ($null -ne $ExecutionMode) {
+        foreach ($team in $ExecutionMode.Keys) {
+            if ([string]$team -ine 'SQL' -and $ExecutionMode[$team]) {
+                $teamModes[[string]$team] = [string]$ExecutionMode[$team]
+            }
+        }
     }
     $requiredField = @('Name', 'Version', 'Owner', 'Description', 'Phase', 'Order', 'Scope', 'Topologies', 'RequiresReboot', 'Idempotent')
     $stepList = foreach ($folder in Get-ChildItem -LiteralPath $Path -Directory) {
@@ -156,9 +175,22 @@ function Get-SqlInstallStep {
         }
 
         $choice = $CustomStep[$manifest.Name]
+        $ownerTeam = if ($manifest.ContainsKey('OwnerTeam') -and $manifest.OwnerTeam) { [string]$manifest.OwnerTeam } else { 'SQL' }
         $modes = if ($manifest.ContainsKey('ExecutionModes')) { [string[]]@($manifest.ExecutionModes) } else { [string[]]@('Execute') }
-        $mode = if ($choice -is [System.Collections.IDictionary] -and $choice['Mode']) { [string]$choice['Mode'] } else { 'Execute' }
+        $teamMode = $null
+        $mode = if ($teamModes.TryGetValue($ownerTeam, [ref]$teamMode)) {
+            $teamMode
+        }
+        elseif ($choice -is [System.Collections.IDictionary] -and $choice['Mode']) {
+            [string]$choice['Mode']
+        }
+        else {
+            'Execute'
+        }
         if ($mode -cnotin $modes) {
+            if ($teamMode) {
+                throw "The profiles set the team $ownerTeam to $mode, and the step '$($manifest.Name)' offers only $($modes -join ', ')."
+            }
             throw "The step '$($manifest.Name)' is chosen in the mode '$mode', and it offers only $($modes -join ', ')."
         }
         $parameters = if ($choice -is [System.Collections.IDictionary] -and $choice['Parameters'] -is [System.Collections.IDictionary]) { $choice['Parameters'] } else { @{} }
@@ -173,7 +205,7 @@ function Get-SqlInstallStep {
             Scope           = [string]$manifest.Scope
             RequiresReboot  = [bool]$manifest.RequiresReboot
             Description     = [string]$manifest.Description
-            OwnerTeam       = if ($manifest.ContainsKey('OwnerTeam')) { [string]$manifest.OwnerTeam } else { 'SQL' }
+            OwnerTeam       = $ownerTeam
             DependsOn       = [string[]]@($manifest['DependsOn'] | Where-Object -FilterScript { $_ })
             Mode            = $mode
             Parameters      = $parameters
@@ -261,7 +293,7 @@ function Import-SqlInstallPackage {
         Definition      = $definition
         Nodes           = @($nodeList)
         RequiredModules = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $rootPath -ChildPath 'RequiredModules.psd1')
-        Steps           = @(Get-SqlInstallStep -Path (Join-Path -Path $rootPath -ChildPath 'Steps') -Topology $definition.Topology -CustomStep $definition['CustomSteps'])
+        Steps           = @(Get-SqlInstallStep -Path (Join-Path -Path $rootPath -ChildPath 'Steps') -Topology $definition.Topology -CustomStep $definition['CustomSteps'] -ExecutionMode $definition['ExecutionModes'])
     }
 }
 
@@ -907,6 +939,156 @@ function Test-SqlInstallGmsa {
     $result -eq 'True'
 }
 
+function ConvertTo-SqlInstallLdapValue {
+    <#
+    .SYNOPSIS
+        Escapes a value for an LDAP search filter.
+
+    .DESCRIPTION
+        Escapes the characters an LDAP filter value must not hold
+        literally (RFC 4515): backslash, asterisk, parentheses, and NUL.
+
+    .PARAMETER Value
+        Value to escape.
+
+    .EXAMPLE
+        ConvertTo-SqlInstallLdapValue -Value 'MSSQLSvc/SQL01.contoso.com:1433'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]
+        $Value
+    )
+
+    $Value -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29' -replace "`0", '\00'
+}
+
+function Get-SqlInstallDomainPath {
+    <#
+    .SYNOPSIS
+        Returns the distinguished name of a DNS domain name.
+
+    .PARAMETER Domain
+        DNS name of the domain, such as contoso.com.
+
+    .EXAMPLE
+        Get-SqlInstallDomainPath -Domain 'contoso.com'
+
+        Returns DC=contoso,DC=com.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Domain
+    )
+
+    (@($Domain.Trim('.').Split('.') | ForEach-Object -Process { "DC=$_" }) -join ',')
+}
+
+function Get-SqlInstallDirectoryEntry {
+    <#
+    .SYNOPSIS
+        Opens an LDAP entry of the definition's domain from the run host.
+
+    .DESCRIPTION
+        Binds as the run identity, or with the -Credential of the run. The
+        caller disposes the entry.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER DistinguishedName
+        Object to open; empty opens the domain.
+
+    .EXAMPLE
+        Get-SqlInstallDirectoryEntry -Context $Context -DistinguishedName 'CN=sqlsvc,CN=Managed Service Accounts,DC=contoso,DC=com'
+    #>
+    [CmdletBinding()]
+    [OutputType([System.DirectoryServices.DirectoryEntry])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter()]
+        [string]
+        $DistinguishedName
+    )
+
+    $path = "LDAP://$($Context.Settings['domain'])"
+    if ($DistinguishedName) {
+        $path = "$path/$DistinguishedName"
+    }
+    if ($Context.Credential) {
+        return [System.DirectoryServices.DirectoryEntry]::new($path, $Context.Credential.UserName, $Context.Credential.GetNetworkCredential().Password)
+    }
+    [System.DirectoryServices.DirectoryEntry]::new($path)
+}
+
+function Search-SqlInstallDirectory {
+    <#
+    .SYNOPSIS
+        Searches the definition's domain over LDAP from the run host.
+
+    .DESCRIPTION
+        Runs the filter below the domain as the run identity, or with the
+        -Credential of the run, and returns one object per entry with the
+        requested properties, each as an array of its values, plus the
+        distinguished name. Reading needs no rights beyond a domain account.
+
+    .PARAMETER Context
+        Run context of the node.
+
+    .PARAMETER Filter
+        LDAP filter; escape values with ConvertTo-SqlInstallLdapValue.
+
+    .PARAMETER Property
+        Attributes to read.
+
+    .EXAMPLE
+        Search-SqlInstallDirectory -Context $Context -Filter '(sAMAccountName=sqlsvc$)' -Property 'objectSid'
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Filter,
+
+        [Parameter()]
+        [string[]]
+        $Property = @()
+    )
+
+    $root = Get-SqlInstallDirectoryEntry -Context $Context
+    $searcher = [System.DirectoryServices.DirectorySearcher]::new($root, $Filter, [string[]](@($Property) + 'distinguishedName'))
+    $searcher.PageSize = 500
+    try {
+        foreach ($entry in $searcher.FindAll()) {
+            $record = [ordered]@{ DistinguishedName = [string]@($entry.Properties['distinguishedname'])[0] }
+            foreach ($name in $Property) {
+                $record[$name] = [object[]]@($entry.Properties[$name.ToLowerInvariant()])
+            }
+            [pscustomobject]$record
+        }
+    }
+    finally {
+        $searcher.Dispose()
+        $root.Dispose()
+    }
+}
+
 function Get-SqlInstallMediaPath {
     <#
     .SYNOPSIS
@@ -1513,11 +1695,15 @@ function Initialize-SqlInstallContext {
     $names = Get-SqlInstallInstanceName -ComputerName $Node['ComputerName'] -Settings $Node['Settings']
     # The first node runs the FirstNode and Cluster steps; it is the node with the lowest NodeOrder of the package.
     $packageNodes = @($Package.PSObject.Properties['Nodes'] | ForEach-Object -Process { $_.Value } | Where-Object -FilterScript { $_ -is [System.Collections.IDictionary] })
-    $firstNode = if ($packageNodes.Count -gt 0) { [string](@($packageNodes | Sort-Object -Property { [int]$_['NodeOrder'] }, { [string]$_['ComputerName'] })[0]['ComputerName']) } else { [string]$Node['ComputerName'] }
+    $orderedNodes = @($packageNodes | Sort-Object -Property { [int]$_['NodeOrder'] }, { [string]$_['ComputerName'] })
+    $firstNode = if ($orderedNodes.Count -gt 0) { [string]$orderedNodes[0]['ComputerName'] } else { [string]$Node['ComputerName'] }
+    # A step that runs once for all nodes, such as GmsaAccount, needs the names of every node of the package.
+    $nodeNames = if ($orderedNodes.Count -gt 0) { [string[]]@($orderedNodes | ForEach-Object -Process { [string]$_['ComputerName'] }) } else { [string[]]@([string]$Node['ComputerName']) }
     [pscustomobject]@{
         PSTypeName    = 'SqlInstall.Context'
         ComputerName  = [string]$Node['ComputerName']
         FirstNode     = $firstNode
+        NodeNames     = $nodeNames
         Settings      = $Node['Settings']
         Origin        = $Node['Origin']
         Facts         = $Node['Facts']
@@ -1542,9 +1728,12 @@ function Get-SqlInstallRequestText {
         Fills the RequestTemplate of a step for one node.
 
     .DESCRIPTION
-        Replaces {ComputerName}, {<parameter name>}, and {<setting name>} in
-        the template with the node's values; a list is joined with commas.
-        A placeholder without a value stays as it is.
+        A built-in step may define Get-SqlStep<Name>Request, which words the
+        request from the state it finds; its text is used when it returns
+        one. Otherwise replaces {ComputerName}, {<parameter name>}, and
+        {<setting name>} in the RequestTemplate with the node's values; a
+        list is joined with commas. A placeholder without a value stays as
+        it is.
 
     .PARAMETER Step
         Step from Get-SqlInstallStep.
@@ -1567,6 +1756,14 @@ function Get-SqlInstallRequestText {
         $Context
     )
 
+    # A built-in step words its request from the state it finds, for example the SPNs that are still missing.
+    $requestCommand = "Get-SqlStep$($Step.Name)Request"
+    if (Get-Command -Name $requestCommand -ErrorAction SilentlyContinue) {
+        $text = [string](& $requestCommand -Context $Context)
+        if (-not [string]::IsNullOrWhiteSpace($text)) {
+            return $text
+        }
+    }
     $template = [string]$Step.RequestTemplate
     if ([string]::IsNullOrWhiteSpace($template)) {
         return "Bring step $($Step.Name) into its desired state on $($Context.ComputerName)."
@@ -1905,7 +2102,7 @@ function Invoke-SqlInstallStep {
             return & $newResult 'Failed' "The step runs in the mode Verify and finds the state missing: the $ownerTeam team provides it. Run the package again when it is there."
         }
         if ($mode -ceq 'Handoff') {
-            return & $newResult 'Failed' "Waiting for the $ownerTeam team: $(Get-SqlInstallRequestText -Step $Step -Context $Context) Run the package again when it is done."
+            return & $newResult 'Failed' "Waiting for the $ownerTeam team: $(Get-SqlInstallRequestText -Step $Step -Context $Context) The request is in prerequisites/requests.md. Run the package again when it is done."
         }
         if (-not $PSCmdlet.ShouldProcess($Context.ComputerName, "Run step $($Step.Name)")) {
             return & $newResult 'WouldChange' $null
@@ -1930,8 +2127,49 @@ function Invoke-SqlInstallStep {
         & $newResult 'Changed' ([string]$setResult['Message'])
     }
     catch {
-        & $newResult 'Failed' $_.Exception.Message
+        $message = $_.Exception.Message
+        $stepTeam = if ($Step.PSObject.Properties['OwnerTeam'] -and $Step.OwnerTeam) { [string]$Step.OwnerTeam } else { 'SQL' }
+        # Plan P46: a team's step that the run identity may not do names the way out, a request for that team.
+        if ($mode -ceq 'Execute' -and $stepTeam -cne 'SQL' -and (Test-SqlInstallAccessDenied -ErrorRecord $_)) {
+            $message = "$message The run identity lacks the rights of the $stepTeam team for this step: have them delegated to it, or set the team $stepTeam to Handoff in the profile, so the package carries a request and a script for that team."
+        }
+        & $newResult 'Failed' $message
     }
+}
+
+function Test-SqlInstallAccessDenied {
+    <#
+    .SYNOPSIS
+        Tests whether an error is an access denied from Windows or Active Directory.
+
+    .DESCRIPTION
+        Walks the exception and its inner exceptions and recognizes an
+        UnauthorizedAccessException, an AD access denied, the HRESULT
+        0x80070005, and the LDAP result insufficient access rights.
+
+    .PARAMETER ErrorRecord
+        Error record of the failed step.
+
+    .EXAMPLE
+        Test-SqlInstallAccessDenied -ErrorRecord $_
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Management.Automation.ErrorRecord]
+        $ErrorRecord
+    )
+
+    $exception = $ErrorRecord.Exception
+    while ($exception) {
+        if ($exception -is [System.UnauthorizedAccessException] -or $exception.HResult -eq -2147024891 -or
+            $exception.GetType().Name -ceq 'ADAccessDeniedException' -or $exception.Message -match 'access (is )?denied|insufficient access rights|INSUFF_ACCESS_RIGHTS') {
+            return $true
+        }
+        $exception = $exception.InnerException
+    }
+    $false
 }
 
 function Invoke-SqlInstallNode {
@@ -2073,6 +2311,119 @@ function Invoke-SqlInstallNode {
     }
 }
 
+function Invoke-SqlInstallPrerequisite {
+    <#
+    .SYNOPSIS
+        Runs the prerequisites stage: tests what other teams provide before anything changes.
+
+    .DESCRIPTION
+        Plan P21 and P45. Tests every step that runs in the mode Verify or
+        Handoff in the phases PreInstall and Validate on every node, over
+        its own WinRM session, and changes nothing. A step that does not
+        apply, or that runs once on another node, is left out. A Verify or
+        Handoff step of a later phase is not tested here: it waits in its
+        place, because its test may need the installed instance. Returns
+        one result per node and step with the status Fulfilled, Open (with
+        the request for the owner team), or Error. Never throws.
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Node
+        Node data of the nodes to check.
+
+    .PARAMETER SecretsByNode
+        Credentials from Resolve-SqlInstallSecret per computer name.
+
+    .PARAMETER Credential
+        WinRM credential; the run identity when omitted.
+
+    .EXAMPLE
+        Invoke-SqlInstallPrerequisite -Package $package -Node $package.Nodes -SecretsByNode $secrets
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary[]]
+        $Node,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $SecretsByNode,
+
+        [Parameter()]
+        [pscredential]
+        $Credential
+    )
+
+    $stageSteps = @($Package.Steps | Where-Object -FilterScript { $_.Mode -cin 'Verify', 'Handoff' -and $_.Phase -cin 'PreInstall', 'Validate' })
+    if ($stageSteps.Count -eq 0) {
+        return
+    }
+    $newResult = {
+        param ([string]$ComputerName, [object]$Step, [string]$Status, [string]$Message)
+        $result = [pscustomobject]@{
+            PSTypeName   = 'SqlInstall.PrerequisiteResult'
+            ComputerName = $ComputerName
+            Step         = if ($Step) { [string]$Step.Name } else { '' }
+            OwnerTeam    = if ($Step) { [string]$Step.OwnerTeam } else { '' }
+            Mode         = if ($Step) { [string]$Step.Mode } else { '' }
+            Status       = $Status
+            Message      = $Message
+        }
+        $level = if ($Status -ceq 'Fulfilled') { 'Host' } else { 'Warning' }
+        Write-PSFMessage -Level $level -Message ('Prerequisites  {0}  {1}  {2}{3}' -f $ComputerName, $result.Step, $Status, $(if ($Message) { "  $Message" })) -Tag $ComputerName, 'Prerequisite' -Data @{ Event = 'Prerequisite'; ComputerName = $ComputerName; Step = $result.Step; OwnerTeam = $result.OwnerTeam; Mode = $result.Mode; Status = $Status; Message = $Message }
+        $result
+    }
+
+    foreach ($nodeData in $Node) {
+        $computerName = [string]$nodeData['ComputerName']
+        $session = $null
+        try {
+            $session = Open-SqlInstallSession -ComputerName $computerName -Credential $Credential -RetryCount 3
+            $state = @{ ContentHash = $Package.ContentHash; Status = 'InProgress'; CompletedSteps = [System.Collections.Generic.List[string]]::new(); RestartSqlService = $false; Resumed = $false }
+            $context = Initialize-SqlInstallContext -Package $Package -Node $nodeData -Secrets $SecretsByNode[$computerName] -Credential $Credential -Session $session -State $state
+            foreach ($step in $stageSteps) {
+                $context | Add-Member -NotePropertyName 'Parameters' -NotePropertyValue $(if ($step.Parameters -is [System.Collections.IDictionary]) { $step.Parameters } else { @{} }) -Force
+                if ($step.Scope -cne 'EveryNode' -and $context.FirstNode -cne $computerName) {
+                    continue
+                }
+                try {
+                    $applicableCommand = "Test-SqlStep$($step.Name)Applicable"
+                    if ((Get-Command -Name $applicableCommand -ErrorAction SilentlyContinue) -and -not (& $applicableCommand -Context $context)) {
+                        continue
+                    }
+                    if ([bool](& "Test-SqlStep$($step.Name)" -Context $context)) {
+                        & $newResult $computerName $step 'Fulfilled' $null
+                    }
+                    elseif ($step.Mode -ceq 'Handoff') {
+                        & $newResult $computerName $step 'Open' "Waiting for the $($step.OwnerTeam) team: $(Get-SqlInstallRequestText -Step $step -Context $context)"
+                    }
+                    else {
+                        & $newResult $computerName $step 'Open' "The step runs in the mode Verify and finds the state missing: the $($step.OwnerTeam) team provides it."
+                    }
+                }
+                catch {
+                    & $newResult $computerName $step 'Error' "The check failed: $($_.Exception.Message)"
+                }
+            }
+        }
+        catch {
+            & $newResult $computerName $null 'Error' "The node could not be checked: $($_.Exception.Message)"
+        }
+        finally {
+            if ($session) {
+                Remove-PSSession -Session $session -ErrorAction SilentlyContinue -WhatIf:$false
+            }
+        }
+    }
+}
+
 function Invoke-SqlInstallValidation {
     <#
     .SYNOPSIS
@@ -2159,7 +2510,15 @@ function Invoke-SqlInstall {
         that runs once is done before any node needs it), runs the end-state tests, and scans the logs for
         secrets. With -WhatIf every step is only tested and the changes it
         would make are listed. Writes a transcript and one JSON log per node
-        below RunRoot. Returns a summary whose Status is Succeeded or Failed.
+        below RunRoot. Returns a summary whose Status is Succeeded, Failed,
+        or Waiting.
+
+        Before any node changes, the prerequisites stage tests the Verify
+        and Handoff steps of the phases PreInstall and Validate on every
+        node (plan P21, P45). While one is open the run changes nothing and
+        returns Waiting with the open requests; with -WhatIf the preview
+        goes on. -CheckOnly runs only the stage and writes its result to
+        results\prerequisites-<run id>.json below RunRoot.
 
     .PARAMETER PackagePath
         Folder of the extracted package.
@@ -2179,8 +2538,14 @@ function Invoke-SqlInstall {
         Number of nodes that run at the same time. Defaults to the setting
         SqlInstall.ThrottleLimit.
 
+    .PARAMETER CheckOnly
+        Runs only the prerequisites stage and writes its result file.
+
     .EXAMPLE
         Invoke-SqlInstall -PackagePath . -WhatIf
+
+    .EXAMPLE
+        Invoke-SqlInstall -PackagePath . -CheckOnly
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([System.Management.Automation.PSCustomObject])]
@@ -2205,7 +2570,11 @@ function Invoke-SqlInstall {
         [Parameter()]
         [ValidateRange(1, 64)]
         [int]
-        $ThrottleLimit = (Get-PSFConfigValue -FullName 'SqlInstall.ThrottleLimit')
+        $ThrottleLimit = (Get-PSFConfigValue -FullName 'SqlInstall.ThrottleLimit'),
+
+        [Parameter()]
+        [switch]
+        $CheckOnly
     )
 
     $package = Import-SqlInstallPackage -Path $PackagePath
@@ -2232,6 +2601,9 @@ function Invoke-SqlInstall {
     $secretCache = @{}
     $nodeResults = [System.Collections.Generic.List[object]]::new()
     $validationResults = [System.Collections.Generic.List[object]]::new()
+    $prerequisites = @()
+    $prerequisiteResultPath = $null
+    $waiting = $false
     $runError = $null
     try {
         Write-PSFMessage -Level Host -Message "Package $($package.Definition['DefinitionName']) version $($package.Definition['Version']), content hash $($package.ContentHash), $($nodes.Count) node(s)$(if ($preview) { ', preview only' })." -Tag 'Run' -Data @{ Event = 'RunStart'; ContentHash = $package.ContentHash; Nodes = @($nodes | ForEach-Object -Process { [string]$_['ComputerName'] }); Preview = $preview }
@@ -2240,6 +2612,34 @@ function Invoke-SqlInstall {
         $secretsByNode = @{}
         foreach ($node in $nodes) {
             $secretsByNode[$node['ComputerName']] = Resolve-SqlInstallSecret -Settings $node['Settings'] -Cache $secretCache
+        }
+
+        # The prerequisites stage (plan P21, P45): nothing changes while another team still owes something.
+        $prerequisites = @(Invoke-SqlInstallPrerequisite -Package $package -Node $nodes -SecretsByNode $secretsByNode -Credential $Credential)
+        $openCount = @($prerequisites | Where-Object -FilterScript { $_.Status -ceq 'Open' }).Count
+        $errorCount = @($prerequisites | Where-Object -FilterScript { $_.Status -ceq 'Error' }).Count
+        if ($CheckOnly) {
+            $prerequisiteResultPath = Join-Path -Path $RunRoot -ChildPath "results\prerequisites-$runId.json"
+            $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($prerequisiteResultPath))
+            $resultData = [ordered]@{
+                definitionName = [string]$package.Definition['DefinitionName']
+                version        = [int]$package.Definition['Version']
+                contentHash    = $package.ContentHash
+                checkedAt      = [datetime]::UtcNow.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture)
+                status         = if ($errorCount -gt 0) { 'Error' } elseif ($openCount -gt 0) { 'Open' } else { 'Fulfilled' }
+                results        = @($prerequisites | ForEach-Object -Process { [ordered]@{ computerName = $_.ComputerName; step = $_.Step; ownerTeam = $_.OwnerTeam; mode = $_.Mode; status = $_.Status; message = $_.Message } })
+            }
+            Set-Content -LiteralPath $prerequisiteResultPath -Value (ConvertTo-Json -InputObject $resultData -Depth 5) -Encoding utf8NoBOM -WhatIf:$false
+        }
+        if ($errorCount -gt 0 -and -not $preview) {
+            throw "The prerequisites stage could not check $errorCount step(s); nothing changed. See the lines above."
+        }
+        $waiting = $openCount -gt 0
+        if ($waiting -and -not $CheckOnly) {
+            Write-PSFMessage -Level Warning -Message "$openCount open request(s)$(if ($preview) { '; the preview goes on' } else { ': nothing changed. Send prerequisites/requests.md to the owner teams, then run again' })." -Tag 'Run'
+        }
+        if ($CheckOnly -or ($waiting -and -not $preview)) {
+            $nodes = @()
         }
 
         $remainingNodes = @($nodes)
@@ -2304,7 +2704,7 @@ function Invoke-SqlInstall {
             }
         }
 
-        if (-not $preview -and @($nodeResults | Where-Object -FilterScript { $_.Status -cne 'Succeeded' }).Count -eq 0) {
+        if (-not $preview -and $nodes.Count -gt 0 -and @($nodeResults | Where-Object -FilterScript { $_.Status -cne 'Succeeded' }).Count -eq 0) {
             foreach ($node in $nodes) {
                 $validationResults.Add((Invoke-SqlInstallValidation -Package $package -Node $node -Credential $Credential -RunRoot $RunRoot))
             }
@@ -2335,19 +2735,31 @@ function Invoke-SqlInstall {
 
     $changed = ($nodeResults | Measure-Object -Property Changed -Sum).Sum
     $summary = [pscustomobject]@{
-        PSTypeName  = 'SqlInstall.RunResult'
-        Status      = if ($failed) { 'Failed' } else { 'Succeeded' }
-        Preview     = $preview
-        Changed     = [int]$changed
-        Nodes       = $nodeResults.ToArray()
-        Validation  = $validationResults.ToArray()
-        LogFindings = $logFindings
-        RunRoot     = $RunRoot
-        Error       = $runError
+        PSTypeName             = 'SqlInstall.RunResult'
+        Status                 = if ($failed) { 'Failed' } elseif ($waiting -and ($CheckOnly -or -not $preview)) { 'Waiting' } else { 'Succeeded' }
+        Preview                = $preview
+        CheckOnly              = [bool]$CheckOnly
+        Changed                = [int]$changed
+        Prerequisites          = @($prerequisites)
+        PrerequisiteResultPath = $prerequisiteResultPath
+        Nodes                  = $nodeResults.ToArray()
+        Validation             = $validationResults.ToArray()
+        LogFindings            = $logFindings
+        RunRoot                = $RunRoot
+        Error                  = $runError
     }
 
-    $verb = if ($preview) { 'would change' } else { 'changed' }
-    Write-PSFMessage -Level Host -Message ("{0}: {1} step(s) {2}{3}." -f $summary.Status, $summary.Changed, $verb, $(if ($summary.Changed -eq 0 -and -not $failed) { '; the nodes are in the desired state' }))
+    if ($summary.Status -ceq 'Waiting') {
+        $openRequests = @($prerequisites | Where-Object -FilterScript { $_.Status -ceq 'Open' })
+        Write-PSFMessage -Level Warning -Message ("Waiting: {0} open request(s) for the team(s) {1}; nothing changed. Send prerequisites/requests.md to them, then run again.{2}" -f $openRequests.Count, (@($openRequests.OwnerTeam | Sort-Object -Unique) -join ', '), $(if ($prerequisiteResultPath) { " Result: $prerequisiteResultPath" }))
+    }
+    elseif ($CheckOnly) {
+        Write-PSFMessage -Level Host -Message ("{0}: {1}{2}" -f $summary.Status, $(if (@($prerequisites).Count -gt 0) { 'all prerequisites fulfilled' } else { 'the package has no prerequisites for other teams' }), $(if ($prerequisiteResultPath) { ". Result: $prerequisiteResultPath" }))
+    }
+    else {
+        $verb = if ($preview) { 'would change' } else { 'changed' }
+        Write-PSFMessage -Level Host -Message ("{0}: {1} step(s) {2}{3}." -f $summary.Status, $summary.Changed, $verb, $(if ($summary.Changed -eq 0 -and -not $failed) { '; the nodes are in the desired state' }))
+    }
     $summary
 }
 
