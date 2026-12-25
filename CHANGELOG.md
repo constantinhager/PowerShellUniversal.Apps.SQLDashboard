@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Owner team roles (phase 2 WP15 slice 1): the card **Owner teams** on
+  Customer > Profiles sets each team's identity group, which creates the
+  PSU role `<Customer>-OwnerTeam-<Team>`; renaming the team moves the role,
+  and removing it removes the role. The card shows each team's open
+  requests, and a team with open requests is not removed. Migration `0014`
+  adds the tables for prerequisite requests and their timeline.
 - Handoff to owner teams (phase 2 WP14 slice 2): the built-in step
   `GmsaAccount` (team `AD`, PreInstall, once) checks over LDAP that each
   gMSA exists and that every node may retrieve its password, directly or

@@ -106,6 +106,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'New-SqlWizardAppOwnerTeam'       = { param ($Ids) New-SqlWizardAppOwnerTeam -CustomerId $Ids.CustomerId -Name 'Intruder' -Confirm:$false }
             'Rename-SqlWizardAppOwnerTeam'    = { param ($Ids) Rename-SqlWizardAppOwnerTeam -Id $Ids.TeamId -Name 'Intruder' -Confirm:$false }
             'Remove-SqlWizardAppOwnerTeam'    = { param ($Ids) Remove-SqlWizardAppOwnerTeam -Id $Ids.TeamId -Confirm:$false }
+            'Set-SqlWizardAppOwnerTeamGroup'  = { param ($Ids) Set-SqlWizardAppOwnerTeamGroup -Id $Ids.TeamId -IdentityGroup 'BUILTIN\Users' -Confirm:$false }
         }
 
         # Commands that read or change customer data, with a call that takes the IDs to use.
@@ -210,7 +211,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             & $script:getState | Should -BeExactly $before
         }
 
-        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam') {
+        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam', 'Set-SqlWizardAppOwnerTeamGroup') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:profileCommands[$_]
@@ -293,7 +294,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         }
 
         It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam') {
+            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam', 'Set-SqlWizardAppOwnerTeamGroup') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
             }

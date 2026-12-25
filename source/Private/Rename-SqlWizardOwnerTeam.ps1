@@ -6,8 +6,9 @@ function Rename-SqlWizardOwnerTeam {
     .DESCRIPTION
         Gives an owner team a new name (phase 2 plan P42) and moves the
         execution modes the customer's profiles set for it to the new name in
-        the same transaction. Saved definition versions keep the name they
-        were saved with. The name rules of New-SqlWizardOwnerTeam apply.
+        the same transaction, together with the name of its role record
+        (<Customer>-OwnerTeam-<Team>, plan P49) and the team name its requests
+        show. Saved definition versions keep the name they were saved with. The name rules of New-SqlWizardOwnerTeam apply.
         Needs the customer's Admin role or the PSU role Administrator.
 
     .PARAMETER Context
@@ -59,7 +60,7 @@ function Rename-SqlWizardOwnerTeam {
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
     try {
-        $row = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT Id, CustomerId, Name FROM OwnerTeam WHERE Id = $Id;'
+        $row = Invoke-SqlWizardQuery -Connection $connection -Parameter @{ Id = $Id } -CommandText 'SELECT t.Id, t.CustomerId, t.Name, c.Name AS CustomerName FROM OwnerTeam t JOIN Customer c ON c.Id = t.CustomerId WHERE t.Id = $Id;'
         if (-not $row -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $row.CustomerId -Permission Admin)) {
             throw [System.Management.Automation.ItemNotFoundException]::new("Owner team '$Id' was not found, or its customer is deactivated.")
         }
@@ -69,6 +70,9 @@ function Rename-SqlWizardOwnerTeam {
         $transaction = $connection.BeginTransaction()
         try {
             $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ Id = $Id; Name = $Name } -CommandText 'UPDATE OwnerTeam SET Name = $Name WHERE Id = $Id;'
+            # The team's role follows the name (plan P49); Rename-SqlWizardAppOwnerTeam replaces the PSU role.
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ Id = $Id; RoleName = "$($row.CustomerName)-OwnerTeam-$Name" } -CommandText 'UPDATE CustomerRole SET RoleName = $RoleName WHERE OwnerTeamId = $Id;'
+            $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ Id = $Id; Name = $Name } -CommandText 'UPDATE PrerequisiteRequest SET TeamName = $Name WHERE OwnerTeamId = $Id;'
             # Team names hold letters and digits only, so the JSON paths need no escaping.
             $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ CustomerId = $row.CustomerId; OldPath = "`$.`"$($row.Name)`""; NewPath = "`$.`"$Name`"" } -CommandText @'
 UPDATE Profile

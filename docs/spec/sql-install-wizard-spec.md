@@ -882,6 +882,16 @@ or digits and starts with a letter, because it becomes part of a role and of
 a script name. A team that a profile sets a mode for is not removed, and the
 message names those profiles; renaming a team moves the modes with it.
 
+From WP15 the card has two more columns (plan P49). **Group (role)** shows
+the team's Windows group and its PSU role `<Customer>-OwnerTeam-<Team>`, or
+that nobody sees the team's requests in the app. **Open requests** counts the
+team's requests in `Created`, `Sent`, `Checking`, or `CheckFailed`. The
+Admin sets the group when adding the team or with **Edit**, which also
+renames it; an empty group removes the role. Renaming a team moves its role
+to the new name with the same group, and a team with open requests is not
+removed. A team's role grants no access to the customer's definitions: it
+only shows the team's requests.
+
 ## Custom install steps
 
 Environment-specific work, such as antivirus exclusions, CMDB registration,

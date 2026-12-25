@@ -138,7 +138,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent')]
         [string]
         $Table
     )
@@ -150,6 +150,50 @@ function Get-SqlWizardTestRowCount {
         try {
             # The table name comes from the ValidateSet above, never from input.
             [int](Invoke-SqlWizardQuery -Connection $connection -As Scalar -CommandText "SELECT COUNT(*) FROM $Table;")
+        }
+        finally {
+            $connection.Dispose()
+        }
+    }
+}
+
+function New-SqlWizardTestRequest {
+    <#
+        Stores a prerequisite request with the given status for an owner team,
+        on a new definition version with a package row, straight in the
+        database, and returns its ID. Slice 2 of WP15 creates them on Generate.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [object]
+        $Context,
+
+        [Parameter(Mandatory)]
+        [string]
+        $CustomerId,
+
+        [Parameter(Mandatory)]
+        [string]
+        $OwnerTeamId,
+
+        [Parameter()]
+        [string]
+        $Status = 'Sent'
+    )
+
+    $version = New-SqlWizardTestDefinitionVersion -Context $Context -CustomerId $CustomerId -Name "Req-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; Version = $version; OwnerTeamId = $OwnerTeamId; Status = $Status } -ScriptBlock {
+        param ($Context, $Version, $OwnerTeamId, $Status)
+
+        $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
+        try {
+            $now = [datetime]::UtcNow.ToString('o')
+            $packageId = [guid]::NewGuid().ToString()
+            $requestId = [guid]::NewGuid().ToString()
+            $teamName = [string](Invoke-SqlWizardQuery -Connection $connection -As Scalar -Parameter @{ Id = $OwnerTeamId } -CommandText 'SELECT Name FROM OwnerTeam WHERE Id = $Id;')
+            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $packageId; VersionId = $Version.Id; Now = $now } -CommandText "INSERT INTO Package (Id, DefinitionVersionId, ContentHash, GeneratorVersion, FilePath, CreatedAt, CreatedBy) VALUES (`$Id, `$VersionId, 'HASH', '0.0.0', 'none.zip', `$Now, 'test');"
+            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ Id = $requestId; DefinitionId = $Version.DefinitionId; VersionId = $Version.Id; PackageId = $packageId; TeamId = $OwnerTeamId; TeamName = $teamName; Status = $Status; Now = $now } -CommandText "INSERT INTO PrerequisiteRequest (Id, DefinitionId, DefinitionVersionId, PackageId, OwnerTeamId, TeamName, StepName, Status, RequestKey, Title, Objects, Markdown, Script, CreatedAt, UpdatedAt) VALUES (`$Id, `$DefinitionId, `$VersionId, `$PackageId, `$TeamId, `$TeamName, 'GmsaAccount', `$Status, 'key', 'Create the gMSA', '{}', '', '', `$Now, `$Now);"
+            $requestId
         }
         finally {
             $connection.Dispose()
