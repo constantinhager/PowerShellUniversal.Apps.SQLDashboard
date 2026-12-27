@@ -896,8 +896,8 @@ keys sign only the results of custom steps, which PSU cannot check itself.
 
 With **Direct**, chosen only where the PSU host sees the customer's domain,
 the PSU schedule `SQL Install Wizard direct verification` asks AD every 15
-minutes, read-only, as the PSU service account, and with the
-`ActiveDirectory` module of the PSU host, whether the open and attested
+minutes, read-only, as the PSU service account, and over LDAP without the
+`ActiveDirectory` module, whether the open and attested
 requests of the built-in steps are fulfilled: the gMSA exists and every
 node may retrieve its password, and the account holds every SPN that no
 other account holds. A fulfilled request turns `Verified`, an open one
@@ -1286,7 +1286,7 @@ flowchart LR
 
 | Channel | Needs | Latency | Recommended when |
 | --- | --- | --- | --- |
-| Direct | PSU host reaches the domain; `ActiveDirectory` module on the PSU host | Seconds | PSU sits inside the target environment |
+| Direct | PSU host reaches the domain over LDAP | Seconds | PSU sits inside the target environment |
 | Pipeline | Self-hosted agent in the customer network, which the deployment needs anyway | Minutes | Default for MSP customers: no new firewall rule |
 | Relay | Outbound HTTPS from one customer host to PSU | Poll interval, 5 minutes | Faster feedback is needed and outbound HTTPS is allowed |
 | Manual upload | Nothing | Human speed | Air-gapped environments |
@@ -1294,7 +1294,7 @@ flowchart LR
 How each channel works:
 
 - **Direct:** the request tracker runs the check functions on the PSU host,
-  using the `ActiveDirectory` module with a read-only identity. Node checks,
+  reading AD over LDAP with a read-only identity. Node checks,
   such as `Test-ADServiceAccount`, still run in the pipeline.
 - **Pipeline:** PSU queues a run of the definition's pipeline with the
   parameter `checkOnly`, through the Azure DevOps or GitHub API that PSU can

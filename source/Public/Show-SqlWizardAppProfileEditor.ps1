@@ -344,14 +344,20 @@ function Show-SqlWizardAppProfileEditor {
                         New-UDRadio -Label 'Direct: PSU asks AD every 15 minutes for the gMSA and SPN requests; custom steps still need the run host''s result' -Value 'Direct'
                     }
                     if ($storedChannel -ceq 'Direct') {
-                        New-UDTypography -Text 'Only where the PSU host sees the customer''s domain. PSU asks as its service account, read-only, with the ActiveDirectory module.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                        New-UDTypography -Text 'Only where the PSU host sees the customer''s domain. PSU asks over LDAP, read-only, as the account it runs as.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
                         New-UDButton -Text 'Test AD query' -Variant 'outlined' -Size 'small' -Disabled:(-not $canEdit) -Style @{ marginTop = '8px' } -OnClick {
                             try {
                                 $test = Test-SqlWizardAppDirectChannel -ProfileId $editorId
-                                Show-UDModal -Header { New-UDTypography -Text $(if ($test.Success) { 'AD query works' } else { 'AD query failed' }) -Variant 'h6' } -Content {
-                                    New-UDAlert -Severity $(if ($test.Success) { 'success' } else { 'error' }) -Text $(if ($test.Success) { 'PSU can check the gMSA and SPN requests of this profile.' } else { 'The direct channel cannot check these requests; use Manual upload, or fix what is named below.' })
-                                    foreach ($line in $test.Lines) {
-                                        New-UDTypography -Text $line -Variant 'body2' -Sx @{ marginTop = '6px' }
+                                Show-UDModal -Header { New-UDTypography -Text 'Test AD query' -Variant 'h6' } -Content {
+                                    New-UDAlert -Severity $(if ($test.Success) { 'success' } else { 'error' }) -Text $(if ($test.Success) { 'PSU can check the gMSA and SPN requests of this profile.' } else { 'PSU cannot check the gMSA and SPN requests of this profile yet. Fix what is marked below, or use Manual upload.' })
+                                    New-UDTypography -Text "Asked over LDAP as $($test.Identity), the account PSU runs as." -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '12px'; marginBottom = '4px' }
+                                    foreach ($check in $test.Checks) {
+                                        $mark = if ($check.Passed -eq $true) { [char]0x2714 } elseif ($check.Passed -eq $false) { [char]0x2718 } else { [char]0x2013 }
+                                        $color = if ($check.Passed -eq $true) { '#166534' } elseif ($check.Passed -eq $false) { '#b91c1c' } else { '#6b7280' }
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '8px'; color = $color; fontWeight = 600 } } -Content {
+                                            "$mark $($check.Label)"
+                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ marginLeft = '20px'; fontSize = '13px'; fontWeight = 400; color = '#334155'; wordBreak = 'break-word' } } -Content { $check.Detail }
+                                        }
                                     }
                                 } -Footer {
                                     New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
@@ -382,91 +388,90 @@ function Show-SqlWizardAppProfileEditor {
                                 New-UDButton -Text 'I stored it' -Variant 'contained' -OnClick { Hide-UDModal }
                             } -Persistent -FullWidth -MaxWidth 'md'
                         }
-                        New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
-                            New-UDTypography -Text 'Signing keys' -Variant 'subtitle1' -Sx @{ fontWeight = 600 }
-                            New-UDStack -Direction 'row' -Spacing 1 -Children {
-                                New-UDButton -Text 'Rotate' -Variant 'outlined' -Size 'small' -Disabled:(-not $canCreate -or $acceptedKeys.Count -eq 0) -OnClick {
-                                    try {
-                                        $newKey = New-SqlWizardAppSigningKey -ProfileId $editorId -Rotate -Confirm:$false
-                                        Sync-UDElement -Id "signingKeys-$editorId"
-                                        & $showNewKey $newKey
+                        $keysBody = {
+                            New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'center' -Children {
+                                New-UDTypography -Text 'Signing keys' -Variant 'subtitle1' -Sx @{ fontWeight = 600 }
+                                New-UDStack -Direction 'row' -Spacing 1 -Children {
+                                    New-UDButton -Text 'Rotate' -Variant 'outlined' -Size 'small' -Disabled:(-not $canCreate -or $acceptedKeys.Count -eq 0) -OnClick {
+                                        try {
+                                            $newKey = New-SqlWizardAppSigningKey -ProfileId $editorId -Rotate -Confirm:$false
+                                            Sync-UDElement -Id "signingKeys-$editorId"
+                                            & $showNewKey $newKey
+                                        }
+                                        catch {
+                                            Show-UDToast -Message "No key was created: $($_.Exception.Message)" -Duration 15000
+                                        }
                                     }
-                                    catch {
-                                        Show-UDToast -Message "No key was created: $($_.Exception.Message)" -Duration 15000
-                                    }
-                                }
-                                New-UDButton -Text '+ Key' -Variant 'contained' -Size 'small' -Disabled:(-not $canCreate) -OnClick {
-                                    try {
-                                        $newKey = New-SqlWizardAppSigningKey -ProfileId $editorId -Confirm:$false
-                                        Sync-UDElement -Id "signingKeys-$editorId"
-                                        & $showNewKey $newKey
-                                    }
-                                    catch {
-                                        Show-UDToast -Message "No key was created: $($_.Exception.Message)" -Duration 15000
-                                    }
-                                }
-                            }
-                        }
-                        if (-not $storedChannel) {
-                            New-UDTypography -Text $(if ($canEdit) { 'Choose a channel and save the profile to create keys.' } else { 'This profile sets no channel, so it owns no keys.' }) -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
-                        }
-                        if ($keys.Count -eq 0) {
-                            if ($storedChannel -ceq 'Manual') {
-                                New-UDAlert -Severity 'warning' -Text 'No key yet: PSU refuses every result of this profile''s run hosts. Create one with + Key.'
-                            }
-                            elseif ($storedChannel -ceq 'Direct') {
-                                New-UDTypography -Text 'No key yet. With Direct, a key is needed only for the results of custom steps from the run host.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
-                            }
-                        }
-                        else {
-                            $cell = @{ padding = '6px 8px'; borderBottom = '1px solid #eceef1'; textAlign = 'left'; verticalAlign = 'top' }
-                            $tone = @{
-                                Active   = @{ backgroundColor = '#ecfdf3'; color = '#15803d'; border = '1px solid #a7e3bd' }
-                                Retiring = @{ backgroundColor = '#fff7e6'; color = '#a16207'; border = '1px solid #f3d38a' }
-                                Expired  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
-                                Revoked  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
-                            }
-                            New-UDElement -Tag 'table' -Attributes @{ style = @{ borderCollapse = 'collapse'; width = '100%'; fontSize = '14px'; marginTop = '6px' } } -Content {
-                                New-UDElement -Tag 'tr' -Content {
-                                    foreach ($heading in 'Key', 'Created', 'Expires', 'Days left', 'Status', '') {
-                                        New-UDElement -Tag 'th' -Attributes @{ style = $cell + @{ color = '#1f3a5f'; background = '#fafbfc' } } -Content { $heading }
+                                    New-UDButton -Text '+ Key' -Variant 'contained' -Size 'small' -Disabled:(-not $canCreate) -OnClick {
+                                        try {
+                                            $newKey = New-SqlWizardAppSigningKey -ProfileId $editorId -Confirm:$false
+                                            Sync-UDElement -Id "signingKeys-$editorId"
+                                            & $showNewKey $newKey
+                                        }
+                                        catch {
+                                            Show-UDToast -Message "No key was created: $($_.Exception.Message)" -Duration 15000
+                                        }
                                     }
                                 }
-                                foreach ($key in $keys) {
-                                    $rowKeyId = $key.KeyId
-                                    $faded = @{ color = $(if ($key.Accepted) { 'inherit' } else { '#9ca3af' }) }
+                            }
+                            if (-not $storedChannel) {
+                                New-UDTypography -Text $(if ($canEdit) { 'Choose a channel and save the profile to create keys.' } else { 'This profile sets no channel, so it owns no keys.' }) -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
+                            }
+                            if ($keys.Count -eq 0) {
+                                if ($storedChannel -ceq 'Manual') {
+                                    New-UDAlert -Severity 'warning' -Text 'No key yet: PSU refuses every result of this profile''s run hosts. Create one with + Key.'
+                                }
+                            }
+                            else {
+                                $cell = @{ padding = '6px 8px'; borderBottom = '1px solid #eceef1'; textAlign = 'left'; verticalAlign = 'top' }
+                                $tone = @{
+                                    Active   = @{ backgroundColor = '#ecfdf3'; color = '#15803d'; border = '1px solid #a7e3bd' }
+                                    Retiring = @{ backgroundColor = '#fff7e6'; color = '#a16207'; border = '1px solid #f3d38a' }
+                                    Expired  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
+                                    Revoked  = @{ backgroundColor = '#f3f4f6'; color = '#6b7280'; border = '1px solid #d1d5db' }
+                                }
+                                New-UDElement -Tag 'table' -Attributes @{ style = @{ borderCollapse = 'collapse'; width = '100%'; fontSize = '14px'; marginTop = '6px' } } -Content {
                                     New-UDElement -Tag 'tr' -Content {
-                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded + @{ fontFamily = 'Consolas, monospace' } } -Content { $key.KeyId }
-                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded } -Content {
-                                            $key.CreatedAt.ToLocalTime().ToString('yyyy-MM-dd')
-                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "by $($key.CreatedBy)" }
+                                        foreach ($heading in 'Key', 'Created', 'Expires', 'Days left', 'Status', '') {
+                                            New-UDElement -Tag 'th' -Attributes @{ style = $cell + @{ color = '#1f3a5f'; background = '#fafbfc' } } -Content { $heading }
                                         }
-                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded + @{ fontWeight = $(if ($key.Warning) { 600 } else { 400 }) } } -Content { $key.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd') }
-                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded } -Content { $(if ($key.Accepted) { [string]$key.DaysLeft } else { [string][char]0x2013 }) }
-                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell } -Content {
-                                            New-UDChip -Label $key.Status -Size 'small' -Style ($tone[$key.Status] + @{ height = '20px' })
-                                            if ($key.Status -eq 'Retiring') {
-                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "accepted until $($key.AcceptedUntil.ToLocalTime().ToString('yyyy-MM-dd HH:mm'))" }
+                                    }
+                                    foreach ($key in $keys) {
+                                        $rowKeyId = $key.KeyId
+                                        $faded = @{ color = $(if ($key.Accepted) { 'inherit' } else { '#9ca3af' }) }
+                                        New-UDElement -Tag 'tr' -Content {
+                                            New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded + @{ fontFamily = 'Consolas, monospace' } } -Content { $key.KeyId }
+                                            New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded } -Content {
+                                                $key.CreatedAt.ToLocalTime().ToString('yyyy-MM-dd')
+                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "by $($key.CreatedBy)" }
                                             }
-                                            if ($key.Status -eq 'Revoked') {
-                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "by $($key.RevokedBy), $($key.RevokedAt.ToLocalTime().ToString('yyyy-MM-dd'))" }
+                                            New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded + @{ fontWeight = $(if ($key.Warning) { 600 } else { 400 }) } } -Content { $key.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd') }
+                                            New-UDElement -Tag 'td' -Attributes @{ style = $cell + $faded } -Content { $(if ($key.Accepted) { [string]$key.DaysLeft } else { [string][char]0x2013 }) }
+                                            New-UDElement -Tag 'td' -Attributes @{ style = $cell } -Content {
+                                                New-UDChip -Label $key.Status -Size 'small' -Style ($tone[$key.Status] + @{ height = '20px' })
+                                                if ($key.Status -eq 'Retiring') {
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "accepted until $($key.AcceptedUntil.ToLocalTime().ToString('yyyy-MM-dd HH:mm'))" }
+                                                }
+                                                if ($key.Status -eq 'Revoked') {
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#6b7280'; fontSize = '12px' } } -Content { "by $($key.RevokedBy), $($key.RevokedAt.ToLocalTime().ToString('yyyy-MM-dd'))" }
+                                                }
                                             }
-                                        }
-                                        New-UDElement -Tag 'td' -Attributes @{ style = $cell } -Content {
-                                            if ($canEdit -and $key.Status -ne 'Revoked') {
-                                                New-UDButton -Text 'Revoke' -Variant 'text' -Size 'small' -Style @{ color = '#b91c1c' } -OnClick {
-                                                    Show-UDModal -Header { New-UDTypography -Text "Revoke the signing key $rowKeyId?" -Variant 'h6' } -Content {
-                                                        New-UDTypography -Text 'PSU refuses every result this key signs from now on, and its secret leaves PSU''s vault. Run hosts that still sign with it need a new key.' -Variant 'body2'
-                                                    } -Footer {
-                                                        New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
-                                                        New-UDButton -Text 'Revoke' -Variant 'contained' -Style @{ backgroundColor = '#b91c1c' } -OnClick {
-                                                            try {
-                                                                $null = Revoke-SqlWizardAppSigningKey -KeyId $rowKeyId -Confirm:$false
-                                                                Hide-UDModal
-                                                                Sync-UDElement -Id "signingKeys-$editorId"
-                                                            }
-                                                            catch {
-                                                                Show-UDToast -Message "The key was not revoked: $($_.Exception.Message)" -Duration 15000
+                                            New-UDElement -Tag 'td' -Attributes @{ style = $cell } -Content {
+                                                if ($canEdit -and $key.Status -ne 'Revoked') {
+                                                    New-UDButton -Text 'Revoke' -Variant 'text' -Size 'small' -Style @{ color = '#b91c1c' } -OnClick {
+                                                        Show-UDModal -Header { New-UDTypography -Text "Revoke the signing key $rowKeyId?" -Variant 'h6' } -Content {
+                                                            New-UDTypography -Text 'PSU refuses every result this key signs from now on, and its secret leaves PSU''s vault. Run hosts that still sign with it need a new key.' -Variant 'body2'
+                                                        } -Footer {
+                                                            New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
+                                                            New-UDButton -Text 'Revoke' -Variant 'contained' -Style @{ backgroundColor = '#b91c1c' } -OnClick {
+                                                                try {
+                                                                    $null = Revoke-SqlWizardAppSigningKey -KeyId $rowKeyId -Confirm:$false
+                                                                    Hide-UDModal
+                                                                    Sync-UDElement -Id "signingKeys-$editorId"
+                                                                }
+                                                                catch {
+                                                                    Show-UDToast -Message "The key was not revoked: $($_.Exception.Message)" -Duration 15000
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -475,12 +480,23 @@ function Show-SqlWizardAppProfileEditor {
                                         }
                                     }
                                 }
+                                foreach ($warningKey in @($keys | Where-Object -Property Warning)) {
+                                    New-UDAlert -Severity 'warning' -Text "Key $($warningKey.KeyId) expires in $($warningKey.DaysLeft) day(s). Results it signs are refused after $($warningKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd')). Rotate it."
+                                }
                             }
-                            foreach ($warningKey in @($keys | Where-Object -Property Warning)) {
-                                New-UDAlert -Severity 'warning' -Text "Key $($warningKey.KeyId) expires in $($warningKey.DaysLeft) day(s). Results it signs are refused after $($warningKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd')). Rotate it."
+                            New-UDTypography -Text 'Rotate creates a new key, shown once; the older keys stay accepted for 7 days, never after their expiry. Revoke refuses a key at once. From 14 days before the expiry, this card and the start page warn administrators.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                        }
+                        if ($storedChannel -ceq 'Direct') {
+                            # With Direct the keys sign only the results of custom steps, so they stay folded until a key exists.
+                            New-UDElement -Tag 'details' -Attributes $(if ($keys.Count -gt 0) { @{ open = $true } } else { @{} }) -Content {
+                                New-UDElement -Tag 'summary' -Attributes @{ style = @{ cursor = 'pointer'; fontWeight = 600; color = '#1f3a5f' } } -Content { "Keys for custom step results ($($keys.Count))" }
+                                New-UDTypography -Text 'With Direct, PSU checks the gMSA and SPN requests itself. A key is needed only for requests of custom steps, which the run host''s signed -CheckOnly result verifies.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px'; marginBottom = '6px' }
+                                . $keysBody
                             }
                         }
-                        New-UDTypography -Text 'Rotate creates a new key, shown once; the older keys stay accepted for 7 days, never after their expiry. Revoke refuses a key at once. From 14 days before the expiry, this card and the start page warn administrators.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                        else {
+                            . $keysBody
+                        }
                     }
                 }
             }

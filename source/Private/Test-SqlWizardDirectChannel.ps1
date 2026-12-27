@@ -5,12 +5,13 @@ function Test-SqlWizardDirectChannel {
 
     .DESCRIPTION
         Phase 2 plan P23: the profile page tests an AD query when an
-        administrator chooses the direct channel. As the PSU service
-        account, reads the domain and a domain controller, one gMSA with
-        the attribute PrincipalsAllowedToRetrieveManagedPassword, which the
-        gMSA check needs and which a service account may not be allowed to
-        read, and one object with an SPN. Read-only. Returns Success and
-        one line per test.
+        administrator chooses the direct channel. As the account PSU runs
+        as, over LDAP (Search-SqlWizardDirectory), it reads the domain's
+        RootDSE, one gMSA with msDS-GroupMSAMembership, which the gMSA check
+        needs and which an account may not be allowed to read, and one
+        object with an MSSQLSvc SPN. Read-only. Returns Success, the
+        identity asked as, and one check per test with Label, Passed (true,
+        false, or null when there was nothing to read), and Detail.
 
     .PARAMETER Domain
         DNS name of the domain to ask; the PSU host's own domain when empty.
@@ -18,7 +19,7 @@ function Test-SqlWizardDirectChannel {
     .EXAMPLE
         Test-SqlWizardDirectChannel -Domain 'contoso.com'
 
-        Returns Success and lines such as 'Domain contoso.com, domain controller DC1.contoso.com'.
+        Returns Success and the checks Domain, gMSA, and SPN.
 
     .OUTPUTS
         System.Management.Automation.PSCustomObject
@@ -32,51 +33,55 @@ function Test-SqlWizardDirectChannel {
         $Domain = ''
     )
 
-    $lines = [System.Collections.Generic.List[string]]::new()
-    $success = $true
-    $server = @{}
-    if ($Domain) {
-        $server['Server'] = $Domain
+    $checks = [System.Collections.Generic.List[object]]::new()
+    $add = {
+        param ([string]$Label, $Passed, [string]$Detail)
+        $checks.Add([pscustomobject]@{ Label = $Label; Passed = $Passed; Detail = $Detail })
     }
-    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $lines.Add("Asked as $identity, the account PSU runs as.")
-    try {
-        if (-not (Get-Command -Name 'Get-ADDomain' -ErrorAction SilentlyContinue)) {
-            Import-Module -Name 'ActiveDirectory' -ErrorAction Stop -Verbose:$false
+    $finish = {
+        [pscustomobject]@{
+            PSTypeName = 'SqlWizard.DirectChannelTest'
+            Success    = @($checks | Where-Object -FilterScript { $_.Passed -eq $false }).Count -eq 0
+            Identity   = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+            Checks     = $checks.ToArray()
         }
     }
-    catch {
-        $lines.Add("The ActiveDirectory module is not on the PSU host: $($_.Exception.Message) Install RSAT AD PowerShell there.")
-        return [pscustomobject]@{ PSTypeName = 'SqlWizard.DirectChannelTest'; Success = $false; Lines = $lines.ToArray() }
-    }
+
     try {
-        $adDomain = Get-ADDomain @server -ErrorAction Stop
-        $controller = Get-ADDomainController -Discover -DomainName ([string]$adDomain.DNSRoot) -ErrorAction Stop
-        $lines.Add("Domain $($adDomain.DNSRoot), domain controller $(@($controller.HostName)[0]).")
-        $server['Server'] = [string]$adDomain.DNSRoot
+        $root = Search-SqlWizardDirectory -Domain $Domain -RootDse
+        & $add 'The domain answers' $true "Domain $($root.DomainName), domain controller $($root.DnsHostName)."
+        $Domain = $root.DomainName
     }
     catch {
-        $lines.Add("The domain$(if ($Domain) { " $Domain" }) cannot be reached: $($_.Exception.Message)")
-        return [pscustomobject]@{ PSTypeName = 'SqlWizard.DirectChannelTest'; Success = $false; Lines = $lines.ToArray() }
+        & $add 'The domain answers' $false "The domain$(if ($Domain) { " $Domain" } else { ' of the PSU host' }) cannot be reached: $($_.Exception.Message)"
+        return (& $finish)
     }
     try {
-        $gmsa = @(Get-ADServiceAccount -Filter * -ResultSetSize 1 -Properties 'PrincipalsAllowedToRetrieveManagedPassword' @server -ErrorAction Stop)
+        $gmsa = @(Search-SqlWizardDirectory -Domain $Domain -Filter '(objectClass=msDS-GroupManagedServiceAccount)' -Property 'sAMAccountName', 'msDS-GroupMSAMembership' -SizeLimit 1)
         if ($gmsa.Count -eq 0) {
-            $lines.Add('No gMSA to read yet; the gMSA check is tested by the first one.')
+            & $add 'Who may retrieve a gMSA password can be read' $null 'No gMSA in the domain yet; the first gMSA request tests it.'
         }
-        elseif ($null -eq $gmsa[0].PrincipalsAllowedToRetrieveManagedPassword -or @($gmsa[0].PrincipalsAllowedToRetrieveManagedPassword).Count -eq 0) {
-            $success = $false
-            $lines.Add("The gMSA $($gmsa[0].SamAccountName) shows no principals allowed to retrieve its password: the account may not read that attribute, so the gMSA check cannot pass. Grant read access or use Manual upload.")
+        elseif (@($gmsa[0].'msDS-GroupMSAMembership').Count -eq 0) {
+            & $add 'Who may retrieve a gMSA password can be read' $false "The gMSA $(@($gmsa[0].sAMAccountName)[0]) shows no msDS-GroupMSAMembership: the account PSU runs as may not read it, so the gMSA check cannot pass. Grant it read access to that attribute, or use Manual upload."
         }
         else {
-            $lines.Add("The gMSA $($gmsa[0].SamAccountName) and its $(@($gmsa[0].PrincipalsAllowedToRetrieveManagedPassword).Count) principal(s) allowed to retrieve its password can be read.")
+            & $add 'Who may retrieve a gMSA password can be read' $true "Read on the gMSA $(@($gmsa[0].sAMAccountName)[0])."
         }
-        $spnHolder = @(Get-ADObject -LDAPFilter '(servicePrincipalName=MSSQLSvc/*)' -ResultSetSize 1 -Properties 'servicePrincipalName' @server -ErrorAction Stop)
-        $lines.Add($(if ($spnHolder.Count -gt 0) { "SPNs can be read, for example on $($spnHolder[0].Name)." } else { 'No MSSQLSvc SPN to read yet; the SPN check is tested by the first one.' }))
     }
     catch {
-        $success = $false
-        $lines.Add("AD could not be read: $($_.Exception.Message)")
+        & $add 'Who may retrieve a gMSA password can be read' $false "AD could not be read: $($_.Exception.Message)"
     }
-    [pscustomobject]@{ PSTypeName = 'SqlWizard.DirectChannelTest'; Success = $success; Lines = $lines.ToArray() }
+    try {
+        $holder = @(Search-SqlWizardDirectory -Domain $Domain -Filter '(servicePrincipalName=MSSQLSvc/*)' -Property 'sAMAccountName' -SizeLimit 1)
+        if ($holder.Count -eq 0) {
+            & $add 'SPNs can be read' $null 'No MSSQLSvc SPN in the domain yet; the first SPN request tests it.'
+        }
+        else {
+            & $add 'SPNs can be read' $true "Read on $(@($holder[0].sAMAccountName)[0])."
+        }
+    }
+    catch {
+        & $add 'SPNs can be read' $false "AD could not be read: $($_.Exception.Message)"
+    }
+    & $finish
 }

@@ -5,13 +5,13 @@ function Test-SqlWizardDirectCheck {
 
     .DESCRIPTION
         Phase 2 plan P23, WP16 slice 3: the direct channel runs only checks
-        that ship with the app, read-only and with the ActiveDirectory
-        module as the PSU service account; no step code runs in PSU (P18).
-        A Gmsa check needs the gMSA and every node account it names among
-        the principals allowed to retrieve its password. A Spn check needs
-        every SPN registered on the named account and on no other. Returns
-        Outcome Fulfilled, Open (with what is missing), or Error (AD could
-        not be asked, for example without the module or without access).
+        that ship with the app, read-only over LDAP (Search-SqlWizardDirectory)
+        as the account PSU runs as; no step code runs in PSU (P18). A Gmsa
+        check needs the gMSA, and every node account it names allowed in
+        msDS-GroupMSAMembership, directly or through nested groups, as the
+        GmsaAccount step checks it. A Spn check needs every SPN registered
+        on the named account and on no other. Returns Outcome Fulfilled,
+        Open (with what is missing), or Error (AD could not be asked).
 
     .PARAMETER Check
         Check data of the request: kind Gmsa with domain, samAccountName,
@@ -45,29 +45,41 @@ function Test-SqlWizardDirectCheck {
         param ([string]$Value)
         $Value.Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')
     }
-    $server = @{}
-    if ($Check['domain']) {
-        $server['Server'] = [string]$Check['domain']
-    }
+    $domain = [string]$Check['domain']
 
     try {
-        if (-not (Get-Command -Name 'Get-ADServiceAccount' -ErrorAction SilentlyContinue)) {
-            Import-Module -Name 'ActiveDirectory' -ErrorAction Stop -Verbose:$false
-        }
         switch ([string]$Check['kind']) {
             'Gmsa' {
                 $samAccountName = [string]$Check['samAccountName']
-                $gmsa = @(Get-ADServiceAccount -LDAPFilter "(sAMAccountName=$(& $escape $samAccountName))" -Properties 'PrincipalsAllowedToRetrieveManagedPassword' @server -ErrorAction Stop)
+                $gmsa = @(Search-SqlWizardDirectory -Domain $domain -Filter "(&(objectClass=msDS-GroupManagedServiceAccount)(sAMAccountName=$(& $escape $samAccountName)))" -Property 'msDS-GroupMSAMembership')
                 if ($gmsa.Count -eq 0) {
                     return (& $result 'Open' "The gMSA $samAccountName does not exist.")
                 }
-                $allowed = @($gmsa[0].PrincipalsAllowedToRetrieveManagedPassword | ForEach-Object -Process { [string]$_ })
+                $membership = @($gmsa[0].'msDS-GroupMSAMembership')
+                if ($membership.Count -eq 0 -or $membership[0] -isnot [byte[]]) {
+                    return (& $result 'Open' "The gMSA $samAccountName exists, but lists no account that may retrieve its password, or PSU may not read that list (msDS-GroupMSAMembership).")
+                }
+                $descriptor = [System.Security.AccessControl.RawSecurityDescriptor]::new([byte[]]$membership[0], 0)
+                $allowed = @($descriptor.DiscretionaryAcl | Where-Object -FilterScript { $_.AceType -eq [System.Security.AccessControl.AceType]::AccessAllowed } | ForEach-Object -Process { $_.SecurityIdentifier.Value })
                 $missing = @(foreach ($nodeAccount in @($Check['allowed'])) {
-                        $computer = @(Get-ADComputer -LDAPFilter "(sAMAccountName=$(& $escape ([string]$nodeAccount)))" @server -ErrorAction Stop)
+                        $computer = @(Search-SqlWizardDirectory -Domain $domain -Filter "(&(objectCategory=computer)(sAMAccountName=$(& $escape ([string]$nodeAccount))))" -Property 'objectSid')
                         if ($computer.Count -eq 0) {
                             "$nodeAccount (no such computer)"
+                            continue
                         }
-                        elseif ([string]$computer[0].DistinguishedName -notin $allowed) {
+                        $sid = [System.Security.Principal.SecurityIdentifier]::new([byte[]]@($computer[0].objectSid)[0], 0).Value
+                        $isAllowed = $allowed -contains $sid
+                        foreach ($allowedSid in @($allowed | Where-Object -FilterScript { $_ -ne $sid })) {
+                            if ($isAllowed) {
+                                break
+                            }
+                            # A group: the node may retrieve the password when its computer account is a member, also through nested groups.
+                            $group = @(Search-SqlWizardDirectory -Domain $domain -Filter "(&(objectCategory=group)(objectSid=$allowedSid))")
+                            if ($group.Count -gt 0) {
+                                $isAllowed = @(Search-SqlWizardDirectory -Domain $domain -Filter "(&(objectSid=$sid)(memberOf:1.2.840.113556.1.4.1941:=$(& $escape $group[0].DistinguishedName)))").Count -gt 0
+                            }
+                        }
+                        if (-not $isAllowed) {
                             [string]$nodeAccount
                         }
                     })
@@ -79,12 +91,12 @@ function Test-SqlWizardDirectCheck {
             'Spn' {
                 $account = [string]$Check['account']
                 $problems = @(foreach ($spn in @($Check['spns'])) {
-                        $holders = @(Get-ADObject -LDAPFilter "(servicePrincipalName=$(& $escape ([string]$spn)))" -Properties 'sAMAccountName' @server -ErrorAction Stop)
+                        $holders = @(Search-SqlWizardDirectory -Domain $domain -Filter "(servicePrincipalName=$(& $escape ([string]$spn)))" -Property 'sAMAccountName' | ForEach-Object -Process { [string]@($_.sAMAccountName)[0] })
                         if ($holders.Count -eq 0) {
                             "$spn is not registered"
                         }
-                        elseif (@($holders | Where-Object -FilterScript { [string]$_.sAMAccountName -ine $account }).Count -gt 0) {
-                            "$spn is held by $(@($holders.sAMAccountName) -join ', ')"
+                        elseif (@($holders | Where-Object -FilterScript { $_ -ine $account }).Count -gt 0) {
+                            "$spn is held by $($holders -join ', ')"
                         }
                     })
                 if ($problems.Count -gt 0) {

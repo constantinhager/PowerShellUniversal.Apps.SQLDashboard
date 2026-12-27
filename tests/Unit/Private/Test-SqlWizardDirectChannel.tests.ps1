@@ -3,15 +3,9 @@ BeforeAll {
 
     Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
     Import-Module -Name $script:moduleName -Force -ErrorAction Stop
-
-    . (Join-Path -Path $PSScriptRoot -ChildPath '..\SqlWizardTestHelper.ps1')
-    $script:adStubs = @(Add-SqlWizardTestAdStub)
 }
 
 AfterAll {
-    foreach ($commandName in $script:adStubs) {
-        Remove-Item -Path "Function:\global:$commandName" -ErrorAction SilentlyContinue
-    }
     Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
 }
 
@@ -24,37 +18,49 @@ Describe 'Test-SqlWizardDirectChannel' -Tag 'Unit' {
                 Test-SqlWizardDirectChannel -Domain $Domain
             }
         }
-        Mock -ModuleName $script:moduleName -CommandName Get-ADDomain -MockWith { [pscustomobject]@{ DNSRoot = 'contoso.com' } }
-        Mock -ModuleName $script:moduleName -CommandName Get-ADDomainController -MockWith { [pscustomobject]@{ HostName = @('DC1.contoso.com') } }
-        Mock -ModuleName $script:moduleName -CommandName Get-ADObject -MockWith { [pscustomobject]@{ Name = 'sqlerp01' } }
+        Mock -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $RootDse } -MockWith { [pscustomobject]@{ DomainName = 'contoso.com'; DnsHostName = 'DC1.contoso.com'; DefaultNamingContext = 'DC=contoso,DC=com' } }
+        Mock -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $Filter -like '(servicePrincipalName=*' } -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=sqlerp01'; sAMAccountName = @('sqlerp01$') } }
     }
 
-    It 'Succeeds when the domain, a gMSA with its principals, and an SPN can be read' {
-        Mock -ModuleName $script:moduleName -CommandName Get-ADServiceAccount -MockWith { [pscustomobject]@{ SamAccountName = 'sqlerp01$'; PrincipalsAllowedToRetrieveManagedPassword = @('CN=SQLN1,DC=contoso,DC=com') } }
+    It 'Succeeds when the domain, a gMSA membership, and an SPN can be read' {
+        Mock -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $Filter -like '(objectClass=msDS-GroupManagedServiceAccount)' } -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=sqlerp01'; sAMAccountName = @('sqlerp01$'); 'msDS-GroupMSAMembership' = @(, [byte[]](1, 0)) } }
 
         $result = & $script:test 'contoso.com'
 
         $result.Success | Should -BeTrue
-        $result.Lines | Should -Contain 'Domain contoso.com, domain controller DC1.contoso.com.'
-        Should -Invoke -ModuleName $script:moduleName -CommandName Get-ADDomain -ParameterFilter { $Server -eq 'contoso.com' }
+        $result.Checks.Count | Should -Be 3
+        $result.Checks[0].Detail | Should -BeExactly 'Domain contoso.com, domain controller DC1.contoso.com.'
+        $result.Identity | Should -Not -BeNullOrEmpty
+        Should -Invoke -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $RootDse -and $Domain -eq 'contoso.com' }
     }
 
-    It 'Fails when the gMSA shows no principals, because the account may not read them' {
-        Mock -ModuleName $script:moduleName -CommandName Get-ADServiceAccount -MockWith { [pscustomobject]@{ SamAccountName = 'sqlerp01$'; PrincipalsAllowedToRetrieveManagedPassword = $null } }
+    It 'Fails when the gMSA membership cannot be read, and asks the host domain without a setting' {
+        Mock -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $Filter -like '(objectClass=msDS-GroupManagedServiceAccount)' } -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=sqlerp01'; sAMAccountName = @('sqlerp01$'); 'msDS-GroupMSAMembership' = @() } }
 
         $result = & $script:test ''
 
         $result.Success | Should -BeFalse
-        ($result.Lines -join ' ') | Should -BeLike '*may not read that attribute*'
-        Should -Invoke -ModuleName $script:moduleName -CommandName Get-ADDomain -ParameterFilter { -not $Server }
+        $result.Checks[1].Passed | Should -BeFalse
+        $result.Checks[1].Detail | Should -BeLike '*may not read it*'
+        Should -Invoke -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $RootDse -and -not $Domain }
     }
 
-    It 'Fails when the domain cannot be reached' {
-        Mock -ModuleName $script:moduleName -CommandName Get-ADDomain -MockWith { throw 'The server is not operational.' }
+    It 'Marks nothing to read as neither passed nor failed' {
+        Mock -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $Filter -like '(objectClass=msDS-GroupManagedServiceAccount)' } -MockWith { }
+
+        $result = & $script:test 'contoso.com'
+
+        $result.Success | Should -BeTrue
+        $result.Checks[1].Passed | Should -BeNullOrEmpty
+    }
+
+    It 'Fails when the domain cannot be reached and reads nothing else' {
+        Mock -ModuleName $script:moduleName -CommandName Search-SqlWizardDirectory -ParameterFilter { $RootDse } -MockWith { throw 'The server is not operational.' }
 
         $result = & $script:test 'fabrikam.com'
 
         $result.Success | Should -BeFalse
-        $result.Lines[-1] | Should -BeExactly 'The domain fabrikam.com cannot be reached: The server is not operational.'
+        $result.Checks.Count | Should -Be 1
+        $result.Checks[0].Detail | Should -BeExactly 'The domain fabrikam.com cannot be reached: The server is not operational.'
     }
 }

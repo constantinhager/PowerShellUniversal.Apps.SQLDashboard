@@ -551,21 +551,3 @@ function Initialize-SqlWizardTestSigningData {
         }
     }
 }
-
-function Add-SqlWizardTestAdStub {
-    <#
-        Defines global stubs of the ActiveDirectory commands the direct
-        channel calls, when the module is not installed, so tests can mock
-        them. Returns the names it defined, for removal in AfterAll.
-    #>
-    foreach ($commandName in 'Get-ADServiceAccount', 'Get-ADComputer', 'Get-ADObject', 'Get-ADDomain', 'Get-ADDomainController') {
-        if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
-            $null = New-Item -Path "Function:\global:$commandName" -Value {
-                [CmdletBinding()]
-                param ($Identity, $LDAPFilter, $Filter, $Properties, $Server, $ResultSetSize, [switch]$Discover, $DomainName)
-                throw 'Not mocked.'
-            }
-            $commandName
-        }
-    }
-}

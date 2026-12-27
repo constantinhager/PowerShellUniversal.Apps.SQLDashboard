@@ -190,17 +190,10 @@ gMSA and SPN requests against Active Directory, read-only, as the account
 the PowerShell Universal service runs as. Use it only where the PSU host is
 in the customer's domain or trusts it.
 
-On the PSU host, install the ActiveDirectory module once and restart the
-service:
-
-```powershell
-Install-WindowsFeature -Name RSAT-AD-PowerShell
-Restart-Service -Name PowerShellUniversal
-```
-
-The service account needs to read the attribute
-`PrincipalsAllowedToRetrieveManagedPassword` of the gMSAs; without it the
-gMSA check never passes. On the profile's card **Verification**,
+It reads AD over LDAP and needs no ActiveDirectory module (RSAT) on the PSU
+host. The account PSU runs as (`LocalSystem` asks as the computer account
+of the PSU host) needs to read the attribute `msDS-GroupMSAMembership` of
+the gMSAs; without it the gMSA check never passes. On the profile's card **Verification**,
 **Test AD query** shows whether the domain, a gMSA with its principals, and
 an SPN can be read. Requests of custom steps still need the run host's
 signed result (see Run host).

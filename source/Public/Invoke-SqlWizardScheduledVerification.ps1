@@ -8,7 +8,7 @@ function Invoke-SqlWizardScheduledVerification {
         direct verification runs it as the PSU service account. It checks
         the open and attested requests of the built-in steps GmsaAccount
         and Spn of every definition whose profiles set the channel Direct,
-        read-only with the ActiveDirectory module, and records the run.
+        read-only over LDAP, and records the run.
         Definitions with Manual upload are left alone.
 
     .PARAMETER DatabasePath

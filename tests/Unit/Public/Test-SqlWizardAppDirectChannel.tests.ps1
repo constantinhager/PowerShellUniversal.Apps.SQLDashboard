@@ -22,7 +22,7 @@ Describe 'Test-SqlWizardAppDirectChannel' -Tag 'Unit' -Skip:(-not $IsWindows) {
             param ($Data, $ProdId)
             $null = Set-SqlWizardProfile -Context $Data.Admin -Id $ProdId -Settings @{ domain = 'contoso.com' } -Confirm:$false
         }
-        Mock -ModuleName $script:moduleName -CommandName Test-SqlWizardDirectChannel -MockWith { [pscustomobject]@{ Success = $true; Lines = @("Domain $Domain") } }
+        Mock -ModuleName $script:moduleName -CommandName Test-SqlWizardDirectChannel -MockWith { [pscustomobject]@{ Success = $true; Identity = 'LAB\SQLLabPSU1$'; Checks = @([pscustomobject]@{ Label = 'The domain answers'; Passed = $true; Detail = "Domain $Domain" }) } }
     }
 
     AfterAll {

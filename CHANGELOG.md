@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signed result, so a profile with Direct also owns signing keys. The card
   Verification of the profile has **Test AD query**; step 10 shows the
   channel, the last and the next check, and **Re-run verification**. The
-  PSU host needs RSAT AD PowerShell for the direct channel.
+  direct channel reads AD over LDAP (System.DirectoryServices) and needs no
+  ActiveDirectory module, whose web service client the PSU host cannot load.
 - Signed check results and **Upload result** (phase 2 WP16 slice 2):
   `Install-SqlServer.ps1 -CheckOnly` signs its result file with the key in
   the run host's secret `SqlWizardResultKey` (setting
