@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-25
+last-verified: 2026-12-27
 owner: active-agent
 source: repository evidence
 ---
@@ -8,6 +8,8 @@ source: repository evidence
 # Active context
 
 ## Current focus
+
+2026-12-27 (WP16 slice 1 accepted): LAB had no vault BuiltInLocalVault; default SigningKey.Vault is now Database (works on LAB, the app reads the key back). Read-back tries $Secret: then Get-PSUVariable -ValueOnly then Get-Secret; on a failed read-back Set-SqlWizardSigningSecret probes every vault and names the readers that work. Owner confirmed + Key, Rotate, Revoke (secret gone from Platform > Variables), disabled buttons without Manual, delete refused with unrevoked keys. 2510 tests. Next: slice 2 (signed -CheckOnly, Upload result).
 
 2026-12-25 (WP16 slice 1): owner chose P51-P54 (channel per profile, upload by anyone seeing a request, latest check wins, RSAT on SQLLabPSU1 OK). Built: migration 0015 (Profile.VerificationChannel, SigningKey table: KeyId PK k-XXXXXX, SecretName SqlWizardSigningKey_XXXXXX, ExpiresAt +90d, AcceptedUntil, Revoked*), Get/New/Revoke-SqlWizardSigningKey (New takes -StoreSecret scriptblock inside the transaction), vault wrappers Set/Get/Remove-SqlWizardSigningSecret (New-PSUVariable -Vault from setting SigningKey.Vault default BuiltInLocalVault, read back via Get-PSUVariable -ValueOnly; unverified on LAB), public Get/New/Revoke-SqlWizardAppSigningKey, profile editor card Verification (radio profileChannel Not set/Manual, keys table in New-UDDynamic signingKeys-<id>, modal shows key once), start page warning. Channel is operational (not snapshotted in versions). 2509 tests. Next: LAB check of the vault round trip, then slice 2 (signed -CheckOnly + Upload result).
 
