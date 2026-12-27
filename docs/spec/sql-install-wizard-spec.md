@@ -1294,7 +1294,21 @@ How each channel works:
   the result with the key in `SqlWizardResultKey`, and **Upload result** on
   Customer > Requests takes the file (WP16 slice 2). The result names each
   request by its key (team, step, and objects), because the package is hashed
-  before PSU stores its requests (plan P52).
+  before PSU stores its requests (plan P52); the package lists the keys in
+  `prerequisites/requests.json`. The run host stores the key as PSU showed
+  it, `<key ID>:<key>`, so the result names its key ID. The file holds a
+  `body` and `signature`, `HMACSHA256:` and the HMAC-SHA256 of the exact text
+  of the body. PSU accepts it only when all of these hold, and otherwise
+  changes nothing and lists each check: a result file of `-CheckOnly`; the
+  content hash of a generated package of a definition whose requests the
+  uploader sees (P53); a signature of a key of the profile that sets the
+  manual channel for that version; a key neither expired nor revoked; a
+  nonce not seen before; collected within the last 24 hours; and requests
+  of that definition. An accepted result is kept with its nonce. Each
+  request it names gets an event with the run host, the key, and the
+  uploader: Fulfilled sets `Verified` and Open sets `CheckFailed`, also
+  after `Attested` or `Verified` (P54); a cancelled request, a request with
+  a later check, and an outcome Error or NotChecked keep their status.
 
 Result payload and signature rules:
 

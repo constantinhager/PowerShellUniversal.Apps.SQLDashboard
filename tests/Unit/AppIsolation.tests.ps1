@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -191,7 +191,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey') + @($script:requestCommands.Keys) + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey', 'Import-SqlWizardAppPrerequisiteResult') + @($script:requestCommands.Keys) + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -226,6 +226,12 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
                 $unknownError = { & $script:requestCommands[$command] $script:unknownIds } | Should -Throw -PassThru
                 { & $script:requestCommands[$command] $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
             }
+            # WP16: a result file of a Contoso package is refused like one of an unknown package.
+            $entry = @{ requestKey = $script:ids.RequestId; team = 'AD'; step = 'GmsaAccount'; title = 'gMSA'; outcome = 'Fulfilled' }
+            $contosoResult = Import-SqlWizardAppPrerequisiteResult -Content (New-SqlWizardTestCheckResult -DefinitionName 'SQL-Contoso' -ContentHash 'HASH' -Request $entry -Unsigned)
+            $unknownResult = Import-SqlWizardAppPrerequisiteResult -Content (New-SqlWizardTestCheckResult -DefinitionName 'SQL-Contoso' -ContentHash 'UNKNOWN' -Request $entry -Unsigned)
+            $contosoResult.Accepted | Should -BeFalse
+            ($contosoResult.Checks | Where-Object -Property Name -EQ 'Package').Detail | Should -BeExactly ($unknownResult.Checks | Where-Object -Property Name -EQ 'Package').Detail.Replace('UNKNOWN', 'HASH')
 
             & $script:getState | Should -BeExactly $before
         }

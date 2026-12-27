@@ -745,8 +745,94 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
-    Context 'Invoke-SqlInstall' {
-        BeforeEach {
+    Context 'Get-SqlInstallResultKey and ConvertTo-SqlInstallCheckResult' {
+        It 'Reads the key ID and the key from the secret PSU showed' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $keyText = [System.Convert]::ToBase64String([byte[]](1..32))
+                Mock -CommandName Get-Secret -ParameterFilter { $Name -eq 'SqlWizardResultKey' } -MockWith { "k-7c2e91:$keyText" }
+
+                $key = Get-SqlInstallResultKey
+
+                $key.KeyId | Should -BeExactly 'k-7C2E91'
+                $key.Key.Count | Should -Be 32
+            }
+        }
+
+        It 'Takes a value without key ID as the key alone' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Get-Secret -MockWith { [System.Convert]::ToBase64String([byte[]](1..32)) }
+
+                (Get-SqlInstallResultKey).KeyId | Should -BeExactly ''
+            }
+        }
+
+        It 'Returns nothing when the vault has no key, and refuses a value that is no key' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Get-Secret -MockWith { throw 'Secret not found.' }
+                Get-SqlInstallResultKey -WarningAction SilentlyContinue | Should -BeNullOrEmpty
+
+                Mock -CommandName Get-Secret -MockWith { 'k-7C2E91:short' }
+                { Get-SqlInstallResultKey } | Should -Throw '*holds no signing key of PSU*'
+            }
+        }
+
+        It 'Signs the exact text of the body and names each request with its outcome' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $keyBytes = [byte[]](1..32)
+                $package = [pscustomobject]@{ Definition = @{ DefinitionName = 'WP16'; Version = 2 }; ContentHash = 'ABC123' }
+                $rows = @(
+                    [pscustomobject]@{ ComputerName = 'N1'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Handoff'; Status = 'Fulfilled'; Message = 'gMSA exists' }
+                    [pscustomobject]@{ ComputerName = 'N2'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Handoff'; Status = 'Open'; Message = 'N2$ may not retrieve' }
+                    [pscustomobject]@{ ComputerName = 'N1'; Step = 'Spn'; OwnerTeam = 'ad'; Mode = 'Handoff'; Status = 'Fulfilled'; Message = $null }
+                    [pscustomobject]@{ ComputerName = 'N1'; Step = 'Dns'; OwnerTeam = 'Network'; Mode = 'Handoff'; Status = 'Error'; Message = 'no access' }
+                )
+                $requests = @(
+                    [pscustomobject]@{ requestKey = 'k1'; team = 'AD'; step = 'GmsaAccount'; title = 'Create the gMSA' }
+                    [pscustomobject]@{ requestKey = 'k2'; team = 'AD'; step = 'Spn'; title = 'Register the SPNs' }
+                    [pscustomobject]@{ requestKey = 'k3'; team = 'Network'; step = 'Dns'; title = 'DNS record' }
+                    [pscustomobject]@{ requestKey = 'k4'; team = 'Network'; step = 'Firewall'; title = 'Open the port' }
+                )
+
+                $result = ConvertTo-SqlInstallCheckResult -Package $package -Prerequisite $rows -Request $requests -ResultKey ([pscustomobject]@{ KeyId = 'k-7C2E91'; Key = $keyBytes })
+
+                $result.Signed | Should -BeTrue
+                $result.Status | Should -BeExactly 'Error'
+                $document = [System.Text.Json.JsonDocument]::Parse($result.Text)
+                try {
+                    $bodyText = $document.RootElement.GetProperty('body').GetRawText()
+                    $signature = $document.RootElement.GetProperty('signature').GetString()
+                    $document.RootElement.GetProperty('format').GetString() | Should -BeExactly 'SqlWizardCheckResult/1'
+                }
+                finally {
+                    $document.Dispose()
+                }
+                $hmac = [System.Security.Cryptography.HMACSHA256]::new($keyBytes)
+                $signature | Should -BeExactly ('HMACSHA256:' + [System.Convert]::ToHexString($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($bodyText))).ToLowerInvariant())
+                $hmac.Dispose()
+                $body = $bodyText | ConvertFrom-Json
+                $body.keyId | Should -BeExactly 'k-7C2E91'
+                $body.contentHash | Should -BeExactly 'ABC123'
+                $body.nonce | Should -BeExactly $result.Nonce
+                $bodyText | Should -Match '"collectedAt": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"'
+                @($body.requests.outcome) | Should -Be @('Open', 'Fulfilled', 'Error', 'NotChecked')
+                @($body.requests[0].observed.computerName) | Should -Be @('N1', 'N2')
+            }
+        }
+
+        It 'Writes the file unsigned without a key' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $package = [pscustomobject]@{ Definition = @{ DefinitionName = 'WP16'; Version = 2 }; ContentHash = 'ABC123' }
+
+                $result = ConvertTo-SqlInstallCheckResult -Package $package -Prerequisite @() -Request @() -ResultKey $null
+
+                $result.Signed | Should -BeFalse
+                ($result.Text | ConvertFrom-Json).signature | Should -BeExactly ''
+                ($result.Text | ConvertFrom-Json).body.status | Should -BeExactly 'Fulfilled'
+            }
+        }
+    }
+
+    Context 'Invoke-SqlInstall' {        BeforeEach {
             $script:runParameters = @{ PackagePath = $script:packagePath; RunRoot = (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))) }
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Mock -CommandName Start-Transcript -MockWith { }
@@ -915,6 +1001,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         It 'Writes the result of -CheckOnly to the results folder and runs no node' {
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Mock -CommandName Invoke-SqlInstallPrerequisite -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.PrerequisiteResult'; ComputerName = 'SQLN1'; Step = 'GmsaAccount'; OwnerTeam = 'AD'; Mode = 'Handoff'; Status = 'Fulfilled'; Message = $null } }
+                Mock -CommandName Get-SqlInstallResultKey -MockWith { [pscustomobject]@{ KeyId = 'k-7C2E91'; Key = [byte[]](1..32) } }
             }
 
             $result = InModuleScope -ModuleName 'SqlInstall' -Parameters $script:runParameters -ScriptBlock {
@@ -926,9 +1013,11 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $result.CheckOnly | Should -BeTrue
             $result.PrerequisiteResultPath | Should -BeLike (Join-Path -Path $script:runParameters.RunRoot -ChildPath 'results\prerequisites-*.json')
             $saved = Get-Content -LiteralPath $result.PrerequisiteResultPath -Raw | ConvertFrom-Json
-            $saved.status | Should -BeExactly 'Fulfilled'
-            $saved.definitionName | Should -BeExactly 'Orchestrated'
-            $saved.results[0].step | Should -BeExactly 'GmsaAccount'
+            $saved.signature | Should -BeLike 'HMACSHA256:*'
+            $saved.body.status | Should -BeExactly 'Fulfilled'
+            $saved.body.definitionName | Should -BeExactly 'Orchestrated'
+            $saved.body.keyId | Should -BeExactly 'k-7C2E91'
+            $saved.body.results[0].step | Should -BeExactly 'GmsaAccount'
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Invoke-SqlInstallNode -Times 0 -Exactly
                 Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly

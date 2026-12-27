@@ -490,3 +490,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-25: WP15 accepted on LAB by the owner; PR 5 merged to main.
 - 2026-12-25: WP16 slice 1 built: verification channel per profile, signing keys with PSU vault, expiry warnings. 2509 tests.
 - 2026-12-27: WP16 slice 1 accepted on LAB (vault default Database, read-back diagnostics). 2510 tests.
+- 2026-12-27: WP16 slice 2 built: signed -CheckOnly results, requests.json in the package, Upload result with the V3 checks and P54. 2553 tests.

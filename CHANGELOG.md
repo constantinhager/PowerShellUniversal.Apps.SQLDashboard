@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Signed check results and **Upload result** (phase 2 WP16 slice 2):
+  `Install-SqlServer.ps1 -CheckOnly` signs its result file with the key in
+  the run host's secret `SqlWizardResultKey` (setting
+  `SqlInstall.ResultKeySecret`); the key dialog now shows the key as
+  `<key ID>:<key>`. The package carries `prerequisites/requests.json`, so the
+  result names each request by its key. **Upload result** on Customer >
+  Requests accepts the file only with a valid signature of a key of the
+  profile that sets the manual channel, a key that is neither expired nor
+  revoked, the content hash of a generated package whose requests the
+  uploader sees, a new nonce, an age under 24 hours, and requests of that
+  definition; otherwise it changes nothing and lists the checks. An
+  accepted result sets Fulfilled requests `Verified` and open ones
+  `CheckFailed`, also after `Attested` (the latest check wins), with the
+  uploader in each timeline. Database migration 0016.
 - Verification channel and signing keys (phase 2 WP16 slice 1): the profile
   editor gets the card **Verification**. A profile sets the channel
   Manual upload (later layers win; without one the channel is Manual), and

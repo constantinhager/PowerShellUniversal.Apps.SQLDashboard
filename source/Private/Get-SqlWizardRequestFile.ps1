@@ -9,7 +9,10 @@ function Get-SqlWizardRequestFile {
         of the team's requests, which the team reviews and runs with its
         own rights; -WhatIf lists what they would change, and they change
         only what is missing, so they can run twice. A team gets a script
-        only when one of its requests has commands. The files hold no time,
+        only when one of its requests has commands. requests.json lists each
+        request's key, team, step, and title, so the signed result of
+        -CheckOnly names the requests the way PSU stores them (plan P52).
+        The files hold no time,
         user, or machine data, so the same version always renders the same
         bytes. Returns nothing when no request is in the mode Handoff.
 
@@ -28,7 +31,7 @@ function Get-SqlWizardRequestFile {
     .EXAMPLE
         Get-SqlWizardRequestFile -Request $requests -DefinitionName 'SQL-PRD-ERP-01' -Version 3 -CustomerName 'Contoso'
 
-        Returns prerequisites/requests.md and prerequisites/Request-AD.ps1 with their text.
+        Returns prerequisites/requests.md, prerequisites/requests.json, and prerequisites/Request-AD.ps1 with their text.
     #>
     [CmdletBinding()]
     [OutputType([System.Management.Automation.PSCustomObject])]
@@ -93,6 +96,20 @@ function Get-SqlWizardRequestFile {
         PSTypeName   = 'SqlWizard.RequestFile'
         RelativePath = 'prerequisites/requests.md'
         Content      = $markdown.ToString() -replace '\r?\n', "`r`n"
+    }
+    # Plan P52: the signed result of -CheckOnly names each request by the key PSU stores.
+    $index = @(foreach ($handoffRequest in $handoff) {
+            [ordered]@{
+                requestKey = (Get-SqlWizardRequestKey -Request $handoffRequest).Key
+                team       = [string]$handoffRequest.Team
+                step       = [string]$handoffRequest.Step
+                title      = [string]$handoffRequest.Title
+            }
+        })
+    [pscustomobject]@{
+        PSTypeName   = 'SqlWizard.RequestFile'
+        RelativePath = 'prerequisites/requests.json'
+        Content      = (ConvertTo-Json -InputObject $index -Depth 4) -replace '\r?\n', "`r`n"
     }
 
     foreach ($team in $teams) {

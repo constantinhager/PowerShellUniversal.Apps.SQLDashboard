@@ -342,7 +342,7 @@ function Show-SqlWizardAppProfileEditor {
                         New-UDRadio -Label 'Not set: an earlier layer decides, default Manual upload' -Value 'NotSet'
                         New-UDRadio -Label 'Manual upload: the run host signs the result of -CheckOnly; someone uploads it under Customer > Requests' -Value 'Manual'
                     }
-                    New-UDTypography -Text 'The direct channel, where PSU checks the AD steps itself, follows in the next slice.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                    New-UDTypography -Text 'The direct channel, where PSU checks the AD steps itself, follows in WP16 slice 3.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
                 }
                 New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 7 -Children {
                     New-UDDynamic -Id "signingKeys-$editorId" -Content {
@@ -354,11 +354,11 @@ function Show-SqlWizardAppProfileEditor {
                             Show-UDModal -Header { New-UDTypography -Text "New signing key for $($NewKey.ProfileName)" -Variant 'h6' } -Content {
                                 New-UDAlert -Severity 'warning' -Text 'Shown once. Store it now on each run host of this profile; PSU cannot show it again. Never send it by email or ticket.'
                                 New-UDTypography -Text "Key $($NewKey.KeyId), valid until $($NewKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd'))" -Variant 'subtitle2' -Sx @{ marginTop = '12px' }
-                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#f1f5f9'; border = '1px solid #cbd5e1'; borderRadius = '4px'; padding = '8px 10px'; wordBreak = 'break-all' } } -Content { $NewKey.Secret }
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#f1f5f9'; border = '1px solid #cbd5e1'; borderRadius = '4px'; padding = '8px 10px'; wordBreak = 'break-all' } } -Content { "$($NewKey.KeyId):$($NewKey.Secret)" }
                                 New-UDTypography -Text 'On the run host, as the user who runs the package:' -Variant 'subtitle2' -Sx @{ marginTop = '12px' }
-                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#0f172a'; color = '#e2e8f0'; borderRadius = '4px'; padding = '8px 10px'; whiteSpace = 'pre-wrap' } } -Content { "Set-Secret -Name SqlWizardResultKey -Secret '<the key above>'`n# the result names the key ID $($NewKey.KeyId); PSU finds the key by it" }
+                                New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#0f172a'; color = '#e2e8f0'; borderRadius = '4px'; padding = '8px 10px'; whiteSpace = 'pre-wrap' } } -Content { "Set-Secret -Name SqlWizardResultKey -Secret '<the key above>'`n# starts with the key ID $($NewKey.KeyId), which the signed result names" }
                             } -Footer {
-                                $copyText = $NewKey.Secret
+                                $copyText = "$($NewKey.KeyId):$($NewKey.Secret)"
                                 New-UDButton -Text 'Copy key' -Variant 'outlined' -OnClick { Set-UDClipboard -Data $copyText -ToastOnSuccess }
                                 New-UDButton -Text 'I stored it' -Variant 'contained' -OnClick { Hide-UDModal }
                             } -Persistent -FullWidth -MaxWidth 'md'

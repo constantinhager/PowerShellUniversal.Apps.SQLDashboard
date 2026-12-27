@@ -388,14 +388,14 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $definition.ExecutionModes.AD | Should -BeExactly 'Handoff'
         }
 
-        It 'Carries requests.md and the script of the AD team, covered by the manifest' {
+        It 'Carries requests.md, requests.json, and the script of the AD team, covered by the manifest' {
             $markdown = Get-Content -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'prerequisites/requests.md') -Raw
             $script = Get-Content -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'prerequisites/Request-AD.ps1') -Raw
 
             $markdown | Should -BeLike '*# Requests for Req, version 1*## AD team*Create the gMSA sqldev01$*- OU: OU=SQL,DC=contoso,DC=com*Step GmsaAccount, Handoff from the profile Environment Prod.*Register the SPNs on sqldev01$*- MSSQLSvc/Req-N1.contoso.com*'
             $script | Should -BeLike "#Requires -Modules ActiveDirectory*New-ADServiceAccount -Name 'sqldev01'*Set-ADObject*"
             $manifest = Get-Content -LiteralPath (Join-Path -Path $script:requestExtracted -ChildPath 'manifest.json') -Raw | ConvertFrom-Json
-            @($manifest.files | Where-Object -FilterScript { $_ -like 'prerequisites/*' }).Count | Should -Be 2
+            @($manifest.files | Where-Object -FilterScript { $_ -like 'prerequisites/*' }).Count | Should -Be 3
         }
 
         It 'Stores the requests of the AD team as Sent with the package, and again generates none twice (WP15)' {
