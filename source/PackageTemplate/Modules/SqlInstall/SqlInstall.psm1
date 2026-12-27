@@ -2530,7 +2530,7 @@ function Get-SqlInstallResultKey {
         $value = Get-Secret -Name $secretName -AsPlainText -ErrorAction Stop
     }
     catch {
-        Write-PSFMessage -Level Warning -Message "The vault has no secret $secretName, so the result is not signed and PSU refuses it. Store the key that PSU showed: Set-Secret -Name $secretName -Secret '<key ID>:<key>'." -Tag 'Prerequisite', 'Signature'
+        Write-PSFMessage -Level Warning -Message "The vault has no secret $secretName, so the result is not signed and PSU refuses it. Store the key that PSU showed (<key ID>:<key>): Set-Secret -Name $secretName -SecureStringSecret (Read-Host -Prompt Key -AsSecureString)." -Tag 'Prerequisite', 'Signature'
         return
     }
     $text = ([string]$value).Trim()
@@ -2546,7 +2546,7 @@ function Get-SqlInstallResultKey {
         $bytes = @()
     }
     if ($bytes.Count -ne 32) {
-        throw "The secret $secretName holds no signing key of PSU. Store the key that PSU showed: Set-Secret -Name $secretName -Secret '<key ID>:<key>'."
+        throw "The secret $secretName holds no signing key of PSU. Store the key that PSU showed (<key ID>:<key>): Set-Secret -Name $secretName -SecureStringSecret (Read-Host -Prompt Key -AsSecureString)."
     }
     [pscustomobject]@{
         PSTypeName = 'SqlInstall.ResultKey'

@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepted result sets Fulfilled requests `Verified` and open ones
   `CheckFailed`, also after `Attested` (the latest check wins), with the
   uploader in each timeline. Database migration 0016.
+- Administration guide, section **Run host**: installing SecretManagement
+  and SecretStore for the run account and storing the signing key with a
+  masked prompt, which the key dialog and the package messages now show.
 - Verification channel and signing keys (phase 2 WP16 slice 1): the profile
   editor gets the card **Verification**. A profile sets the channel
   Manual upload (later layers win; without one the channel is Manual), and
