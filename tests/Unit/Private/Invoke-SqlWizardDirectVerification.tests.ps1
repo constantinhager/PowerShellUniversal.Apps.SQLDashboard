@@ -79,13 +79,14 @@ Describe 'Invoke-SqlWizardDirectVerification' -Tag 'Unit' -Skip:(-not $IsWindows
         Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table VerificationRun | Should -Be 1
     }
 
-    It 'Sets CheckFailed for an open outcome, keeps the status on an error, and records the error' {
+    It 'Sets Checking for work not done yet, CheckFailed after Attested, keeps the status on an error, and records the error' {
         $failId = & $script:newRequest $script:version 'Missing SPN'
+        $attestedId = & $script:newRequest $script:version 'Marked done, still missing' 'Attested'
         $errorId = & $script:newRequest $script:version 'No AD'
         Mock -ModuleName $script:moduleName -CommandName Test-SqlWizardDirectCheck -ParameterFilter { $Check['samAccountName'] -eq 'missing$' } -MockWith { [pscustomobject]@{ Outcome = 'Open'; Message = 'The gMSA missing$ does not exist.' } }
         Mock -ModuleName $script:moduleName -CommandName Test-SqlWizardDirectCheck -ParameterFilter { $Check['samAccountName'] -eq 'noad$' } -MockWith { [pscustomobject]@{ Outcome = 'Error'; Message = 'AD could not be asked: no module.' } }
         Mock -ModuleName $script:moduleName -CommandName Test-SqlWizardDirectCheck -ParameterFilter { $Check['samAccountName'] -notin 'missing$', 'noad$' } -MockWith { [pscustomobject]@{ Outcome = 'Fulfilled'; Message = 'ok' } }
-        foreach ($pair in @(@($failId, 'missing$'), @($errorId, 'noad$'))) {
+        foreach ($pair in @(@($failId, 'missing$'), @($attestedId, 'missing$'), @($errorId, 'noad$'))) {
             InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.Admin; Id = $pair[0]; Name = $pair[1] } -ScriptBlock {
                 param ($Context, $Id, $Name)
                 $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
@@ -100,9 +101,11 @@ Describe 'Invoke-SqlWizardDirectVerification' -Tag 'Unit' -Skip:(-not $IsWindows
 
         $result = & $script:run $script:data.AdMember $script:version.DefinitionId
 
-        ($result.Results | Where-Object -Property RequestId -EQ $failId).To | Should -BeExactly 'CheckFailed'
-        (& $script:request $failId).Status | Should -BeExactly 'CheckFailed'
-        (& $script:request $failId).LastChange.Message | Should -BeExactly 'Check failed by the direct check of adteam1: The gMSA missing$ does not exist.'
+        ($result.Results | Where-Object -Property RequestId -EQ $failId).To | Should -BeExactly 'Checking'
+        (& $script:request $failId).Status | Should -BeExactly 'Checking'
+        (& $script:request $failId).LastChange.Message | Should -BeExactly 'Not done yet, checked by the direct check of adteam1: The gMSA missing$ does not exist.'
+        (& $script:request $attestedId).Status | Should -BeExactly 'CheckFailed'
+        (& $script:request $attestedId).LastChange.Message | Should -BeExactly 'Check failed by the direct check of adteam1: The gMSA missing$ does not exist.'
         (& $script:request $errorId).Status | Should -BeExactly 'Sent'
         $result.Errors | Should -Be @('AD could not be asked: no module.')
     }

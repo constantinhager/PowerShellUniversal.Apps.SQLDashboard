@@ -15,8 +15,10 @@ function Import-SqlWizardPrerequisiteResult {
         names is a request of that definition. A refused file changes
         nothing, and each check says why. An accepted file is stored with
         its nonce, and each request it names gets an event in its timeline:
-        Fulfilled sets Verified and Open sets CheckFailed, also after
-        Attested or Verified (P54, the latest check wins); a cancelled
+        Fulfilled sets Verified, also after Attested (P54, the latest check
+        wins). Open sets Checking while nobody has done the work yet
+        (Created, Sent, Checking) and CheckFailed after Attested, Verified,
+        or CheckFailed, where the work was reported done; a cancelled
         request, a request with a later check, and an outcome Error or
         NotChecked keep their status. The signature, not the uploader, is
         the proof, so the requests of every team the file names change.
@@ -330,7 +332,8 @@ function Import-SqlWizardPrerequisiteResult {
                     $target = 'Verified'
                 }
                 elseif ($outcome -ceq 'Open') {
-                    $target = 'CheckFailed'
+                    # Not done yet is no failure: CheckFailed only where the work was reported done (owner, 2026-12-27).
+                    $target = if ($row.Status -cin 'Created', 'Sent', 'Checking') { 'Checking' } else { 'CheckFailed' }
                 }
                 else {
                     $note = "$outcome, unchanged"
@@ -340,7 +343,7 @@ function Import-SqlWizardPrerequisiteResult {
                 if ($row.Status -cne 'Cancelled' -and -not $note.StartsWith('A later check')) {
                     $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ Id = $row.Id; Status = $newStatus; Checked = $collectedText; Now = $nowText } -CommandText 'UPDATE PrerequisiteRequest SET Status = $Status, LastCheckedAt = $Checked, UpdatedAt = $Now WHERE Id = $Id;'
                 }
-                $verb = switch ($target) { 'Verified' { 'Verified' } 'CheckFailed' { 'Check failed' } default { 'Checked' } }
+                $verb = switch ($target) { 'Verified' { 'Verified' } 'CheckFailed' { 'Check failed' } 'Checking' { 'Not done yet, checked' } default { 'Checked' } }
                 $message = "$verb by $source$(if ($note) { " ($note)" }): $(if ($observed) { $observed } else { $outcome })"
                 if ($message.Length -gt 1000) {
                     $message = $message.Substring(0, 997) + '...'

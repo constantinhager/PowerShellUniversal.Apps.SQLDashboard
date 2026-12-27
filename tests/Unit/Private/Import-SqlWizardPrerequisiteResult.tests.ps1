@@ -72,7 +72,7 @@ Describe 'Import-SqlWizardPrerequisiteResult' -Tag 'Unit' -Skip:(-not $IsWindows
         }
     }
 
-    It 'Accepts a signed result, sets Fulfilled Verified and Open CheckFailed for every team, and records it' {
+    It 'Accepts a signed result, sets Fulfilled Verified and an open request not done yet Checking for every team, and records it' {
         $gmsaId = & $script:newRequest $script:data.AdTeamId
         $ipId = & $script:newRequest $script:data.NetworkTeamId 'Sent' 'Reserve the IP address'
         $before = Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table CheckResult
@@ -84,12 +84,13 @@ Describe 'Import-SqlWizardPrerequisiteResult' -Tag 'Unit' -Skip:(-not $IsWindows
         $result.KeyId | Should -BeExactly $script:signing.KeyId
         $result.ProfileName | Should -BeExactly 'Environment Prod'
         ($result.Changes | Where-Object -Property RequestId -EQ $gmsaId).To | Should -BeExactly 'Verified'
-        ($result.Changes | Where-Object -Property RequestId -EQ $ipId).To | Should -BeExactly 'CheckFailed'
+        ($result.Changes | Where-Object -Property RequestId -EQ $ipId).To | Should -BeExactly 'Checking'
         Get-SqlWizardTestRowCount -DatabasePath $script:data.DatabasePath -Table CheckResult | Should -Be ($before + 1)
         $gmsa = & $script:request $gmsaId
         $gmsa.Status | Should -BeExactly 'Verified'
         $gmsa.LastChange.Message | Should -BeLike 'Verified by the result of LAB\sqlinstall on RUN1*uploaded by adteam1*'
-        (& $script:request $ipId).Status | Should -BeExactly 'CheckFailed'
+        (& $script:request $ipId).Status | Should -BeExactly 'Checking'
+        (& $script:request $ipId).LastChange.Message | Should -BeLike 'Not done yet, checked by the result of*'
     }
 
     It 'Refuses the same file a second time and changes nothing' {

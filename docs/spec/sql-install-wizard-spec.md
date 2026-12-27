@@ -900,8 +900,10 @@ minutes, read-only, as the PSU service account, and over LDAP without the
 `ActiveDirectory` module, whether the open and attested
 requests of the built-in steps are fulfilled: the gMSA exists and every
 node may retrieve its password, and the account holds every SPN that no
-other account holds. A fulfilled request turns `Verified`, an open one
-`CheckFailed` (the latest check wins), and the change enters the request's
+other account holds. A fulfilled request turns `Verified` (the latest check
+wins). Work not done yet is no failure: a request in `Created`, `Sent`, or
+`Checking` turns `Checking`, and only a request reported done (`Attested`)
+or already `CheckFailed` turns `CheckFailed`. A change enters the request's
 timeline as `Direct check`; when AD cannot be asked, the status stays and
 step 10 shows the error. **Test AD query** on the card, shown once Direct is
 saved, asks the domain of the profile's setting `domain` (or the PSU host's
@@ -1325,8 +1327,10 @@ How each channel works:
   nonce not seen before; collected within the last 24 hours; and requests
   of that definition. An accepted result is kept with its nonce. Each
   request it names gets an event with the run host, the key, and the
-  uploader: Fulfilled sets `Verified` and Open sets `CheckFailed`, also
-  after `Attested` or `Verified` (P54); a cancelled request, a request with
+  uploader: Fulfilled sets `Verified`, also after `Attested` (P54); Open
+  sets `Checking` while nobody reported the work done (`Created`, `Sent`,
+  `Checking`) and `CheckFailed` after `Attested`, `Verified`, or
+  `CheckFailed`; a cancelled request, a request with
   a later check, and an outcome Error or NotChecked keep their status.
 
 Result payload and signature rules:
@@ -1402,7 +1406,7 @@ stateDiagram-v2
     TicketOpen --> Checking: ticket resolved, Mark done, or schedule
     Sent --> Checking: Mark done or schedule
     Checking --> Verified: signed check result passes
-    Checking --> CheckFailed: check fails
+    Attested --> CheckFailed: check fails after Mark done
     Checking --> Attested: Mark done, manual channel, no result yet
     Attested --> Verified: signed result arrives
     CheckFailed --> TicketOpen: ticket reopened, owner team notified

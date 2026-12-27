@@ -9,8 +9,10 @@ function Invoke-SqlWizardDirectVerification {
         (the built-in steps GmsaAccount and Spn), and belong to a version
         whose profiles set the channel Direct (Get-SqlWizardVerificationProfile).
         Each is checked with Test-SqlWizardDirectCheck: Fulfilled sets
-        Verified and Open sets CheckFailed (P54, the latest check wins);
-        an Error keeps the status. A status change gets an event in the
+        Verified (P54, the latest check wins). Open sets Checking while
+        nobody has done the work yet (Created, Sent, Checking) and
+        CheckFailed after Attested or CheckFailed, where the work was
+        reported done; an Error keeps the status. A status change gets an event in the
         request's timeline; every checked request gets its LastCheckedAt.
         Each run is recorded in VerificationRun. Checks no permission: the
         PSU schedule runs it for all definitions, and the app's Re-run
@@ -80,7 +82,12 @@ ORDER BY DefinitionId, TeamName, CreatedAt;
     $results = [System.Collections.Generic.List[object]]::new()
     foreach ($row in $direct) {
         $check = Test-SqlWizardDirectCheck -Check (ConvertFrom-Json -InputObject $row.CheckData -AsHashtable)
-        $target = switch ($check.Outcome) { 'Fulfilled' { 'Verified' } 'Open' { 'CheckFailed' } default { $null } }
+        # Not done yet is no failure: CheckFailed only where the work was reported done (owner, 2026-12-27).
+        $target = switch ($check.Outcome) {
+            'Fulfilled' { 'Verified' }
+            'Open' { if ($row.Status -cin 'Created', 'Sent', 'Checking') { 'Checking' } else { 'CheckFailed' } }
+            default { $null }
+        }
         $results.Add([pscustomobject]@{
                 PSTypeName = 'SqlWizard.DirectVerificationResult'
                 RequestId  = [string]$row.Id
@@ -108,7 +115,7 @@ ORDER BY DefinitionId, TeamName, CreatedAt;
             foreach ($item in $results) {
                 $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ Id = $item.RequestId; Status = $item.To; Now = $finishedAt.ToString('o') } -CommandText 'UPDATE PrerequisiteRequest SET Status = $Status, LastCheckedAt = $Now, UpdatedAt = CASE WHEN Status = $Status THEN UpdatedAt ELSE $Now END WHERE Id = $Id;'
                 if ($item.Changed) {
-                    $verb = if ($item.To -ceq 'Verified') { 'Verified' } else { 'Check failed' }
+                    $verb = switch ($item.To) { 'Verified' { 'Verified' } 'Checking' { 'Not done yet, checked' } default { 'Check failed' } }
                     $null = Invoke-SqlWizardQuery -Connection $connection -Transaction $transaction -As NonQuery -Parameter @{ EventId = [guid]::NewGuid().ToString(); Id = $item.RequestId; Now = $finishedAt.ToString('o'); Source = 'Direct check'; Status = $item.To; Message = "$verb by the direct check of $source`: $($item.Message)" } -CommandText 'INSERT INTO RequestEvent (Id, RequestId, At, Source, Status, Message) VALUES ($EventId, $Id, $Now, $Source, $Status, $Message);'
                 }
             }

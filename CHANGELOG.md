@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SQL Install Wizard direct verification` runs
   `Invoke-SqlWizardScheduledVerification` every 15 minutes and asks AD,
   read-only and as the PSU service account, whether each open or attested
-  gMSA and SPN request is fulfilled: it sets `Verified` or `CheckFailed`
-  (the latest check wins), adds the change to the request's timeline, and
+  gMSA and SPN request is fulfilled: it sets `Verified`, `Checking` while
+  the work is not done yet, or `CheckFailed` when a request marked done
+  (`Attested`) fails the check (the latest check wins), adds the change to the request's timeline, and
   records each run. Requests of custom steps still need the run host's
   signed result, so a profile with Direct also owns signing keys. The card
   Verification of the profile has **Test AD query**; step 10 shows the
@@ -40,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uploader sees, a new nonce, an age under 24 hours, and requests of that
   definition; otherwise it changes nothing and lists the checks. An
   accepted result sets Fulfilled requests `Verified` and open ones
-  `CheckFailed`, also after `Attested` (the latest check wins), with the
+  `CheckFailed`, also after `Attested` (the latest check wins; since slice 3
+  an open request nobody reported done turns `Checking` instead), with the
   uploader in each timeline. Database migration 0016.
 - Administration guide, section **Run host**: installing SecretManagement
   and SecretStore for the run account and storing the signing key with a
