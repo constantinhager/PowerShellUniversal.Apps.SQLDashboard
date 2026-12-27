@@ -25,6 +25,7 @@ BeforeAll {
         'New-UDTextbox'      = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value, $Sx, $Style) }
         'New-UDAutocomplete' = { param ($Id, $Variant, $Options, [switch]$FullWidth, [switch]$Disabled, $Value) }
         'New-UDAlert'        = { param ($Severity, $Text) }
+        'New-UDDynamic'      = { param ($Id, $Content) }
     }
     $script:mocks = [ordered]@{
         'New-UDCard'         = { & $Content }
@@ -44,6 +45,7 @@ BeforeAll {
         'New-UDTextbox'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Textbox'; Id = $Id; Value = $Value; Disabled = [bool]$Disabled }) }
         'New-UDAutocomplete' = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Autocomplete'; Id = $Id; Value = $Value; Options = @($Options); Disabled = [bool]$Disabled }) }
         'New-UDAlert'        = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Alert'; Text = $Text }) }
+        'New-UDDynamic'      = { $global:SqlWizardTestControls.Add([pscustomobject]@{ Control = 'Dynamic'; Name = $Id }) }
     }
     $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
@@ -107,9 +109,11 @@ Describe 'Show-SqlWizardAppProfileEditor' -Tag 'Unit' {
     It 'Draws one card per wizard step with an input for each field' {
         Show-SqlWizardAppProfileEditor -Editor (New-TestEditor -CanEdit $true) -BackUrl '/profiles'
 
-        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDCard -Times 5 -Exactly
+        Should -Invoke -ModuleName $script:moduleName -CommandName New-UDCard -Times 6 -Exactly
         $ids = @($global:SqlWizardTestControls | Where-Object -Property Id).Id
-        $ids | Should -Be @('profileSetting-edition', 'profileSetting-tcpPort', 'profileSetting-registerSpn', 'profileSetting-openFirewall', 'profileSetting-optionalTools')
+        $ids | Should -Be @('profileSetting-edition', 'profileSetting-tcpPort', 'profileSetting-registerSpn', 'profileSetting-openFirewall', 'profileSetting-optionalTools', 'profileChannel')
+        ($global:SqlWizardTestControls | Where-Object -Property Id -EQ 'profileChannel').Value | Should -BeExactly 'NotSet'
+        ($global:SqlWizardTestControls | Where-Object -Property Control -EQ 'Dynamic').Name | Should -BeLike 'signingKeys-*'
     }
 
     It 'Draws one mode per owner team of a profile, Not set where the profile sets none, and SQL fixed at Execute' {

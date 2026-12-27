@@ -17,7 +17,9 @@ function Get-SqlWizardOwnerTeamRequest {
         doubled, so a template puts them inside single-quoted strings. A
         step in the mode Verify gives an entry without request, which says
         what the run checks. Steps of the team SQL and steps in Execute
-        give nothing.
+        give nothing. A request of a built-in step carries Check, what the
+        direct channel asks AD (WP16 slice 3): the gMSA and the node
+        accounts allowed to retrieve its password, or the account and its SPNs.
 
     .PARAMETER Choice
         Step choices from Get-SqlWizardStepChoice; built-in steps and the
@@ -60,7 +62,7 @@ function Get-SqlWizardOwnerTeamRequest {
     }
     $quote = { param ([string]$Text) "'" + ($Text -replace "'", "''") + "'" }
     $newRequest = {
-        param ([object]$Step, [string]$Title, [string[]]$Detail, [string]$Script)
+        param ([object]$Step, [string]$Title, [string[]]$Detail, [string]$Script, [System.Collections.IDictionary]$Check)
         [pscustomobject]@{
             PSTypeName = 'SqlWizard.OwnerTeamRequest'
             Team       = [string]$Step.OwnerTeam
@@ -70,6 +72,7 @@ function Get-SqlWizardOwnerTeamRequest {
             Title      = $Title
             Details    = [string[]]@($Detail | Where-Object -FilterScript { $_ })
             Script     = if ($Step.Mode -ceq 'Handoff') { $Script } else { $null }
+            Check      = $Check
         }
     }
     $nodeAccounts = [string[]]@($configurations | ForEach-Object -Process { "$($_.ComputerName)`$" })
@@ -111,7 +114,7 @@ function Get-SqlWizardOwnerTeamRequest {
                     '    }'
                     '}'
                 ) -join "`n"
-                & $newRequest $step "Create the gMSA $samAccountName" @("OU: $ou", "DNS host name: $baseName.$domain", "Allowed to retrieve the password: $($nodeAccounts -join ', ')", 'If it exists already, only add the nodes that are missing.') $script
+                & $newRequest $step "Create the gMSA $samAccountName" @("OU: $ou", "DNS host name: $baseName.$domain", "Allowed to retrieve the password: $($nodeAccounts -join ', ')", 'If it exists already, only add the nodes that are missing.') $script ([ordered]@{ kind = 'Gmsa'; domain = $domain; samAccountName = $samAccountName; allowed = $nodeAccounts })
             }
             continue
         }
@@ -150,7 +153,7 @@ function Get-SqlWizardOwnerTeamRequest {
                     '    }'
                     '}'
                 ) -join "`n"
-                & $newRequest $step "Register the SPNs on $accountName" $spns $script
+                & $newRequest $step "Register the SPNs on $accountName" $spns $script ([ordered]@{ kind = 'Spn'; domain = $domain; account = $accountName; spns = $spns })
             }
             continue
         }

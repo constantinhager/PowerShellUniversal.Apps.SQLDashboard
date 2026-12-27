@@ -47,6 +47,10 @@ function Set-SqlWizardAppProfileSetting {
         Get-SqlWizardAppProfileEditorMode reads them (phase 2 plan P43); they
         replace the stored ones. The baseline has none.
 
+    .PARAMETER VerificationChannel
+        The verification channel a profile sets (phase 2 plan P51): Manual,
+        Direct, or empty for not set. The baseline has none.
+
     .EXAMPLE
         Set-SqlWizardAppProfileSetting -Kind Profile -Id $profile.Id -Name 'maxDop' -Value '8'
 
@@ -94,10 +98,19 @@ function Set-SqlWizardAppProfileSetting {
         [Parameter()]
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]
-        $ExecutionMode
+        $ExecutionMode,
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [ValidateSet('', 'Manual', 'Direct')]
+        [string]
+        $VerificationChannel
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
+    if ($Kind -eq 'Baseline' -and $PSBoundParameters.ContainsKey('VerificationChannel')) {
+        throw [System.ArgumentException]::new('The baseline has no verification channel: a customer profile sets it, and without one the channel is Manual upload.')
+    }
     if ($Kind -eq 'Baseline' -and $PSBoundParameters.ContainsKey('ExecutionMode')) {
         throw [System.ArgumentException]::new('The baseline has no execution modes: owner teams belong to a customer, and the baseline runs every step as Execute.')
     }
@@ -162,6 +175,9 @@ function Set-SqlWizardAppProfileSetting {
     }
     if ($PSBoundParameters.ContainsKey('ExecutionMode')) {
         $write['ExecutionMode'] = $ExecutionMode
+    }
+    if ($PSBoundParameters.ContainsKey('VerificationChannel')) {
+        $write['VerificationChannel'] = $VerificationChannel
     }
     if ($Kind -eq 'Baseline') {
         Set-SqlWizardBaselineProfile @write

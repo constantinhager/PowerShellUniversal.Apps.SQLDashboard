@@ -8,6 +8,7 @@ $script:PackageRoot = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRo
 # Run-host settings; a run host administrator overrides them with Set-PSFConfig and Register-PSFConfig.
 # What is installed comes only from the package data, never from these settings.
 Set-PSFConfig -Module 'SqlInstall' -Name 'RunRoot' -Value (Join-Path -Path ([System.Environment]::GetFolderPath('CommonApplicationData')) -ChildPath 'SqlInstallWizard\runs') -Initialize -Validation 'string' -Description 'Folder below which each package run keeps its logs, checkpoints, and test results.'
+Set-PSFConfig -Module 'SqlInstall' -Name 'ResultKeySecret' -Value 'SqlWizardResultKey' -Initialize -Validation 'string' -Description 'SecretManagement secret that holds the key PSU showed for the profile of this run host; -CheckOnly signs its result with it.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'ThrottleLimit' -Value 8 -Initialize -Validation 'integerpositive' -Description 'Number of nodes that install at the same time.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'Restart.TimeoutSeconds' -Value 1800 -Initialize -Validation 'integerpositive' -Description 'Seconds to wait for a node to answer over WinRM after a restart.'
 Set-PSFConfig -Module 'SqlInstall' -Name 'Node.MediaRoot' -Value 'C:\SqlInstallWizard\Media' -Initialize -Validation 'string' -Description 'Folder on each node that receives the copied setup and update media.'
@@ -2497,8 +2498,174 @@ function Invoke-SqlInstallValidation {
     }
 }
 
-function Invoke-SqlInstall {
+function Get-SqlInstallResultKey {
     <#
+    .SYNOPSIS
+        Reads the key that signs check results from the run host's vault.
+
+    .DESCRIPTION
+        Phase 2 WP16 (spec V2): the run host keeps the signing key of its
+        profile in the SecretManagement secret named by the setting
+        SqlInstall.ResultKeySecret (default SqlWizardResultKey), as PSU
+        shows it once: '<key ID>:<key>', for example 'k-7C2E91:...'. A value
+        without the key ID is taken as the key alone. Returns nothing when
+        SecretManagement or the secret is missing, so the result is written
+        unsigned and PSU refuses it with that reason.
+
+    .EXAMPLE
+        Get-SqlInstallResultKey
+
+        Returns KeyId, Key (the bytes), and SecretName, or nothing.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param ()
+
+    $secretName = [string](Get-PSFConfigValue -FullName 'SqlInstall.ResultKeySecret')
+    if (-not (Get-Command -Name 'Get-Secret' -ErrorAction SilentlyContinue)) {
+        Write-PSFMessage -Level Warning -Message "Microsoft.PowerShell.SecretManagement is not available, so the result is not signed and PSU refuses it. Install it and store the key of the profile as the secret $secretName." -Tag 'Prerequisite', 'Signature'
+        return
+    }
+    try {
+        $value = Get-Secret -Name $secretName -AsPlainText -ErrorAction Stop
+    }
+    catch {
+        Write-PSFMessage -Level Warning -Message "The vault has no secret $secretName, so the result is not signed and PSU refuses it. Store the key that PSU showed (<key ID>:<key>): Set-Secret -Name $secretName -SecureStringSecret (Read-Host -Prompt Key -AsSecureString)." -Tag 'Prerequisite', 'Signature'
+        return
+    }
+    $text = ([string]$value).Trim()
+    $keyId = ''
+    if ($text -match '^(k-[0-9A-Fa-f]{6}):(.+)$') {
+        $keyId = 'k-' + $Matches[1].Substring(2).ToUpperInvariant()
+        $text = $Matches[2].Trim()
+    }
+    try {
+        $bytes = [System.Convert]::FromBase64String($text)
+    }
+    catch {
+        $bytes = @()
+    }
+    if ($bytes.Count -ne 32) {
+        throw "The secret $secretName holds no signing key of PSU. Store the key that PSU showed (<key ID>:<key>): Set-Secret -Name $secretName -SecureStringSecret (Read-Host -Prompt Key -AsSecureString)."
+    }
+    [pscustomobject]@{
+        PSTypeName = 'SqlInstall.ResultKey'
+        KeyId      = $keyId
+        Key        = [byte[]]$bytes
+        SecretName = $secretName
+    }
+}
+
+function ConvertTo-SqlInstallCheckResult {
+    <#
+    .SYNOPSIS
+        Builds the signed result file of -CheckOnly.
+
+    .DESCRIPTION
+        Phase 2 WP16 (spec V1 to V4, plan P52): the body names the
+        definition, version, content hash, when and by whom the result was
+        collected, a nonce, and per owner team request of the package its
+        request key, team, step, outcome (Fulfilled, Open, Error, or
+        NotChecked), and the state each node reported: names and states,
+        never a secret. The signature is HMAC-SHA256 over the exact text of
+        the body, so PSU checks the bytes it receives. Without a key the
+        file is written unsigned.
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Prerequisite
+        Results of Invoke-SqlInstallPrerequisite.
+
+    .PARAMETER Request
+        Entries of prerequisites/requests.json: requestKey, team, step, and title.
+
+    .PARAMETER ResultKey
+        Key from Get-SqlInstallResultKey; the file is unsigned without one.
+
+    .EXAMPLE
+        ConvertTo-SqlInstallCheckResult -Package $package -Prerequisite $prerequisites -Request $requests -ResultKey (Get-SqlInstallResultKey)
+
+        Returns Text, Signed, KeyId, and Nonce.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]
+        $Prerequisite,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]
+        $Request,
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Object]
+        $ResultKey
+    )
+
+    $rows = @($Prerequisite | Where-Object -FilterScript { $null -ne $_ })
+    $openCount = @($rows | Where-Object -FilterScript { $_.Status -ceq 'Open' }).Count
+    $errorCount = @($rows | Where-Object -FilterScript { $_.Status -ceq 'Error' }).Count
+    $nonce = [guid]::NewGuid().ToString()
+    $requestResults = @(foreach ($entry in @($Request | Where-Object -FilterScript { $null -ne $_ })) {
+            $matching = @($rows | Where-Object -FilterScript { $_.Step -ceq [string]$entry.step -and [string]$_.OwnerTeam -ieq [string]$entry.team })
+            $outcome = if ($matching.Count -eq 0) { 'NotChecked' }
+            elseif (@($matching | Where-Object -FilterScript { $_.Status -ceq 'Error' }).Count -gt 0) { 'Error' }
+            elseif (@($matching | Where-Object -FilterScript { $_.Status -ceq 'Open' }).Count -gt 0) { 'Open' }
+            else { 'Fulfilled' }
+            [ordered]@{
+                requestKey = [string]$entry.requestKey
+                team       = [string]$entry.team
+                step       = [string]$entry.step
+                title      = [string]$entry.title
+                outcome    = $outcome
+                observed   = @($matching | ForEach-Object -Process { [ordered]@{ computerName = [string]$_.ComputerName; status = [string]$_.Status; message = [string]$_.Message } })
+            }
+        })
+    $body = [ordered]@{
+        definitionName = [string]$Package.Definition['DefinitionName']
+        version        = [int]$Package.Definition['Version']
+        contentHash    = [string]$Package.ContentHash
+        collectedAt    = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+        collector      = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName) on $([System.Environment]::MachineName)"
+        nonce          = $nonce
+        keyId          = if ($ResultKey) { [string]$ResultKey.KeyId } else { '' }
+        status         = if ($errorCount -gt 0) { 'Error' } elseif ($openCount -gt 0) { 'Open' } else { 'Fulfilled' }
+        requests       = $requestResults
+        results        = @($rows | ForEach-Object -Process { [ordered]@{ computerName = $_.ComputerName; step = $_.Step; ownerTeam = $_.OwnerTeam; mode = $_.Mode; status = $_.Status; message = $_.Message } })
+    }
+    # The body is signed as it stands in the file, indented below the field body.
+    $bodyText = ((ConvertTo-Json -InputObject $body -Depth 8) -split '\r?\n') -join "`n  "
+    $signature = ''
+    if ($ResultKey) {
+        $hmac = [System.Security.Cryptography.HMACSHA256]::new([byte[]]$ResultKey.Key)
+        try {
+            $signature = 'HMACSHA256:' + [System.Convert]::ToHexString($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($bodyText))).ToLowerInvariant()
+        }
+        finally {
+            $hmac.Dispose()
+        }
+    }
+    $text = "{`n  `"format`": `"SqlWizardCheckResult/1`",`n  `"signature`": $(ConvertTo-Json -InputObject $signature),`n  `"body`": $bodyText`n}`n"
+    [pscustomobject]@{
+        PSTypeName = 'SqlInstall.CheckResult'
+        Text       = $text
+        Signed     = [bool]$signature
+        KeyId      = [string]$body['keyId']
+        Nonce      = $nonce
+        Status     = [string]$body['status']
+    }
+}
+
+function Invoke-SqlInstall {    <#
     .SYNOPSIS
         Installs SQL Server on every node of an extracted package.
 
@@ -2518,7 +2685,8 @@ function Invoke-SqlInstall {
         node (plan P21, P45). While one is open the run changes nothing and
         returns Waiting with the open requests; with -WhatIf the preview
         goes on. -CheckOnly runs only the stage and writes its result to
-        results\prerequisites-<run id>.json below RunRoot.
+        results\prerequisites-<run id>.json below RunRoot, signed with the key
+        of the setting SqlInstall.ResultKeySecret (ConvertTo-SqlInstallCheckResult).
 
     .PARAMETER PackagePath
         Folder of the extracted package.
@@ -2621,15 +2789,17 @@ function Invoke-SqlInstall {
         if ($CheckOnly) {
             $prerequisiteResultPath = Join-Path -Path $RunRoot -ChildPath "results\prerequisites-$runId.json"
             $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($prerequisiteResultPath))
-            $resultData = [ordered]@{
-                definitionName = [string]$package.Definition['DefinitionName']
-                version        = [int]$package.Definition['Version']
-                contentHash    = $package.ContentHash
-                checkedAt      = [datetime]::UtcNow.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture)
-                status         = if ($errorCount -gt 0) { 'Error' } elseif ($openCount -gt 0) { 'Open' } else { 'Fulfilled' }
-                results        = @($prerequisites | ForEach-Object -Process { [ordered]@{ computerName = $_.ComputerName; step = $_.Step; ownerTeam = $_.OwnerTeam; mode = $_.Mode; status = $_.Status; message = $_.Message } })
+            # Plan P52: the package names its requests by key; prerequisites/requests.json lists them.
+            $requestIndexPath = Join-Path -Path $PackagePath -ChildPath 'prerequisites\requests.json'
+            $requestIndex = @(if (Test-Path -LiteralPath $requestIndexPath -PathType Leaf) { Get-Content -LiteralPath $requestIndexPath -Raw | ConvertFrom-Json })
+            $checkResult = ConvertTo-SqlInstallCheckResult -Package $package -Prerequisite $prerequisites -Request $requestIndex -ResultKey (Get-SqlInstallResultKey)
+            [System.IO.File]::WriteAllText($prerequisiteResultPath, $checkResult.Text, [System.Text.UTF8Encoding]::new($false))
+            if ($checkResult.Signed) {
+                Write-PSFMessage -Level Host -Message "Result signed$(if ($checkResult.KeyId) { " with key $($checkResult.KeyId)" }). Wrote $prerequisiteResultPath. Upload it under Customer > Requests > Upload result within 24 hours." -Tag 'Prerequisite', 'Signature'
             }
-            Set-Content -LiteralPath $prerequisiteResultPath -Value (ConvertTo-Json -InputObject $resultData -Depth 5) -Encoding utf8NoBOM -WhatIf:$false
+            else {
+                Write-PSFMessage -Level Warning -Message "Wrote $prerequisiteResultPath unsigned; PSU refuses it until the run host holds the key of its profile." -Tag 'Prerequisite', 'Signature'
+            }
         }
         if ($errorCount -gt 0 -and -not $preview) {
             throw "The prerequisites stage could not check $errorCount step(s); nothing changed. See the lines above."

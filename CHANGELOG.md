@@ -15,6 +15,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The direct verification channel (phase 2 WP16 slice 3): a profile can
+  set the channel **Direct**. The PSU schedule
+  `SQL Install Wizard direct verification` runs
+  `Invoke-SqlWizardScheduledVerification` every 15 minutes and asks AD,
+  read-only and as the PSU service account, whether each open or attested
+  gMSA and SPN request is fulfilled: it sets `Verified`, `Checking` while
+  the work is not done yet, or `CheckFailed` when a request marked done
+  (`Attested`) fails the check (the latest check wins), adds the change to the request's timeline, and
+  records each run. Requests of custom steps still need the run host's
+  signed result, so a profile with Direct also owns signing keys. The card
+  Verification of the profile has **Test AD query**; step 10 shows the
+  channel, the last and the next check, and **Re-run verification**. The
+  direct channel reads AD over LDAP (System.DirectoryServices) and needs no
+  ActiveDirectory module, whose web service client the PSU host cannot load.
+- Signed check results and **Upload result** (phase 2 WP16 slice 2):
+  `Install-SqlServer.ps1 -CheckOnly` signs its result file with the key in
+  the run host's secret `SqlWizardResultKey` (setting
+  `SqlInstall.ResultKeySecret`); the key dialog now shows the key as
+  `<key ID>:<key>`. The package carries `prerequisites/requests.json`, so the
+  result names each request by its key. **Upload result** on Customer >
+  Requests accepts the file only with a valid signature of a key of the
+  profile that sets the manual channel, a key that is neither expired nor
+  revoked, the content hash of a generated package whose requests the
+  uploader sees, a new nonce, an age under 24 hours, and requests of that
+  definition; otherwise it changes nothing and lists the checks. An
+  accepted result sets Fulfilled requests `Verified` and open ones
+  `CheckFailed`, also after `Attested` (the latest check wins; since slice 3
+  an open request nobody reported done turns `Checking` instead), with the
+  uploader in each timeline. Database migration 0016.
+- Administration guide, section **Run host**: installing SecretManagement
+  and SecretStore for the run account and storing the signing key with a
+  masked prompt, which the key dialog and the package messages now show.
+- Verification channel and signing keys (phase 2 WP16 slice 1): the profile
+  editor gets the card **Verification**. A profile sets the channel
+  Manual upload (later layers win; without one the channel is Manual), and
+  the profile that sets it owns the signing keys of its run hosts. **+ Key**
+  and **Rotate** create a key that is shown once and kept in PSU's secret
+  vault (setting `SqlInstallWizard.SigningKey.Vault`, default `Database`); a rotated key stays
+  accepted for 7 days, **Revoke** refuses a key at once and removes its
+  secret. Each key shows when it was created and expires, with the days
+  left; from 14 days before the expiry the card and the start page warn.
+  Database migration 0015.
 - Owner team roles (phase 2 WP15 slice 1): the card **Owner teams** on
   Customer > Profiles sets each team's identity group, which creates the
   PSU role `<Customer>-OwnerTeam-<Team>`; renaming the team moves the role,

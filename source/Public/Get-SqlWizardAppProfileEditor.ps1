@@ -61,6 +61,7 @@ function Get-SqlWizardAppProfileEditor {
         $customerId = ''
         $ownerTeams = @()
         $executionModes = @{}
+        $verificationChannel = ''
     }
     else {
         if ([string]::IsNullOrWhiteSpace($Id)) {
@@ -80,6 +81,7 @@ function Get-SqlWizardAppProfileEditor {
         $canEdit = [bool]$customer.CanAdminister
         $ownerTeams = @(Get-SqlWizardOwnerTeam -Context $context -CustomerId $customerId | ForEach-Object -Process { [string]$_.Name })
         $executionModes = if ($target.ExecutionModes -is [System.Collections.IDictionary]) { $target.ExecutionModes } else { @{} }
+        $verificationChannel = [string]$target.VerificationChannel
     }
 
     # The stored rules by setting and type, so each field shows its own (plan P34).
@@ -150,5 +152,6 @@ function Get-SqlWizardAppProfileEditor {
         Fields         = @($fields)
         OwnerTeams     = [string[]]$ownerTeams
         ExecutionModes = $executionModes
+        VerificationChannel = $verificationChannel
     }
 }

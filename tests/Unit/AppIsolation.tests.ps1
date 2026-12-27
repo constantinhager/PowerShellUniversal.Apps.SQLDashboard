@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -78,6 +78,12 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         $teamId = (New-SqlWizardAppOwnerTeam -CustomerId $script:data.ContosoId -Name 'AD' -Confirm:$false).Id
         # An open request of Contoso's AD team (WP15), which only Contoso's roles and the team see.
         $requestId = New-SqlWizardTestRequest -Context $script:data.Admin -CustomerId $script:data.ContosoId -OwnerTeamId $teamId -Status 'Sent'
+        # Prod sets the manual channel and owns a signing key (WP16), which only Contoso's Admin role changes.
+        $keyId = InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; ProfileId = $profileId } -ScriptBlock {
+            param ($Data, $ProfileId)
+            $null = Set-SqlWizardProfile -Context $Data.Admin -Id $ProfileId -VerificationChannel Manual -Confirm:$false
+            (New-SqlWizardSigningKey -Context $Data.Admin -ProfileId $ProfileId -StoreSecret { } -Confirm:$false).KeyId
+        }
 
         $script:ids = @{
             CustomerId   = $script:data.ContosoId
@@ -87,9 +93,11 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             EmptyLayerId = $emptyLayerId
             TeamId       = $teamId
             RequestId    = $requestId
+            KeyId        = $keyId
         }
         $script:unknownIds = @{
             RequestId    = [guid]::NewGuid().ToString()
+            KeyId        = 'k-000000'
             CustomerId   = [guid]::NewGuid().ToString()
             DefinitionId = [guid]::NewGuid().ToString()
             ProfileId    = [guid]::NewGuid().ToString()
@@ -119,12 +127,17 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Rename-SqlWizardAppOwnerTeam'    = { param ($Ids) Rename-SqlWizardAppOwnerTeam -Id $Ids.TeamId -Name 'Intruder' -Confirm:$false }
             'Remove-SqlWizardAppOwnerTeam'    = { param ($Ids) Remove-SqlWizardAppOwnerTeam -Id $Ids.TeamId -Confirm:$false }
             'Set-SqlWizardAppOwnerTeamGroup'  = { param ($Ids) Set-SqlWizardAppOwnerTeamGroup -Id $Ids.TeamId -IdentityGroup 'BUILTIN\Users' -Confirm:$false }
+            'New-SqlWizardAppSigningKey'      = { param ($Ids) New-SqlWizardAppSigningKey -ProfileId $Ids.ProfileId -Rotate -Confirm:$false }
+            'Revoke-SqlWizardAppSigningKey'   = { param ($Ids) Revoke-SqlWizardAppSigningKey -KeyId $Ids.KeyId -Confirm:$false }
+            'Test-SqlWizardAppDirectChannel'  = { param ($Ids) Test-SqlWizardAppDirectChannel -ProfileId $Ids.ProfileId }
         }
 
         # Commands that read or change customer data, with a call that takes the IDs to use.
         $script:readCommands = [ordered]@{
             'Get-SqlWizardAppDraft'   = { param ($Ids) Get-SqlWizardAppDraft -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppReview'  = { param ($Ids) Get-SqlWizardAppReview -DefinitionId $Ids.DefinitionId }
+            'Get-SqlWizardAppVerification'    = { param ($Ids) Get-SqlWizardAppVerification -DefinitionId $Ids.DefinitionId }
+            'Invoke-SqlWizardAppVerification' = { param ($Ids) Invoke-SqlWizardAppVerification -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppStepChoice' = { param ($Ids) Get-SqlWizardAppStepChoice -DefinitionId $Ids.DefinitionId }
             'Get-SqlWizardAppPackage' = { param ($Ids) Get-SqlWizardAppPackage -DefinitionId $Ids.DefinitionId -IncludeContent }
         }
@@ -181,7 +194,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam') + @($script:requestCommands.Keys) + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey', 'Import-SqlWizardAppPrerequisiteResult') + @($script:requestCommands.Keys) + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -202,6 +215,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             Get-SqlWizardAppProfileLayer | Should -BeNullOrEmpty
             Get-SqlWizardAppProfileLayer -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
             Get-SqlWizardAppOwnerTeam -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+            Get-SqlWizardAppSigningKey -ProfileId $script:ids.ProfileId | Should -BeNullOrEmpty
         }
 
         It 'Sees no Contoso request and cannot mark one done or download its script' {
@@ -215,6 +229,12 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
                 $unknownError = { & $script:requestCommands[$command] $script:unknownIds } | Should -Throw -PassThru
                 { & $script:requestCommands[$command] $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType()
             }
+            # WP16: a result file of a Contoso package is refused like one of an unknown package.
+            $entry = @{ requestKey = $script:ids.RequestId; team = 'AD'; step = 'GmsaAccount'; title = 'gMSA'; outcome = 'Fulfilled' }
+            $contosoResult = Import-SqlWizardAppPrerequisiteResult -Content (New-SqlWizardTestCheckResult -DefinitionName 'SQL-Contoso' -ContentHash 'HASH' -Request $entry -Unsigned)
+            $unknownResult = Import-SqlWizardAppPrerequisiteResult -Content (New-SqlWizardTestCheckResult -DefinitionName 'SQL-Contoso' -ContentHash 'UNKNOWN' -Request $entry -Unsigned)
+            $contosoResult.Accepted | Should -BeFalse
+            ($contosoResult.Checks | Where-Object -Property Name -EQ 'Package').Detail | Should -BeExactly ($unknownResult.Checks | Where-Object -Property Name -EQ 'Package').Detail.Replace('UNKNOWN', 'HASH')
 
             & $script:getState | Should -BeExactly $before
         }
@@ -238,7 +258,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             & $script:getState | Should -BeExactly $before
         }
 
-        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam', 'Set-SqlWizardAppOwnerTeamGroup') {
+        It 'Cannot use <_> on a Contoso profile, gets the error of an unknown ID, and changes nothing' -ForEach @('New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam', 'Set-SqlWizardAppOwnerTeamGroup', 'New-SqlWizardAppSigningKey', 'Revoke-SqlWizardAppSigningKey', 'Test-SqlWizardAppDirectChannel') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:profileCommands[$_]
@@ -250,7 +270,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             & $script:getState | Should -BeExactly $before
         }
 
-        It 'Gets the same error from <_> for a Contoso definition as for an unknown one' -ForEach @('Get-SqlWizardAppDraft', 'Get-SqlWizardAppReview', 'Get-SqlWizardAppPackage') {
+        It 'Gets the same error from <_> for a Contoso definition as for an unknown one' -ForEach @('Get-SqlWizardAppDraft', 'Get-SqlWizardAppReview', 'Get-SqlWizardAppPackage', 'Get-SqlWizardAppVerification', 'Invoke-SqlWizardAppVerification') {
             $User = $script:caller.User
             $Roles = $script:caller.Roles
             $command = $script:readCommands[$_]
@@ -322,7 +342,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         }
 
         It '<User> cannot use <Command>, gets UnauthorizedAccessException, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam', 'Set-SqlWizardAppOwnerTeamGroup') {
+            foreach ($command in 'New-SqlWizardAppProfile', 'Set-SqlWizardAppProfile', 'Set-SqlWizardAppProfileSetting', 'New-SqlWizardAppProfileLayer', 'Set-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfileLayer', 'Remove-SqlWizardAppProfile', 'New-SqlWizardAppOwnerTeam', 'Rename-SqlWizardAppOwnerTeam', 'Remove-SqlWizardAppOwnerTeam', 'Set-SqlWizardAppOwnerTeamGroup', 'New-SqlWizardAppSigningKey', 'Revoke-SqlWizardAppSigningKey', 'Test-SqlWizardAppDirectChannel') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'bob'; Roles = @('SqlWizard-User', 'Contoso-Reader') }
             }

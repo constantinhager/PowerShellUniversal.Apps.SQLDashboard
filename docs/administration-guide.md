@@ -2,7 +2,7 @@
 
 The detailed reference for PowerShellUniversal.Apps.SQLDashboard: every
 install path into PowerShell Universal, the data folder, backup and restore,
-removal, the build and release pipeline, and the test lab. The
+removal, the run host, the build and release pipeline, and the test lab. The
 [README](../README.md) gives the overview and the quick start.
 
 ## Status
@@ -181,8 +181,24 @@ Change the folder or the retention with the settings
 To restore: stop the PowerShell Universal service, delete `wizard.db-wal`
 and `wizard.db-shm`, copy the backup over `wizard.db`, and start the service.
 
-## Remove
+## Direct verification
 
+With the channel **Direct** on a profile, the PSU schedule
+**SQL Install Wizard direct verification** runs
+`Invoke-SqlWizardScheduledVerification` every 15 minutes. It checks the
+gMSA and SPN requests against Active Directory, read-only, as the account
+the PowerShell Universal service runs as. Use it only where the PSU host is
+in the customer's domain or trusts it.
+
+It reads AD over LDAP and needs no ActiveDirectory module (RSAT) on the PSU
+host. The account PSU runs as (`LocalSystem` asks as the computer account
+of the PSU host) needs to read the attribute `msDS-GroupMSAMembership` of
+the gMSAs; without it the gMSA check never passes. On the profile's card **Verification**,
+**Test AD query** shows whether the domain, a gMSA with its principals, and
+an SPN can be read. Requests of custom steps still need the run host's
+signed result (see Run host).
+
+## Remove
 Stop the PowerShell Universal service, delete
 `Repository\Modules\PowerShellUniversal.Apps.SQLDashboard`, and start the
 service. PSU no longer loads the resources of the module's `.universal`
@@ -195,6 +211,68 @@ purpose, because an administrator created them:
   **Security > Roles** or with `Remove-PSURole`.
 - The data folder `%ProgramData%\SqlInstallWizard`. Delete it when the data
   is no longer needed.
+
+## Run host
+
+The run host extracts a package and runs `Install-SqlServer.ps1` with
+PowerShell 7.4 or later. It reads the secrets a definition references, and
+the key that signs the result of `-CheckOnly`, through SecretManagement.
+The SecretStore vault is per user, so set it up as the account that runs
+the package, never as another administrator.
+
+### Install SecretManagement and SecretStore
+
+```powershell
+Install-PSResource -Name Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser -TrustRepository
+Register-SecretVault -Name SqlWizard -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
+```
+
+A run host without internet access: run `Save-PSResource -Name
+Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore
+-Path <folder>` on a machine that has it, and copy both module folders to
+`$HOME\Documents\PowerShell\Modules` of the run account.
+
+The first `Set-Secret` asks for a new store password. With the default
+configuration the store asks for it again after 15 minutes of inactivity;
+change that with `Set-SecretStoreConfiguration -PasswordTimeout <seconds>`.
+A run account that runs unattended, for example in a scheduled task, cannot
+answer the prompt: only for a dedicated run account, use
+`Set-SecretStoreConfiguration -Authentication None -Interaction None`. The
+store is then protected only by that account's profile.
+
+### Store the signing key
+
+On the profile that sets Manual upload (Customer > Profiles, card
+**Verification**), **+ Key** or **Rotate** shows the key once as
+`<key ID>:<key>`, for example `k-7C2E91:...`. Copy it with **Copy key**,
+then on the run host:
+
+```powershell
+Set-Secret -Name SqlWizardResultKey -SecureStringSecret (Read-Host -Prompt 'Key' -AsSecureString)
+```
+
+Paste the key at the prompt. The masked prompt keeps the key off the screen
+and out of the PowerShell history, which `-Secret '...'` would not. Never
+send the key by email or ticket.
+
+Check that it is there without printing it, then let a check sign a result:
+
+```powershell
+Get-SecretInfo -Name SqlWizardResultKey
+.\Install-SqlServer.ps1 -CheckOnly
+```
+
+The output names the key the result is signed with and the file below
+`results\`; upload that file under Customer > Requests > **Upload result**
+within 24 hours. Without the secret, the file is written unsigned and PSU
+refuses it.
+
+- After **Rotate**, store the new key the same way: `Set-Secret` replaces
+  the old one. PSU still accepts the old key for 7 days.
+- After **Revoke**, remove it: `Remove-Secret -Name SqlWizardResultKey`.
+- A run host that serves profiles with different keys keeps one secret per
+  profile and chooses it with the setting `SqlInstall.ResultKeySecret`
+  (`Set-PSFConfig -FullName SqlInstall.ResultKeySecret -Value <name>`).
 
 ## Lab
 

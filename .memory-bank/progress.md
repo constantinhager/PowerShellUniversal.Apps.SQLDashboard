@@ -488,3 +488,10 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-25: WP15 slice 2 built: requests stored at Generate with carry-over and cancel, Customer > Requests with download and Mark done, menu entry for owner team members. Lessons: "$Var:" in a string is a scope reference, use ${Var}:; sed -i in Git Bash rewrites CRLF files as LF; Add-SqlWizardPackage wants a 64-hex content hash.
 - 2026-12-25: WP15 slice 3 built: request status and draft changes in step 10, start page requests card, Start for owner team members. 2429 tests.
 - 2026-12-25: WP15 accepted on LAB by the owner; PR 5 merged to main.
+- 2026-12-25: WP16 slice 1 built: verification channel per profile, signing keys with PSU vault, expiry warnings. 2509 tests.
+- 2026-12-27: WP16 slice 1 accepted on LAB (vault default Database, read-back diagnostics). 2510 tests.
+- 2026-12-27: WP16 slice 2 built: signed -CheckOnly results, requests.json in the package, Upload result with the V3 checks and P54. 2553 tests.
+- 2026-12-27: WP16 slice 2 accepted on LAB; run host SecretManagement set-up documented in the administration guide.
+- 2026-12-27: WP16 slice 3 built: direct channel (migration 0017 CheckData + VerificationRun, PSU schedule every 15 minutes, Test AD query, Re-run verification in step 10). 2628 tests.
+- 2026-12-27: WP16 slice 3 LAB review: direct checks over LDAP (AD module fails in PSU), keys folded for Direct, open outcome sets Checking until the work is reported done (CheckFailed only after Attested/Verified/CheckFailed). Option 1 (existing gMSA sqlsvc2$) verified on LAB.
+- 2026-12-27: WP16 accepted on LAB by the owner (slice 3: direct channel; criteria 10 and 16).

@@ -100,7 +100,11 @@ function New-SqlWizardTestDefinitionVersion {
 
         [Parameter()]
         [object[]]
-        $CustomStep = @()
+        $CustomStep = @(),
+
+        [Parameter()]
+        [string[]]
+        $ProfileId = @()
     )
 
     $answers = New-SqlWizardTestAnswers
@@ -109,8 +113,8 @@ function New-SqlWizardTestDefinitionVersion {
     }
     $node = New-SqlWizardTestNode -ComputerName "$Name-N1"
 
-    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node; CustomStep = $CustomStep } -ScriptBlock {
-        param ($Context, $CustomerId, $Name, $Answers, $Node, $CustomStep)
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Context; CustomerId = $CustomerId; Name = $Name; Answers = $answers; Node = $node; CustomStep = $CustomStep; ProfileId = $ProfileId } -ScriptBlock {
+        param ($Context, $CustomerId, $Name, $Answers, $Node, $CustomStep, $ProfileId)
 
         $definition = New-SqlWizardDefinition -Context $Context -CustomerId $CustomerId -Name $Name -Owner 'DBA team'
         $saveParameters = @{
@@ -123,6 +127,9 @@ function New-SqlWizardTestDefinitionVersion {
         }
         if (@($CustomStep).Count -gt 0) {
             $saveParameters['CustomStep'] = @($CustomStep)
+        }
+        if (@($ProfileId).Count -gt 0) {
+            $saveParameters['ProfileId'] = @($ProfileId)
         }
         Save-SqlWizardDefinitionVersion @saveParameters
     }
@@ -138,7 +145,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun')]
         [string]
         $Table
     )
@@ -432,5 +439,115 @@ function Initialize-SqlWizardTestTeamStep {
             }
         }
         $ids
+    }
+}
+
+function New-SqlWizardTestCheckResult {
+    <#
+        Writes the text of a result file of -CheckOnly as the package's
+        ConvertTo-SqlInstallCheckResult does: a body and the HMAC-SHA256
+        signature over its exact text, with the given base64 key. Each
+        request is a hashtable with requestKey, team, step, title, and
+        outcome. -Unsigned leaves the signature empty.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $DefinitionName,
+
+        [Parameter()]
+        [int]
+        $Version = 1,
+
+        [Parameter()]
+        [string]
+        $ContentHash = 'HASH',
+
+        [Parameter()]
+        [hashtable[]]
+        $Request = @(),
+
+        [Parameter()]
+        [string]
+        $Key,
+
+        [Parameter()]
+        [string]
+        $KeyId = '',
+
+        [Parameter()]
+        [datetime]
+        $CollectedAt = [datetime]::UtcNow,
+
+        [Parameter()]
+        [string]
+        $Nonce = [guid]::NewGuid().ToString(),
+
+        [Parameter()]
+        [switch]
+        $Unsigned
+    )
+
+    $body = [ordered]@{
+        definitionName = $DefinitionName
+        version        = $Version
+        contentHash    = $ContentHash
+        collectedAt    = $CollectedAt.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+        collector      = 'LAB\sqlinstall on RUN1'
+        nonce          = $Nonce
+        keyId          = $KeyId
+        status         = 'Fulfilled'
+        requests       = @(foreach ($item in $Request) {
+                [ordered]@{
+                    requestKey = $item.requestKey
+                    team       = $item.team
+                    step       = $item.step
+                    title      = $item.title
+                    outcome    = $item.outcome
+                    observed   = @([ordered]@{ computerName = 'SQLN1'; status = $item.outcome; message = "$($item.title): $($item.outcome)" })
+                }
+            })
+        results        = @()
+    }
+    $bodyText = ((ConvertTo-Json -InputObject $body -Depth 8) -split '\r?\n') -join "`n  "
+    $signature = ''
+    if (-not $Unsigned) {
+        $hmac = [System.Security.Cryptography.HMACSHA256]::new([System.Convert]::FromBase64String($Key))
+        try {
+            $signature = 'HMACSHA256:' + [System.Convert]::ToHexString($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($bodyText))).ToLowerInvariant()
+        }
+        finally {
+            $hmac.Dispose()
+        }
+    }
+    "{`n  `"format`": `"SqlWizardCheckResult/1`",`n  `"signature`": `"$signature`",`n  `"body`": $bodyText`n}`n"
+}
+
+function Initialize-SqlWizardTestSigningData {
+    <#
+        Adds to Initialize-SqlWizardTestDatabase the layer Environment of
+        Contoso with the profiles Prod (channel Manual) and Dev (no channel),
+        and the role Contoso-Admin. Returns the profile IDs and the context
+        ContosoAdmin (erin) next to the contexts of the database.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Data
+    )
+
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Data = $Data } -ScriptBlock {
+        param ($Data)
+
+        $null = Add-SqlWizardCustomerRole -Context $Data.Admin -CustomerId $Data.ContosoId -RoleName 'Contoso-Admin' -Permission Admin -IdentityGroup 'LAB\Contoso-Admins'
+        $environment = New-SqlWizardProfileLayer -Context $Data.Admin -CustomerId $Data.ContosoId -Name 'Environment' -Confirm:$false
+        $prod = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Prod' -Confirm:$false
+        $null = Set-SqlWizardProfile -Context $Data.Admin -Id $prod.Id -VerificationChannel Manual -Confirm:$false
+        $dev = New-SqlWizardProfile -Context $Data.Admin -LayerId $environment.Id -Name 'Dev' -Confirm:$false
+        [pscustomobject]@{
+            ProdId       = $prod.Id
+            DevId        = $dev.Id
+            ContosoAdmin = New-SqlWizardDataContext -UserName 'erin' -Role 'SqlWizard-User', 'Contoso-Admin' -DatabasePath $Data.DatabasePath
+        }
     }
 }

@@ -11,7 +11,7 @@ function Import-SqlInstallTestStub {
         throws when a test forgets to mock it.
     #>
     $stubs = [ordered]@{
-        'Get-Secret'                   = 'Name, Vault'
+        'Get-Secret'                   = 'Name, Vault, [switch]$AsPlainText'
         'Connect-DbaInstance'          = 'SqlInstance, [switch]$TrustServerCertificate'
         'Test-DbaPowerPlan'            = 'ComputerName, [pscredential]$Credential, [switch]$EnableException'
         'Test-DbaDiskAllocation'       = 'ComputerName, [switch]$NoSqlCheck, [pscredential]$Credential, [switch]$EnableException'

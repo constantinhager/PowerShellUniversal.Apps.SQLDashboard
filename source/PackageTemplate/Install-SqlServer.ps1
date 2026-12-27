@@ -44,7 +44,9 @@
 
 .PARAMETER CheckOnly
     Runs only the prerequisites stage, changes nothing, and writes the
-    result to results\prerequisites-<run id>.json below RunRoot.
+    result to results\prerequisites-<run id>.json below RunRoot. The result is
+    signed with the key in the secret SqlWizardResultKey; upload it under
+    Customer > Requests > Upload result within 24 hours.
 
 .EXAMPLE
     .\Install-SqlServer.ps1 -WhatIf

@@ -107,6 +107,11 @@ New-UDPage -Name 'Start' -Url '/' -Content {
         return
     }
 
+    # Signing keys that expire within 14 days, for the customer's Admin and Administrator (phase 2 plan P24, mockup 8-4).
+    foreach ($expiringKey in @(try { Get-SqlWizardAppSigningKey } catch { })) {
+        New-UDAlert -Severity 'warning' -Title "Signing key $($expiringKey.KeyId) of $($expiringKey.CustomerName) / $($expiringKey.LayerName) $($expiringKey.ProfileName) expires in $($expiringKey.DaysLeft) day(s)" -Text "Results it signs are refused after $($expiringKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd')). Rotate it on Customer > Profiles, card Verification of the profile."
+    }
+
     $authorCustomers = @(Get-SqlWizardAppCustomer | Where-Object -FilterScript { $_.Permission -eq 'Author' })
 
     New-UDCard -Content {

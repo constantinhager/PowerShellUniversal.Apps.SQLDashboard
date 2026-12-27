@@ -885,6 +885,48 @@ team to the other chosen profiles; without any, its steps run as `Execute`.
 A later layer wins, and a saved version keeps the modes with its copy of the
 profiles. The baseline has no modes.
 
+From phase 2 WP16 the card **Verification** follows (plan P51, P24). It sets
+how check results reach PSU for the definitions that use the profile: Not
+set, **Manual upload**, or **Direct** (plan P23). A later layer wins, and
+without any the channel is Manual upload. The channel is an operational
+setting: it applies to saved versions at once and is not copied into them.
+The profile that sets the channel owns the signing keys of its run hosts,
+so each profile such as Environment Prod has its own keys; with Direct the
+keys sign only the results of custom steps, which PSU cannot check itself.
+
+With **Direct**, chosen only where the PSU host sees the customer's domain,
+the PSU schedule `SQL Install Wizard direct verification` asks AD every 15
+minutes, read-only, as the PSU service account, and over LDAP without the
+`ActiveDirectory` module, whether the open and attested
+requests of the built-in steps are fulfilled: the gMSA exists and every
+node may retrieve its password, and the account holds every SPN that no
+other account holds. A fulfilled request turns `Verified` (the latest check
+wins). Work not done yet is no failure: a request in `Created`, `Sent`, or
+`Checking` turns `Checking`, and only a request reported done (`Attested`)
+or already `CheckFailed` turns `CheckFailed`. A change enters the request's
+timeline as `Direct check`; when AD cannot be asked, the status stays and
+step 10 shows the error. **Test AD query** on the card, shown once Direct is
+saved, asks the domain of the profile's setting `domain` (or the PSU host's
+own) and reads one gMSA with its retrieval principals and one SPN, and names
+what failed. Step 10 shows the channel, the profile that sets it, the last
+check with who ran it, and the next one, and **Re-run verification** runs
+the direct check at once; with Manual upload it shows the `-CheckOnly`
+command for the run host and the way to **Upload result**.
+The card lists each key with its ID (for example `k-7C2E91`), when and by
+whom it was created, when it expires (90 days later), the days left, and the
+status Active, Retiring, Expired, or Revoked. The customer's Admin and
+`Administrator` create a key with **+ Key** or **Rotate**: the key is shown
+once with the command that stores it on the run host (`Set-Secret -Name
+SqlWizardResultKey`), and PSU keeps it in its secret vault (setting
+`SqlInstallWizard.SigningKey.Vault`, default `Database`), never in the wizard
+database; a key the vault does not return is not kept, and the message names
+for each vault PSU offers which way of reading worked. **Rotate** lets the older keys retire within 7
+days, never after their expiry; **Revoke** refuses a key at once and removes
+its secret. From 14 days before an active key expires, while the profile has
+no key with more days left, the card and the start page of the customer's
+Admin and `Administrator` warn. A profile with a key that is not revoked is
+not removed.
+
 The card **Owner teams** at the end of Customer > Profiles lists `SQL`, which
 is always there, and the teams the customer added, each with its built-in
 steps, its custom steps, and the profiles that set a mode for it (plan P42).
@@ -1246,7 +1288,7 @@ flowchart LR
 
 | Channel | Needs | Latency | Recommended when |
 | --- | --- | --- | --- |
-| Direct | PSU host reaches the domain; `ActiveDirectory` module on the PSU host | Seconds | PSU sits inside the target environment |
+| Direct | PSU host reaches the domain over LDAP | Seconds | PSU sits inside the target environment |
 | Pipeline | Self-hosted agent in the customer network, which the deployment needs anyway | Minutes | Default for MSP customers: no new firewall rule |
 | Relay | Outbound HTTPS from one customer host to PSU | Poll interval, 5 minutes | Faster feedback is needed and outbound HTTPS is allowed |
 | Manual upload | Nothing | Human speed | Air-gapped environments |
@@ -1254,7 +1296,7 @@ flowchart LR
 How each channel works:
 
 - **Direct:** the request tracker runs the check functions on the PSU host,
-  using the `ActiveDirectory` module with a read-only identity. Node checks,
+  reading AD over LDAP with a read-only identity. Node checks,
   such as `Test-ADServiceAccount`, still run in the pipeline.
 - **Pipeline:** PSU queues a run of the definition's pipeline with the
   parameter `checkOnly`, through the Azure DevOps or GitHub API that PSU can
@@ -1268,6 +1310,28 @@ How each channel works:
   PSU never sends code, only request IDs.
 - **Manual upload:** someone runs `Test-Prerequisites.ps1 -OutFile` in the
   customer network and uploads the signed result file on the owner team page.
+  In phase 2 the run host runs `Install-SqlServer.ps1 -CheckOnly`, which signs
+  the result with the key in `SqlWizardResultKey`, and **Upload result** on
+  Customer > Requests takes the file (WP16 slice 2). The result names each
+  request by its key (team, step, and objects), because the package is hashed
+  before PSU stores its requests (plan P52); the package lists the keys in
+  `prerequisites/requests.json`. The run host stores the key as PSU showed
+  it, `<key ID>:<key>`, so the result names its key ID. The file holds a
+  `body` and `signature`, `HMACSHA256:` and the HMAC-SHA256 of the exact text
+  of the body. PSU accepts it only when all of these hold, and otherwise
+  changes nothing and lists each check: a result file of `-CheckOnly`; the
+  content hash of a generated package of a definition whose requests the
+  uploader sees (P53); a signature of a key of the profile that sets the
+  channel (Manual, or Direct for custom steps) for that version; a key
+  neither expired nor revoked; a
+  nonce not seen before; collected within the last 24 hours; and requests
+  of that definition. An accepted result is kept with its nonce. Each
+  request it names gets an event with the run host, the key, and the
+  uploader: Fulfilled sets `Verified`, also after `Attested` (P54); Open
+  sets `Checking` while nobody reported the work done (`Created`, `Sent`,
+  `Checking`) and `CheckFailed` after `Attested`, `Verified`, or
+  `CheckFailed`; a cancelled request, a request with
+  a later check, and an outcome Error or NotChecked keep their status.
 
 Result payload and signature rules:
 
@@ -1342,7 +1406,7 @@ stateDiagram-v2
     TicketOpen --> Checking: ticket resolved, Mark done, or schedule
     Sent --> Checking: Mark done or schedule
     Checking --> Verified: signed check result passes
-    Checking --> CheckFailed: check fails
+    Attested --> CheckFailed: check fails after Mark done
     Checking --> Attested: Mark done, manual channel, no result yet
     Attested --> Verified: signed result arrives
     CheckFailed --> TicketOpen: ticket reopened, owner team notified
