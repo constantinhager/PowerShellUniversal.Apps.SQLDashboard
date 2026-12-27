@@ -180,7 +180,7 @@ Describe 'Import-SqlWizardPrerequisiteResult' -Tag 'Unit' -Skip:(-not $IsWindows
 
         $result.Accepted | Should -BeFalse
         (& $script:check $result 'Package').Passed | Should -BeTrue
-        (& $script:check $result 'Signature').Detail | Should -BeLike '*sets the channel Manual upload*'
+        (& $script:check $result 'Signature').Detail | Should -BeLike '*sets a verification channel*'
     }
 
     It 'Refuses a file that is not a result file of -CheckOnly' -ForEach @(

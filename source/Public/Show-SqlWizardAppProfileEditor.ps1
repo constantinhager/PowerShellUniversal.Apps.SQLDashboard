@@ -335,20 +335,39 @@ function Show-SqlWizardAppProfileEditor {
                 New-UDChip -Label 'Verification' -Size 'small' -Color 'primary'
                 New-UDTypography -Text 'How check results reach PSU' -Variant 'h6'
             }
-            New-UDTypography -Text 'The channel of the definitions that use this profile. Not set leaves it to the other profiles; without any, the channel is Manual upload. A later layer wins. The profile that sets Manual upload owns the keys its run hosts sign the results with.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '4px' }
+            New-UDTypography -Text 'The channel of the definitions that use this profile. Not set leaves it to the other profiles; without any, the channel is Manual upload. A later layer wins. The profile that sets the channel owns the keys its run hosts sign the results with.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '4px' }
             New-UDGrid -Container -Spacing 3 -Style @{ marginTop = '4px' } -Children {
                 New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 5 -Children {
                     New-UDRadioGroup -Id 'profileChannel' -Value $(if ($storedChannel) { $storedChannel } else { 'NotSet' }) -Disabled:(-not $canEdit) -Children {
                         New-UDRadio -Label 'Not set: an earlier layer decides, default Manual upload' -Value 'NotSet'
                         New-UDRadio -Label 'Manual upload: the run host signs the result of -CheckOnly; someone uploads it under Customer > Requests' -Value 'Manual'
+                        New-UDRadio -Label 'Direct: PSU asks AD every 15 minutes for the gMSA and SPN requests; custom steps still need the run host''s result' -Value 'Direct'
                     }
-                    New-UDTypography -Text 'The direct channel, where PSU checks the AD steps itself, follows in WP16 slice 3.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                    if ($storedChannel -ceq 'Direct') {
+                        New-UDTypography -Text 'Only where the PSU host sees the customer''s domain. PSU asks as its service account, read-only, with the ActiveDirectory module.' -Variant 'caption' -Sx @{ color = 'text.secondary'; display = 'block'; marginTop = '6px' }
+                        New-UDButton -Text 'Test AD query' -Variant 'outlined' -Size 'small' -Disabled:(-not $canEdit) -Style @{ marginTop = '8px' } -OnClick {
+                            try {
+                                $test = Test-SqlWizardAppDirectChannel -ProfileId $editorId
+                                Show-UDModal -Header { New-UDTypography -Text $(if ($test.Success) { 'AD query works' } else { 'AD query failed' }) -Variant 'h6' } -Content {
+                                    New-UDAlert -Severity $(if ($test.Success) { 'success' } else { 'error' }) -Text $(if ($test.Success) { 'PSU can check the gMSA and SPN requests of this profile.' } else { 'The direct channel cannot check these requests; use Manual upload, or fix what is named below.' })
+                                    foreach ($line in $test.Lines) {
+                                        New-UDTypography -Text $line -Variant 'body2' -Sx @{ marginTop = '6px' }
+                                    }
+                                } -Footer {
+                                    New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
+                                } -FullWidth -MaxWidth 'md'
+                            }
+                            catch {
+                                Show-UDToast -Message "The AD query was not run: $($_.Exception.Message)" -Duration 12000
+                            }
+                        }
+                    }
                 }
                 New-UDGrid -Item -ExtraSmallSize 12 -MediumSize 7 -Children {
                     New-UDDynamic -Id "signingKeys-$editorId" -Content {
                         $keys = @(Get-SqlWizardAppSigningKey -ProfileId $editorId)
                         $acceptedKeys = @($keys | Where-Object -Property Accepted)
-                        $canCreate = $canEdit -and $storedChannel -ceq 'Manual'
+                        $canCreate = $canEdit -and $storedChannel -cin 'Manual', 'Direct'
                         $showNewKey = {
                             $NewKey = $args[0]
                             Show-UDModal -Header { New-UDTypography -Text "New signing key for $($NewKey.ProfileName)" -Variant 'h6' } -Content {
@@ -388,12 +407,15 @@ function Show-SqlWizardAppProfileEditor {
                                 }
                             }
                         }
-                        if (-not $storedChannel -or $storedChannel -cne 'Manual') {
-                            New-UDTypography -Text $(if ($canEdit) { 'Choose Manual upload and save the profile to create keys.' } else { 'This profile does not set Manual upload, so it owns no keys.' }) -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
+                        if (-not $storedChannel) {
+                            New-UDTypography -Text $(if ($canEdit) { 'Choose a channel and save the profile to create keys.' } else { 'This profile sets no channel, so it owns no keys.' }) -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
                         }
                         if ($keys.Count -eq 0) {
                             if ($storedChannel -ceq 'Manual') {
                                 New-UDAlert -Severity 'warning' -Text 'No key yet: PSU refuses every result of this profile''s run hosts. Create one with + Key.'
+                            }
+                            elseif ($storedChannel -ceq 'Direct') {
+                                New-UDTypography -Text 'No key yet. With Direct, a key is needed only for the results of custom steps from the run host.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginTop = '6px' }
                             }
                         }
                         else {

@@ -9,7 +9,7 @@ function Import-SqlWizardPrerequisiteResult {
         Install-SqlServer.ps1 -CheckOnly; its content hash is a generated
         package of a definition whose requests the uploader sees (P53); it
         is signed (HMAC-SHA256 over the exact text of its body) with a key
-        of the profile that sets the manual channel for that version; the
+        of the profile that sets the channel for that version; the
         key is neither expired nor revoked; its nonce was not seen before;
         it was collected within the last 24 hours; and every request it
         names is a request of that definition. A refused file changes
@@ -175,15 +175,12 @@ function Import-SqlWizardPrerequisiteResult {
     }
     & $set 'Package' $true "$($package.DefinitionName) version $($package.Version)"
 
-    # The signature: a key of the profile that sets the manual channel for this version.
+    # The signature: a key of the profile that sets the channel for this version (Manual, or Direct for custom steps).
     $verification = Get-SqlWizardVerificationProfile -Context $Context -DefinitionVersionId $package.DefinitionVersionId
     $result.ProfileName = $verification.ProfileName
     $matchedKey = $null
     if (-not $verification.ProfileId) {
-        & $set 'Signature' $false "No profile of version $($package.Version) sets the channel Manual upload, so no key signs its results. Set it on the card Verification of a profile and create a key."
-    }
-    elseif ($verification.Channel -cne 'Manual') {
-        & $set 'Signature' $false "The profile $($verification.ProfileName) sets the channel $($verification.Channel); PSU checks the requests itself."
+        & $set 'Signature' $false "No profile of version $($package.Version) sets a verification channel, so no key signs its results. Set Manual upload or Direct on the card Verification of a profile and create a key."
     }
     elseif ($signature -notmatch '^HMACSHA256:([0-9a-fA-F]{64})$') {
         & $set 'Signature' $false 'The file is unsigned: the run host has no key in the secret SqlWizardResultKey. Store the key PSU showed and run -CheckOnly again.'

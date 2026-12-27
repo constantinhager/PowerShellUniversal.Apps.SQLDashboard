@@ -145,7 +145,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun')]
         [string]
         $Table
     )
@@ -548,6 +548,24 @@ function Initialize-SqlWizardTestSigningData {
             ProdId       = $prod.Id
             DevId        = $dev.Id
             ContosoAdmin = New-SqlWizardDataContext -UserName 'erin' -Role 'SqlWizard-User', 'Contoso-Admin' -DatabasePath $Data.DatabasePath
+        }
+    }
+}
+
+function Add-SqlWizardTestAdStub {
+    <#
+        Defines global stubs of the ActiveDirectory commands the direct
+        channel calls, when the module is not installed, so tests can mock
+        them. Returns the names it defined, for removal in AfterAll.
+    #>
+    foreach ($commandName in 'Get-ADServiceAccount', 'Get-ADComputer', 'Get-ADObject', 'Get-ADDomain', 'Get-ADDomainController') {
+        if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
+            $null = New-Item -Path "Function:\global:$commandName" -Value {
+                [CmdletBinding()]
+                param ($Identity, $LDAPFilter, $Filter, $Properties, $Server, $ResultSetSize, [switch]$Discover, $DomainName)
+                throw 'Not mocked.'
+            }
+            $commandName
         }
     }
 }

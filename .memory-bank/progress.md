@@ -492,3 +492,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-27: WP16 slice 1 accepted on LAB (vault default Database, read-back diagnostics). 2510 tests.
 - 2026-12-27: WP16 slice 2 built: signed -CheckOnly results, requests.json in the package, Upload result with the V3 checks and P54. 2553 tests.
 - 2026-12-27: WP16 slice 2 accepted on LAB; run host SecretManagement set-up documented in the administration guide.
+- 2026-12-27: WP16 slice 3 built: direct channel (migration 0017 CheckData + VerificationRun, PSU schedule every 15 minutes, Test AD query, Re-run verification in step 10). 2628 tests.

@@ -1,12 +1,13 @@
 function New-SqlWizardSigningKey {
     <#
     .SYNOPSIS
-        Creates a signing key for the manual verification channel of a profile.
+        Creates a signing key for the profile that sets the verification channel.
 
     .DESCRIPTION
         Phase 2 plan P24 and P51. Creates 32 random bytes as the key, with an
         ID such as k-7C2E91 that travels in each signed result, valid for 90
-        days. Only a profile that sets the channel Manual owns keys, and only
+        days. Only a profile that sets a channel (Manual or Direct, whose
+        custom steps still need the run host's result) owns keys, and only
         the customer's Admin or an Administrator creates one. -StoreSecret
         receives the secret name and the key inside the database transaction
         and puts the key into PSU's vault; when it fails, nothing is stored.
@@ -64,8 +65,8 @@ function New-SqlWizardSigningKey {
         if (-not $row -or -not (Resolve-SqlWizardItemAccess -Context $Context -Connection $connection -ItemType Customer -Id $row.CustomerId -Permission Admin)) {
             throw [System.Management.Automation.ItemNotFoundException]::new("Profile '$ProfileId' was not found, or you do not administer its customer.")
         }
-        if ($row.VerificationChannel -cne 'Manual') {
-            throw [System.InvalidOperationException]::new("The profile $($row.LayerName) $($row.Name) does not set the channel Manual upload. Set it and save the profile first; only that profile signs with keys.")
+        if ($row.VerificationChannel -cnotin 'Manual', 'Direct') {
+            throw [System.InvalidOperationException]::new("The profile $($row.LayerName) $($row.Name) sets no verification channel. Set one and save the profile first; only the profile that sets the channel owns keys.")
         }
         if (-not $PSCmdlet.ShouldProcess("$($row.LayerName) $($row.Name)", $(if ($Rotate) { 'Rotate the signing key' } else { 'Create a signing key' }))) {
             return

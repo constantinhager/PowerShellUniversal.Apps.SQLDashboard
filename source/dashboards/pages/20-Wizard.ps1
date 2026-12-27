@@ -1252,6 +1252,53 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                             }
                                         }
                                     }
+                                    # WP16 slice 3 (P23, mockup 8-4): the channel, the last direct check, and Re-run verification.
+                                    $verification = $null
+                                    try {
+                                        $verification = Get-SqlWizardAppVerification -DefinitionId $DefinitionId
+                                    }
+                                    catch {
+                                        $verification = $null
+                                    }
+                                    if ($verification -and $verification.HasVersion) {
+                                        $channelText = if ($verification.Channel -ceq 'Direct') {
+                                            "Direct channel$(if ($verification.ProfileName) { " ($($verification.ProfileName))" })$(if ($verification.LastRunAt) { " $([char]0x00B7) last check $($verification.LastRunAt.ToLocalTime().ToString('yyyy-MM-dd HH:mm')) by $($verification.LastRunBy)" }) $([char]0x00B7) next $($verification.NextRunAt.ToLocalTime().ToString('HH:mm'))"
+                                        }
+                                        else {
+                                            "Manual upload$(if ($verification.ProfileName) { " ($($verification.ProfileName))" }) $([char]0x00B7) the run host's signed result of -CheckOnly verifies the requests"
+                                        }
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; alignItems = 'center'; justifyContent = 'space-between'; borderBottom = '1px solid #e5e7eb'; padding = '4px 12px'; fontSize = '13px'; color = '#475569' } } -Content {
+                                            New-UDElement -Tag 'div' -Content {
+                                                $channelText
+                                                if ($verification.Channel -ceq 'Direct' -and $verification.LastRunError) {
+                                                    New-UDElement -Tag 'div' -Attributes @{ style = @{ color = '#b91c1c' } } -Content { "Last check: $($verification.LastRunError)" }
+                                                }
+                                            }
+                                            New-UDButton -Text 'Re-run verification' -Icon (New-UDIcon -Icon 'Sync') -Variant 'text' -Size 'small' -OnClick {
+                                                try {
+                                                    $rerun = Invoke-SqlWizardAppVerification -DefinitionId $DefinitionId
+                                                    if ($rerun.Channel -ceq 'Direct') {
+                                                        $toast = "Direct check: $($rerun.Checked) request(s) checked, $($rerun.Changed) changed.$(if ($rerun.Errors.Count -gt 0) { ' ' + ($rerun.Errors -join ' ') })"
+                                                        Show-UDToast -Message $toast -Duration $(if ($rerun.Errors.Count -gt 0) { 15000 } else { 6000 })
+                                                        Sync-UDElement -Id 'wizardBody'
+                                                    }
+                                                    else {
+                                                        Show-UDModal -Header { New-UDTypography -Text 'Re-run verification: Manual upload' -Variant 'h6' } -Content {
+                                                            New-UDTypography -Text 'PSU cannot reach this environment. On the run host, in the extracted package, as the account that runs it:' -Variant 'body2'
+                                                            New-UDElement -Tag 'div' -Attributes @{ style = @{ fontFamily = 'Consolas, monospace'; backgroundColor = '#0f172a'; color = '#e2e8f0'; borderRadius = '4px'; padding = '8px 10px'; marginTop = '8px' } } -Content { '.\Install-SqlServer.ps1 -CheckOnly' }
+                                                            New-UDTypography -Text 'Then upload the file it names below results\ under Customer > Requests > Upload result within 24 hours.' -Variant 'body2' -Sx @{ marginTop = '8px' }
+                                                        } -Footer {
+                                                            New-UDButton -Text 'Open Requests' -Variant 'outlined' -OnClick { Hide-UDModal; Invoke-UDRedirect -Url '/requests' }
+                                                            New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
+                                                        } -FullWidth -MaxWidth 'sm'
+                                                    }
+                                                }
+                                                catch {
+                                                    Show-UDToast -Message "The verification did not run: $($_.Exception.Message)" -Duration 12000
+                                                }
+                                            }
+                                        }
+                                    }
                                     $requestHead = @{ style = @{ textAlign = 'left'; padding = '6px 12px'; color = '#64748b'; fontWeight = '600'; fontSize = '12px'; borderBottom = '1px solid #f1f5f9' } }
                                     $requestCell = @{ style = @{ padding = '6px 12px'; borderBottom = '1px solid #f1f5f9'; verticalAlign = 'top' } }
                                     $requestChip = {

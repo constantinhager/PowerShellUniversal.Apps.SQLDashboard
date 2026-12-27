@@ -887,11 +887,29 @@ profiles. The baseline has no modes.
 
 From phase 2 WP16 the card **Verification** follows (plan P51, P24). It sets
 how check results reach PSU for the definitions that use the profile: Not
-set or **Manual upload** (the direct channel follows in WP16 slice 3). A
-later layer wins, and without any the channel is Manual upload. The channel
-is an operational setting: it applies to saved versions at once and is not
-copied into them. The profile that sets Manual upload owns the signing keys
-of its run hosts, so each profile such as Environment Prod has its own keys.
+set, **Manual upload**, or **Direct** (plan P23). A later layer wins, and
+without any the channel is Manual upload. The channel is an operational
+setting: it applies to saved versions at once and is not copied into them.
+The profile that sets the channel owns the signing keys of its run hosts,
+so each profile such as Environment Prod has its own keys; with Direct the
+keys sign only the results of custom steps, which PSU cannot check itself.
+
+With **Direct**, chosen only where the PSU host sees the customer's domain,
+the PSU schedule `SQL Install Wizard direct verification` asks AD every 15
+minutes, read-only, as the PSU service account, and with the
+`ActiveDirectory` module of the PSU host, whether the open and attested
+requests of the built-in steps are fulfilled: the gMSA exists and every
+node may retrieve its password, and the account holds every SPN that no
+other account holds. A fulfilled request turns `Verified`, an open one
+`CheckFailed` (the latest check wins), and the change enters the request's
+timeline as `Direct check`; when AD cannot be asked, the status stays and
+step 10 shows the error. **Test AD query** on the card, shown once Direct is
+saved, asks the domain of the profile's setting `domain` (or the PSU host's
+own) and reads one gMSA with its retrieval principals and one SPN, and names
+what failed. Step 10 shows the channel, the profile that sets it, the last
+check with who ran it, and the next one, and **Re-run verification** runs
+the direct check at once; with Manual upload it shows the `-CheckOnly`
+command for the run host and the way to **Upload result**.
 The card lists each key with its ID (for example `k-7C2E91`), when and by
 whom it was created, when it expires (90 days later), the days left, and the
 status Active, Retiring, Expired, or Revoked. The customer's Admin and
@@ -1302,7 +1320,8 @@ How each channel works:
   changes nothing and lists each check: a result file of `-CheckOnly`; the
   content hash of a generated package of a definition whose requests the
   uploader sees (P53); a signature of a key of the profile that sets the
-  manual channel for that version; a key neither expired nor revoked; a
+  channel (Manual, or Direct for custom steps) for that version; a key
+  neither expired nor revoked; a
   nonce not seen before; collected within the last 24 hours; and requests
   of that definition. An accepted result is kept with its nonce. Each
   request it names gets an event with the run host, the key, and the

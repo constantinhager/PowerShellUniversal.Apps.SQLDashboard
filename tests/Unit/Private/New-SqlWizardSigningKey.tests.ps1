@@ -50,10 +50,10 @@ Describe 'New-SqlWizardSigningKey' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $statuses | Should -Not -Contain 'Retiring'
     }
 
-    It 'Refuses a profile without the channel Manual, an Author, and another customer' {
+    It 'Refuses a profile without a channel, an Author, and another customer' {
         InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data; Signing = $script:signing } -ScriptBlock {
             param ($Data, $Signing)
-            { New-SqlWizardSigningKey -Context $Signing.ContosoAdmin -ProfileId $Signing.DevId -StoreSecret { } -Confirm:$false } | Should -Throw -ExpectedMessage '*does not set the channel Manual upload*'
+            { New-SqlWizardSigningKey -Context $Signing.ContosoAdmin -ProfileId $Signing.DevId -StoreSecret { } -Confirm:$false } | Should -Throw -ExpectedMessage '*sets no verification channel*'
             { New-SqlWizardSigningKey -Context $Data.ContosoAuthor -ProfileId $Signing.ProdId -StoreSecret { } -Confirm:$false } | Should -Throw -ExceptionType ([System.UnauthorizedAccessException])
             { New-SqlWizardSigningKey -Context $Data.FabrikamAuthor -ProfileId $Signing.ProdId -StoreSecret { } -Confirm:$false } | Should -Throw -ExceptionType ([System.Management.Automation.ItemNotFoundException])
         }

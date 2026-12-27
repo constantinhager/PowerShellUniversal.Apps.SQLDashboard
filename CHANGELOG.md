@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The direct verification channel (phase 2 WP16 slice 3): a profile can
+  set the channel **Direct**. The PSU schedule
+  `SQL Install Wizard direct verification` runs
+  `Invoke-SqlWizardScheduledVerification` every 15 minutes and asks AD,
+  read-only and as the PSU service account, whether each open or attested
+  gMSA and SPN request is fulfilled: it sets `Verified` or `CheckFailed`
+  (the latest check wins), adds the change to the request's timeline, and
+  records each run. Requests of custom steps still need the run host's
+  signed result, so a profile with Direct also owns signing keys. The card
+  Verification of the profile has **Test AD query**; step 10 shows the
+  channel, the last and the next check, and **Re-run verification**. The
+  PSU host needs RSAT AD PowerShell for the direct channel.
 - Signed check results and **Upload result** (phase 2 WP16 slice 2):
   `Install-SqlServer.ps1 -CheckOnly` signs its result file with the key in
   the run host's secret `SqlWizardResultKey` (setting

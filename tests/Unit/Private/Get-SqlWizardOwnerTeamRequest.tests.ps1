@@ -35,6 +35,10 @@ Describe 'Get-SqlWizardOwnerTeamRequest' -Tag 'Unit' {
         $requests[0].Details | Should -Contain 'Allowed to retrieve the password: SQLN1$, SQLN2$'
         $requests[0].Script | Should -BeLike "*New-ADServiceAccount -Name 'sqlerp01' -SamAccountName 'sqlerp01$' -DNSHostName 'sqlerp01.contoso.com' -Path 'CN=Managed Service Accounts,DC=contoso,DC=com'*"
         $requests[0].Script | Should -BeLike "*`$nodes = @('SQLN1$', 'SQLN2$')*"
+        # WP16 slice 3: what the direct channel asks AD.
+        $requests[0].Check.kind | Should -BeExactly 'Gmsa'
+        $requests[0].Check.samAccountName | Should -BeExactly 'sqlerp01$'
+        $requests[0].Check.allowed | Should -Be @('SQLN1$', 'SQLN2$')
     }
 
     It 'Puts the gMSA into the gMSA OU of the settings' {
@@ -57,6 +61,9 @@ Describe 'Get-SqlWizardOwnerTeamRequest' -Tag 'Unit' {
         $requests[0].Title | Should -BeExactly 'Register the SPNs on sqlerp01$'
         $requests[0].Details | Should -Be @('MSSQLSvc/SQLN1.contoso.com', 'MSSQLSvc/SQLN1.contoso.com:1433', 'MSSQLSvc/SQLN2.contoso.com:ERP', 'MSSQLSvc/SQLN2.contoso.com:14330')
         $requests[0].Script | Should -BeLike "*Set-ADObject -Identity `$account -Add @{ servicePrincipalName = `$spn }*"
+        $requests[0].Check.kind | Should -BeExactly 'Spn'
+        $requests[0].Check.account | Should -BeExactly 'sqlerp01$'
+        $requests[0].Check.spns | Should -Be $requests[0].Details
     }
 
     It 'Gives an entry without request or script for a step in Verify' {
