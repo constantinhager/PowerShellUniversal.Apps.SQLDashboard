@@ -494,3 +494,4 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-27: WP16 slice 2 accepted on LAB; run host SecretManagement set-up documented in the administration guide.
 - 2026-12-27: WP16 slice 3 built: direct channel (migration 0017 CheckData + VerificationRun, PSU schedule every 15 minutes, Test AD query, Re-run verification in step 10). 2628 tests.
 - 2026-12-27: WP16 slice 3 LAB review: direct checks over LDAP (AD module fails in PSU), keys folded for Direct, open outcome sets Checking until the work is reported done (CheckFailed only after Attested/Verified/CheckFailed). Option 1 (existing gMSA sqlsvc2$) verified on LAB.
+- 2026-12-27: WP16 accepted on LAB by the owner (slice 3: direct channel; criteria 10 and 16).
