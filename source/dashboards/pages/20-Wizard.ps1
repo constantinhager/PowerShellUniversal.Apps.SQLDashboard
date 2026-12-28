@@ -793,26 +793,29 @@ New-UDPage -Name 'Wizard' -Url '/wizard/:definitionId' -Content {
                                 & $fieldRow $field.Label { New-UDTextbox -Id "wizard-$($field.Name)" -OnBlur $recheckOnBlur -Value $(if ($null -ne $answers[$field.Name]) { [string]$answers[$field.Name] }) -Placeholder $field.Placeholder -FullWidth -Disabled:(-not $isAuthor -or $profileSet.Contains($field.Name)) } $field.Note -Setting $field.Name
                             }
                             $tools = @($answers['optionalTools'])
-                            # Packages carry the tool archives; a chosen tool without one blocks Generate.
-                            $missingArchives = @(Get-SqlWizardAppToolArchive | Where-Object -FilterScript { -not $_.Present } | ForEach-Object -Process { $_.Label })
-                            $toolNote = if ($missingArchives.Count -gt 0) { "No archive yet for $($missingArchives -join ', '): a package that chooses it is not generated until an administrator adds it on the Software page." } else { 'The package carries the archives, so the run host needs no internet.' }
+                            # Packages carry the customer's tool archives (its own or the MSP's, plan P57); a chosen tool without one blocks Generate.
+                            $software = Get-SqlWizardAppCustomerSoftware -CustomerId $state.Definition.CustomerId
+                            $softwarePage = if ($software.ManagedBy -eq 'Customer') { "the customer's Admin role adds it on Customer > Software" } else { 'an administrator adds it on Administration > Software' }
+                            $missingArchives = @($software.Archives | Where-Object -FilterScript { -not $_.Present } | ForEach-Object -Process { $_.Label })
+                            $ownArchives = @($software.Archives | Where-Object -FilterScript { $_.Source -eq 'Own' -and $_.Present } | ForEach-Object -Process { $_.Label })
+                            $toolNote = if ($missingArchives.Count -gt 0) { "No archive yet for $($missingArchives -join ', '): a package that chooses it is not generated until $softwarePage." } else { "The package carries the archives$(if ($ownArchives.Count -gt 0) { " ($($state.Definition.CustomerName)'s own for $($ownArchives -join ', '))" }), so the run host needs no internet." }
                             & $optionRow 'Optional tooling' {
                                 New-UDCheckBox -Id 'wizard-tool-MaintenanceSolution' -Label 'Ola Hallengren maintenance solution' -Checked ('MaintenanceSolution' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools') -or ('MaintenanceSolution' -notin $tools -and (& $isForbidden 'optionalTools' 'MaintenanceSolution')))
                                 New-UDCheckBox -Id 'wizard-tool-WhoIsActive' -Label 'sp_WhoIsActive' -Checked ('WhoIsActive' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools') -or ('WhoIsActive' -notin $tools -and (& $isForbidden 'optionalTools' 'WhoIsActive')))
                                 New-UDCheckBox -Id 'wizard-tool-FirstResponderKit' -Label 'First Responder Kit' -Checked ('FirstResponderKit' -in $tools) -Disabled:(-not $isAuthor -or $profileSet.Contains('optionalTools') -or ('FirstResponderKit' -notin $tools -and (& $isForbidden 'optionalTools' 'FirstResponderKit')))
                             } $toolNote -Setting 'optionalTools'
-                            # SSMS installs from the customer's layout share and the required version, both kept by an administrator on the Software page.
-                            $ssms = Get-SqlWizardAppSsmsVersion
-                            $ssmsShare = (Get-SqlWizardAppCustomer | Where-Object -Property Id -EQ $state.Definition.CustomerId).SsmsLayoutPath
+                            # SSMS installs from the customer's layout share and the version it requires (its own or the global one, plan P26).
+                            $ssmsShare = $software.LayoutPath
                             $ssmsMissing = @(
-                                if (-not $ssms.RequiredVersion) { 'the required SSMS version' }
+                                if (-not $software.RequiredSsms) { 'the required SSMS version' }
                                 if (-not $ssmsShare) { 'the customer''s SSMS layout share' }
                             )
+                            $ssmsSetter = if ($software.ManagedBy -eq 'Customer') { "the customer's Admin role sets $($ssmsMissing -join ' and ') on Customer > Software" } else { "an administrator sets $($ssmsMissing -join ' and ') on Administration > Software" }
                             $ssmsNote = if ($ssmsMissing.Count -gt 0) {
-                                "Not ready for $($state.Definition.CustomerName): an administrator sets $($ssmsMissing -join ' and ') on the Software page; until then a package that installs SSMS is not generated."
+                                "Not ready for $($state.Definition.CustomerName): $ssmsSetter; until then a package that installs SSMS is not generated."
                             }
                             else {
-                                "Installs or updates to SSMS $($ssms.RequiredVersion) from $ssmsShare. Every run reports the SSMS version of each node, also without this option."
+                                "Installs or updates to SSMS $($software.RequiredSsms)$(if ($software.SsmsSource -eq 'Own') { " ($($state.Definition.CustomerName)'s own version)" }) from $ssmsShare. Every run reports the SSMS version of each node, also without this option."
                             }
                             & $optionRow 'SSMS' {
                                 New-UDCheckBox -Id 'wizard-installSsms' -Label 'Install SQL Server Management Studio 22' -Checked ([bool]$answers['installSsms']) -Disabled:(-not $isAuthor -or $profileSet.Contains('installSsms'))

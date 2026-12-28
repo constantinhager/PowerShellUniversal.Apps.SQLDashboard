@@ -340,7 +340,7 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
                     param ($Context, $VersionId, $OutputPath, $TemplatePath, $ToolArchivePath)
                     New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath -ToolArchivePath $ToolArchivePath
                 }
-            } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*chooses sp_WhoIsActive, and the archive is missing*Software page*'
+            } | Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*chooses sp_WhoIsActive, and the archive is missing; an administrator sets it on Administration > Software.'
             Test-Path -LiteralPath $failOutput | Should -BeFalse
         }
 
@@ -359,6 +359,26 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             (Get-FileHash -LiteralPath (Join-Path -Path $extracted -ChildPath 'Tools/WhoIsActive.zip')).Hash | Should -Be (Get-FileHash -LiteralPath $archive).Hash
             $manifest = Get-Content -LiteralPath (Join-Path -Path $extracted -ChildPath 'manifest.json') -Raw | ConvertFrom-Json
             $manifest.files | Should -Contain "Tools/WhoIsActive.zip $((Get-FileHash -LiteralPath $archive).Hash)"
+        }
+
+        It 'Carries the customer''s own archive in place of the MSP''s (plan P57)' {
+            $ownFolder = Join-Path -Path $script:archiveFolder -ChildPath "customers\$($script:data.ContosoId)"
+            $null = New-Item -Path $ownFolder -ItemType Directory -Force
+            $own = Join-Path -Path $ownFolder -ChildPath 'WhoIsActive.zip'
+            [System.IO.File]::WriteAllBytes($own, [byte[]](80, 75, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 65))
+            try {
+                $package = InModuleScope -ModuleName $script:moduleName -Parameters @{ Context = $script:data.ContosoAuthor; VersionId = $script:toolVersion.Id; OutputPath = (Join-Path -Path $TestDrive -ChildPath 'own-tool-packages'); TemplatePath = $script:template; ToolArchivePath = $script:archiveFolder } -ScriptBlock {
+                    param ($Context, $VersionId, $OutputPath, $TemplatePath, $ToolArchivePath)
+                    New-SqlWizardPackage -Context $Context -DefinitionVersionId $VersionId -OutputPath $OutputPath -TemplatePath $TemplatePath -ToolArchivePath $ToolArchivePath
+                }
+
+                $extracted = Join-Path -Path $TestDrive -ChildPath 'own-tool-extracted'
+                Expand-Archive -LiteralPath $package.FilePath -DestinationPath $extracted
+                (Get-FileHash -LiteralPath (Join-Path -Path $extracted -ChildPath 'Tools/WhoIsActive.zip')).Hash | Should -Be (Get-FileHash -LiteralPath $own).Hash
+            }
+            finally {
+                Remove-Item -LiteralPath $own -Force
+            }
         }
     }
 
@@ -430,7 +450,7 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
 
             { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:ssmsVersion.Id -OutputPath $failOutput -TemplatePath $script:template } |
-                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*installs SSMS, and no required SSMS version is set*Software page*'
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*installs SSMS, and no required SSMS version is set; an administrator sets it on Administration > Software.'
             Test-Path -LiteralPath $failOutput | Should -BeFalse
         }
 
@@ -442,7 +462,7 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $failOutput = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
 
             { Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:ssmsVersion.Id -OutputPath $failOutput -TemplatePath $script:template } |
-                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*customer contoso has no SSMS layout share*Software page*'
+                Should -Throw -ExceptionType ([System.InvalidOperationException]) -ExpectedMessage '*customer contoso has no SSMS layout share; an administrator sets it on Administration > Software.'
         }
 
         It 'Records the required version and the customer''s layout share in every node' {
@@ -462,6 +482,28 @@ Describe 'New-SqlWizardPackage' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $node.Settings['ssmsRequiredVersion'] | Should -Be '22.13.2'
             $node.Origin['ssmsRequiredVersion'] | Should -Be 'Administrator'
             $node.Origin['ssmsPath'] | Should -Be 'Customer'
+        }
+
+        It 'Records the customer''s own required version instead of the global one (plan P26)' {
+            InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+                param ($Data)
+                $null = Set-SqlWizardCustomerSsmsVersion -Context $Data.Admin -Id $Data.ContosoId -Version '22.14.0' -Confirm:$false
+            }
+            try {
+                $package = Invoke-TestPackage -Context $script:data.ContosoAuthor -VersionId $script:ssmsVersion.Id -OutputPath (Join-Path -Path $TestDrive -ChildPath 'own-ssms-packages') -TemplatePath $script:template
+
+                $extracted = Join-Path -Path $TestDrive -ChildPath 'own-ssms-extracted'
+                Expand-Archive -LiteralPath $package.FilePath -DestinationPath $extracted
+                $node = Import-PowerShellDataFile -LiteralPath (Get-ChildItem -Path (Join-Path -Path $extracted -ChildPath 'Nodes') -Filter '*.psd1' | Select-Object -First 1).FullName
+                $node.Settings['ssmsRequiredVersion'] | Should -Be '22.14.0'
+                $node.Origin['ssmsRequiredVersion'] | Should -Be 'Customer'
+            }
+            finally {
+                InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+                    param ($Data)
+                    $null = Set-SqlWizardCustomerSsmsVersion -Context $Data.Admin -Id $Data.ContosoId -Version '' -Confirm:$false
+                }
+            }
         }
     }
 }

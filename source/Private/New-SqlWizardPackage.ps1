@@ -164,36 +164,38 @@ function New-SqlWizardPackage {
         throw $exception
     }
 
+    # The customer's software values (plan P26, P57): its own SSMS version and tool archives where it keeps them, else the MSP's.
+    $software = Get-SqlWizardCustomerSoftware -Context $Context -CustomerId $definition.CustomerId -ToolArchivePath $ToolArchivePath
+    $softwarePage = if ($software.ManagedBy -eq 'Customer') { "the customer's Admin role sets it on Customer > Software" } else { 'an administrator sets it on Administration > Software' }
+
     # The package carries the archive of every chosen optional tool, so the run host needs no internet (spec N5).
-    $toolArchives = @(
-        $configurations | ForEach-Object -Process { @($_.Settings['optionalTools']) } | Where-Object -FilterScript { $_ } | Sort-Object -Unique -CaseSensitive |
-            ForEach-Object -Process { Get-SqlWizardToolArchive -Name $_ -Path $ToolArchivePath }
-    )
+    $chosenTools = @($configurations | ForEach-Object -Process { @($_.Settings['optionalTools']) } | Where-Object -FilterScript { $_ } | Sort-Object -Unique -CaseSensitive)
+    $toolArchives = @($software.Archives | Where-Object -FilterScript { $_.Name -cin $chosenTools })
     $missingArchives = @($toolArchives | Where-Object -FilterScript { -not $_.Present })
     if ($missingArchives.Count -gt 0) {
-        throw [System.InvalidOperationException]::new("The package was not generated: the definition chooses $(@($missingArchives.Label) -join ', '), and the archive is missing. An administrator adds it on the Software page.")
+        throw [System.InvalidOperationException]::new("The package was not generated: the definition chooses $(@($missingArchives.Label) -join ', '), and the archive is missing; $softwarePage.")
     }
 
     # Every node records the required SSMS version: the ManagementStudio step installs to it and every run reports against it.
     # SSMS installs from the customer's own layout share; the install files never enter the package.
-    $ssmsRequirement = Get-SqlWizardSoftwareRequirement -Context $Context -Name 'SSMS'
+    $requiredSsms = [string]$software.RequiredSsms
     if (@($configurations | Where-Object -FilterScript { $_.Settings['installSsms'] -eq $true }).Count -gt 0) {
-        if (-not $ssmsRequirement) {
-            throw [System.InvalidOperationException]::new('The package was not generated: the definition installs SSMS, and no required SSMS version is set. An administrator sets it on the Software page.')
+        if (-not $requiredSsms) {
+            throw [System.InvalidOperationException]::new("The package was not generated: the definition installs SSMS, and no required SSMS version is set; $softwarePage.")
         }
-        $ssmsLayoutPath = (Get-SqlWizardCustomer -Context $Context -Id $definition.CustomerId).SsmsLayoutPath
+        $ssmsLayoutPath = $software.LayoutPath
         if (-not $ssmsLayoutPath) {
-            throw [System.InvalidOperationException]::new("The package was not generated: the definition installs SSMS, and customer $($definition.CustomerName) has no SSMS layout share. An administrator sets it on the Software page.")
+            throw [System.InvalidOperationException]::new("The package was not generated: the definition installs SSMS, and customer $($definition.CustomerName) has no SSMS layout share; $softwarePage.")
         }
         foreach ($configuration in $configurations) {
             $configuration.Settings['ssmsPath'] = $ssmsLayoutPath
             $configuration.Origin['ssmsPath'] = 'Customer'
         }
     }
-    if ($ssmsRequirement) {
+    if ($requiredSsms) {
         foreach ($configuration in $configurations) {
-            $configuration.Settings['ssmsRequiredVersion'] = $ssmsRequirement.Version
-            $configuration.Origin['ssmsRequiredVersion'] = 'Administrator'
+            $configuration.Settings['ssmsRequiredVersion'] = $requiredSsms
+            $configuration.Origin['ssmsRequiredVersion'] = if ($software.SsmsSource -eq 'Own') { 'Customer' } else { 'Administrator' }
         }
     }
 

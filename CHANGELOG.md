@@ -15,6 +15,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Customer software (phase 2 WP17 slice 2): **Administration > Customers**
+  sets per customer **Software managed by** `MSP` (default) or `Customer`
+  (only for a customer with an Admin role); switching keeps the values. A
+  customer can require its own SSMS version instead of the global one and
+  keep its own community tool archives, which replace the MSP's for its
+  packages only. With `Customer`, its Admin role sets them on the new page
+  **Customer > Software**. An Administrator sets them for every customer in
+  the new table **Software per customer** on Administration > Software,
+  which replaces the layout share table and shows each customer's inventory
+  counts. Generate, step 8, the layout script, and the inventory flag use
+  the customer's values. Migration `0019` adds the columns to `Customer`;
+  own archives are stored in `customers\<customer id>` below the tool
+  archive folder.
+- Not refreshed inventories (plan P58): a node whose newest inventory was
+  collected more than 30 days ago (setting
+  `SqlInstallWizard.Inventory.StaleDays`) shows **Not refreshed for <n>
+  days** and needs attention, also when its SSMS is current.
+- Node inventory (phase 2 WP17 slice 1): every package run that is not a
+  preview, `-CheckOnly` included, writes
+  `results\inventory-<run id>.json` next to its logs, signed with the run
+  host's key like a check result. Per node it lists the operating system,
+  each SSMS version, and per SQL Server instance the build, edition,
+  update level, and the versions of the community tools in `master`; a
+  node the run cannot reach is listed with the error. Collecting changes
+  nothing and never fails the run. The new page **Customer > Inventory**
+  shows one row per node and instance with the SSMS flag against the
+  version required today (`Current`, `Older than`, `Out of support`,
+  `Not collected`), a **Needs attention** filter, and the history of a
+  node. The start page warns about nodes that need attention, and the
+  menu entry counts them. **Upload result** on Customer > Requests and
+  **Upload inventory** on Customer > Inventory open one dialog that takes
+  both files and reads their format; an inventory passes the same checks
+  as a check result (spec V3, with the 24 hours), may be uploaded by the
+  customer's Author too, and an older file than the one PSU holds keeps
+  the newer inventory. Migration `0018` adds the tables `InventoryUpload`
+  and `NodeInventory`.
 - The direct verification channel (phase 2 WP16 slice 3): a profile can
   set the channel **Direct**. The PSU schedule
   `SQL Install Wizard direct verification` runs

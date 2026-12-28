@@ -2642,8 +2642,63 @@ function ConvertTo-SqlInstallCheckResult {
         requests       = $requestResults
         results        = @($rows | ForEach-Object -Process { [ordered]@{ computerName = $_.ComputerName; step = $_.Step; ownerTeam = $_.OwnerTeam; mode = $_.Mode; status = $_.Status; message = $_.Message } })
     }
+    $file = ConvertTo-SqlInstallSignedFile -Format 'SqlWizardCheckResult/1' -Body $body -ResultKey $ResultKey
+    [pscustomobject]@{
+        PSTypeName = 'SqlInstall.CheckResult'
+        Text       = $file.Text
+        Signed     = $file.Signed
+        KeyId      = [string]$body['keyId']
+        Nonce      = $nonce
+        Status     = [string]$body['status']
+    }
+}
+
+function ConvertTo-SqlInstallSignedFile {
+    <#
+    .SYNOPSIS
+        Wraps a body in a result file and signs the exact text of the body.
+
+    .DESCRIPTION
+        Phase 2 (spec V1, V2, plan P24, P55): every file PSU accepts from a
+        run host has the form {format, signature, body}. The signature is
+        HMAC-SHA256 over the body exactly as it stands in the file, indented
+        below the field body, so PSU checks the bytes it receives. Without a
+        key the file is written with an empty signature, and PSU refuses it.
+
+    .PARAMETER Format
+        Format name of the file, such as SqlWizardCheckResult/1.
+
+    .PARAMETER Body
+        Ordered body; it is written as JSON.
+
+    .PARAMETER ResultKey
+        Key from Get-SqlInstallResultKey; the file is unsigned without one.
+
+    .EXAMPLE
+        ConvertTo-SqlInstallSignedFile -Format 'SqlWizardInventory/1' -Body $body -ResultKey $key
+
+        Returns Text and Signed.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $Format,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Body,
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Object]
+        $ResultKey
+    )
+
     # The body is signed as it stands in the file, indented below the field body.
-    $bodyText = ((ConvertTo-Json -InputObject $body -Depth 8) -split '\r?\n') -join "`n  "
+    $bodyText = ((ConvertTo-Json -InputObject $Body -Depth 10) -split '\r?\n') -join "`n  "
     $signature = ''
     if ($ResultKey) {
         $hmac = [System.Security.Cryptography.HMACSHA256]::new([byte[]]$ResultKey.Key)
@@ -2654,14 +2709,337 @@ function ConvertTo-SqlInstallCheckResult {
             $hmac.Dispose()
         }
     }
-    $text = "{`n  `"format`": `"SqlWizardCheckResult/1`",`n  `"signature`": $(ConvertTo-Json -InputObject $signature),`n  `"body`": $bodyText`n}`n"
     [pscustomobject]@{
-        PSTypeName = 'SqlInstall.CheckResult'
-        Text       = $text
+        PSTypeName = 'SqlInstall.SignedFile'
+        Text       = "{`n  `"format`": $(ConvertTo-Json -InputObject $Format),`n  `"signature`": $(ConvertTo-Json -InputObject $signature),`n  `"body`": $bodyText`n}`n"
         Signed     = [bool]$signature
+    }
+}
+
+function Get-SqlInstallToolVersion {
+    <#
+    .SYNOPSIS
+        Reads the version of a community tool from the start of its marker procedure.
+
+    .DESCRIPTION
+        Phase 2 WP17 (plan P55): the maintenance solution names its version in
+        the header of dbo.CommandExecute ("Version: 2025-09-21"), sp_WhoIsActive
+        in its title line ("Who Is Active? v12.00"), and the First Responder
+        Kit in sp_Blitz ("@Version = '8.26'"). Returns an empty string when
+        the text names no version, so the tool shows as present without one.
+
+    .PARAMETER Name
+        Tool name of the catalog: MaintenanceSolution, WhoIsActive, or FirstResponderKit.
+
+    .PARAMETER Definition
+        Start of the procedure text.
+
+    .EXAMPLE
+        Get-SqlInstallToolVersion -Name WhoIsActive -Definition $text
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateSet('MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit')]
+        [string]
+        $Name,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]
+        $Definition
+    )
+
+    $pattern = switch ($Name) {
+        'MaintenanceSolution' { 'Version:\s*(\d{4}-\d{2}-\d{2})' }
+        'WhoIsActive' { 'Who Is Active\?\s*v(\d+(?:\.\d+)*)' }
+        'FirstResponderKit' { '@Version\s*=\s*''(\d+(?:\.\d+)*)''' }
+    }
+    if ($Definition -match $pattern) {
+        return $Matches[1]
+    }
+    ''
+}
+
+function Get-SqlInstallNodeInventory {
+    <#
+    .SYNOPSIS
+        Collects the inventory of one node: operating system, SSMS, and SQL Server instances.
+
+    .DESCRIPTION
+        Phase 2 WP17 (spec Node inventory, plan P55). Reads, without changing
+        anything (V5), the operating system, each SSMS from the uninstall
+        keys, and each SQL Server instance from the registry: build, edition,
+        and TCP port. Then asks each instance over SQL for its update level
+        and the versions of the community tools in master. The instance of
+        the package validates its certificate when the package sets a TLS
+        certificate; other connections are encrypted and trust the server's
+        certificate, as they only read versions. A node or instance the run
+        cannot reach is returned with the error, so a gap shows in PSU.
+        Returns names and versions only, never a secret (V4).
+
+    .PARAMETER Node
+        Node data from Nodes/<ComputerName>.psd1.
+
+    .PARAMETER Credential
+        WinRM credential for the node; the run identity when omitted.
+
+    .EXAMPLE
+        Get-SqlInstallNodeInventory -Node $package.Nodes[0]
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]
+        $Node,
+
+        [Parameter()]
+        [pscredential]
+        $Credential
+    )
+
+    $computerName = [string]$Node['ComputerName']
+    $entry = [ordered]@{ computerName = $computerName; os = ''; osBuild = 0; ssms = @(); instances = @(); error = '' }
+    $session = $null
+    try {
+        $session = Open-SqlInstallSession -ComputerName $computerName -Credential $Credential
+        $facts = Invoke-Command -Session $session -ErrorAction Stop -ScriptBlock {
+            $os = Get-CimInstance -ClassName Win32_OperatingSystem
+            $ssms = @(Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+                    Where-Object -FilterScript { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '^(Microsoft )?SQL Server Management Studio( - | )\d' } |
+                    ForEach-Object -Process { [string]$_.DisplayVersion })
+            $names = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue
+            $instances = @(if ($names) {
+                    foreach ($property in $names.PSObject.Properties | Where-Object -FilterScript { $_.Name -notlike 'PS*' }) {
+                        $root = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$($property.Value)"
+                        $setup = Get-ItemProperty -Path "$root\Setup" -ErrorAction SilentlyContinue
+                        $ipAll = Get-ItemProperty -Path "$root\MSSQLServer\SuperSocketNetLib\Tcp\IPAll" -ErrorAction SilentlyContinue
+                        [pscustomobject]@{
+                            Name    = [string]$property.Name
+                            Build   = [string]$(if ($setup.PatchLevel) { $setup.PatchLevel } else { $setup.Version })
+                            Edition = [string]$setup.Edition
+                            Port    = [string]$(if ($ipAll.TcpPort) { $ipAll.TcpPort } else { $ipAll.TcpDynamicPorts })
+                        }
+                    }
+                })
+            [pscustomobject]@{ Os = [string]$os.Caption; OsBuild = [int]$os.BuildNumber; Ssms = $ssms; Instances = $instances }
+        }
+    }
+    catch {
+        $entry['error'] = "Not collected: $($_.Exception.Message)"
+        return $entry
+    }
+    finally {
+        if ($session) {
+            Remove-PSSession -Session $session -ErrorAction SilentlyContinue -WhatIf:$false
+        }
+    }
+
+    $entry['os'] = [string]$facts.Os
+    $entry['osBuild'] = [int]$facts.OsBuild
+    $entry['ssms'] = @(foreach ($text in @($facts.Ssms | Where-Object -FilterScript { $_ } | Sort-Object -Unique)) { [ordered]@{ version = [string]$text } })
+    $query = @'
+SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS Build,
+       CAST(SERVERPROPERTY('Edition') AS nvarchar(128)) AS Edition,
+       CAST(SERVERPROPERTY('ProductLevel') AS nvarchar(128)) AS ProductLevel,
+       CAST(SERVERPROPERTY('ProductUpdateLevel') AS nvarchar(128)) AS UpdateLevel,
+       LEFT(OBJECT_DEFINITION(OBJECT_ID(N'dbo.CommandExecute')), 4000) AS MaintenanceSolution,
+       LEFT(OBJECT_DEFINITION(OBJECT_ID(N'dbo.sp_WhoIsActive')), 4000) AS WhoIsActive,
+       LEFT(OBJECT_DEFINITION(OBJECT_ID(N'dbo.sp_Blitz')), 20000) AS FirstResponderKit;
+'@
+    $packageInstance = [string]$Node['Settings']['instanceName']
+    $entry['instances'] = @(foreach ($instance in @($facts.Instances)) {
+            $item = [ordered]@{ name = [string]$instance.Name; build = [string]$instance.Build; edition = [string]$instance.Edition; level = ''; tools = @(); error = '' }
+            $isPackageInstance = $instance.Name -ceq $packageInstance
+            $port = if ($isPackageInstance -and $Node['Settings']['tcpPort']) { [string]$Node['Settings']['tcpPort'] } else { [string]$instance.Port }
+            try {
+                if (-not $port) {
+                    throw 'The instance has no TCP port in the registry.'
+                }
+                $trust = -not ($isPackageInstance -and $Node['Settings']['tlsThumbprint'])
+                $server = Connect-DbaInstance -SqlInstance "$computerName,$port" -TrustServerCertificate:$trust
+                $row = Invoke-DbaQuery -SqlInstance $server -Database master -Query $query -EnableException
+                $item['build'] = [string]$row.Build
+                $item['edition'] = [string]$row.Edition
+                $item['level'] = (@([string]$row.ProductLevel, [string]$row.UpdateLevel | Where-Object -FilterScript { $_ -and $_ -notmatch '^\s*$' }) -join '-')
+                $item['tools'] = @(foreach ($tool in 'MaintenanceSolution', 'WhoIsActive', 'FirstResponderKit') {
+                        $text = $row.$tool
+                        if ($null -ne $text -and $text -isnot [System.DBNull]) {
+                            [ordered]@{ name = $tool; version = (Get-SqlInstallToolVersion -Name $tool -Definition ([string]$text)) }
+                        }
+                    })
+            }
+            catch {
+                $item['error'] = "SQL query failed: $($_.Exception.Message)"
+            }
+            $item
+        })
+    $entry
+}
+
+function ConvertTo-SqlInstallInventory {
+    <#
+    .SYNOPSIS
+        Builds the signed inventory file of a run.
+
+    .DESCRIPTION
+        Phase 2 WP17 (spec Node inventory, V1 to V4, plan P25, P55): the body
+        names the definition, version, content hash, when and by whom the
+        inventory was collected, a nonce, the key ID, and one entry per node
+        from Get-SqlInstallNodeInventory. It is signed like a check result,
+        so PSU checks it the same way (V3).
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Inventory
+        Node entries from Get-SqlInstallNodeInventory.
+
+    .PARAMETER ResultKey
+        Key from Get-SqlInstallResultKey; the file is unsigned without one.
+
+    .EXAMPLE
+        ConvertTo-SqlInstallInventory -Package $package -Inventory $entries -ResultKey (Get-SqlInstallResultKey)
+
+        Returns Text, Signed, KeyId, and Nonce.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]
+        $Inventory,
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Object]
+        $ResultKey
+    )
+
+    $nonce = [guid]::NewGuid().ToString()
+    $body = [ordered]@{
+        definitionName = [string]$Package.Definition['DefinitionName']
+        version        = [int]$Package.Definition['Version']
+        contentHash    = [string]$Package.ContentHash
+        collectedAt    = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+        collector      = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName) on $([System.Environment]::MachineName)"
+        nonce          = $nonce
+        keyId          = if ($ResultKey) { [string]$ResultKey.KeyId } else { '' }
+        nodes          = @($Inventory | Where-Object -FilterScript { $null -ne $_ })
+    }
+    $file = ConvertTo-SqlInstallSignedFile -Format 'SqlWizardInventory/1' -Body $body -ResultKey $ResultKey
+    [pscustomobject]@{
+        PSTypeName = 'SqlInstall.Inventory'
+        Text       = $file.Text
+        Signed     = $file.Signed
         KeyId      = [string]$body['keyId']
         Nonce      = $nonce
-        Status     = [string]$body['status']
+    }
+}
+
+function Save-SqlInstallInventory {
+    <#
+    .SYNOPSIS
+        Collects the inventory of the run's nodes and writes the signed file.
+
+    .DESCRIPTION
+        Phase 2 WP17 (plan P55): every run that is not a preview writes
+        results\inventory-<run id>.json below RunRoot, also -CheckOnly and a
+        run that waits or fails, and logs one line per node. Collecting
+        changes nothing. A failure here never fails the run; it is logged and
+        no file is written.
+
+    .PARAMETER Package
+        Package from Import-SqlInstallPackage.
+
+    .PARAMETER Node
+        Nodes of this run.
+
+    .PARAMETER Credential
+        WinRM credential for the nodes; the run identity when omitted.
+
+    .PARAMETER RunRoot
+        Folder of the run; the file goes to its results folder.
+
+    .PARAMETER RunId
+        Run ID that names the file.
+
+    .PARAMETER ResultKey
+        Key from Get-SqlInstallResultKey; the file is unsigned without one.
+
+    .EXAMPLE
+        Save-SqlInstallInventory -Package $package -Node $nodes -RunRoot $RunRoot -RunId $runId -ResultKey $key
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([string])]
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Package,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]
+        $Node,
+
+        [Parameter()]
+        [pscredential]
+        $Credential,
+
+        [Parameter(Mandatory)]
+        [string]
+        $RunRoot,
+
+        [Parameter(Mandatory)]
+        [string]
+        $RunId,
+
+        [Parameter()]
+        [AllowNull()]
+        [System.Object]
+        $ResultKey
+    )
+
+    if (@($Node).Count -eq 0) {
+        return
+    }
+    $path = Join-Path -Path $RunRoot -ChildPath "results\inventory-$RunId.json"
+    if (-not $PSCmdlet.ShouldProcess($path, 'Write the signed inventory of the nodes')) {
+        return
+    }
+    try {
+        $entries = @(foreach ($item in $Node) {
+                $entry = Get-SqlInstallNodeInventory -Node $item -Credential $Credential
+                $summary = if ($entry['error']) { $entry['error'] }
+                else {
+                    $ssmsText = if (@($entry['ssms']).Count -gt 0) { "SSMS $(@($entry['ssms'] | ForEach-Object -Process { $_['version'] }) -join ', ')" } else { 'no SSMS' }
+                    $instanceText = @($entry['instances'] | ForEach-Object -Process { "$($_['name']) $($_['build'])$(if ($_['error']) { ' (SQL query failed)' })" }) -join ', '
+                    $toolCount = (@($entry['instances'] | ForEach-Object -Process { @($_['tools']) }) | Measure-Object).Count
+                    "$ssmsText, $(if ($instanceText) { $instanceText } else { 'no instance' }), $toolCount tool(s)"
+                }
+                Write-PSFMessage -Level Host -Message "Inventory: $($entry['computerName']) $summary" -Tag 'Inventory'
+                $entry
+            })
+        $inventory = ConvertTo-SqlInstallInventory -Package $Package -Inventory $entries -ResultKey $ResultKey
+        $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path))
+        [System.IO.File]::WriteAllText($path, $inventory.Text, [System.Text.UTF8Encoding]::new($false))
+        if ($inventory.Signed) {
+            Write-PSFMessage -Level Host -Message "Inventory signed$(if ($inventory.KeyId) { " with key $($inventory.KeyId)" }). Wrote $path. Upload it under Customer > Inventory within 24 hours." -Tag 'Inventory', 'Signature'
+        }
+        else {
+            Write-PSFMessage -Level Warning -Message "Wrote $path unsigned; PSU refuses it until the run host holds the key of its profile." -Tag 'Inventory', 'Signature'
+        }
+        $path
+    }
+    catch {
+        Write-PSFMessage -Level Warning -Message "The inventory was not written: $($_.Exception.Message)" -Tag 'Inventory'
     }
 }
 
@@ -2687,6 +3065,10 @@ function Invoke-SqlInstall {    <#
         goes on. -CheckOnly runs only the stage and writes its result to
         results\prerequisites-<run id>.json below RunRoot, signed with the key
         of the setting SqlInstall.ResultKeySecret (ConvertTo-SqlInstallCheckResult).
+
+        Every run that is not a preview, -CheckOnly included, ends with the
+        inventory of its nodes (plan P55): results\inventory-<run id>.json,
+        signed with the same key (Save-SqlInstallInventory).
 
     .PARAMETER PackagePath
         Folder of the extracted package.
@@ -2771,6 +3153,10 @@ function Invoke-SqlInstall {    <#
     $validationResults = [System.Collections.Generic.List[object]]::new()
     $prerequisites = @()
     $prerequisiteResultPath = $null
+    $inventoryPath = $null
+    $inventoryNodes = @($nodes)
+    $resultKey = $null
+    $resultKeyRead = $false
     $waiting = $false
     $runError = $null
     try {
@@ -2792,7 +3178,9 @@ function Invoke-SqlInstall {    <#
             # Plan P52: the package names its requests by key; prerequisites/requests.json lists them.
             $requestIndexPath = Join-Path -Path $PackagePath -ChildPath 'prerequisites\requests.json'
             $requestIndex = @(if (Test-Path -LiteralPath $requestIndexPath -PathType Leaf) { Get-Content -LiteralPath $requestIndexPath -Raw | ConvertFrom-Json })
-            $checkResult = ConvertTo-SqlInstallCheckResult -Package $package -Prerequisite $prerequisites -Request $requestIndex -ResultKey (Get-SqlInstallResultKey)
+            $resultKey = Get-SqlInstallResultKey
+            $resultKeyRead = $true
+            $checkResult = ConvertTo-SqlInstallCheckResult -Package $package -Prerequisite $prerequisites -Request $requestIndex -ResultKey $resultKey
             [System.IO.File]::WriteAllText($prerequisiteResultPath, $checkResult.Text, [System.Text.UTF8Encoding]::new($false))
             if ($checkResult.Signed) {
                 Write-PSFMessage -Level Host -Message "Result signed$(if ($checkResult.KeyId) { " with key $($checkResult.KeyId)" }). Wrote $prerequisiteResultPath. Upload it under Customer > Requests > Upload result within 24 hours." -Tag 'Prerequisite', 'Signature'
@@ -2885,6 +3273,18 @@ function Invoke-SqlInstall {    <#
         Write-PSFMessage -Level Warning -Message "Run failed: $runError" -Tag 'Run' -Data @{ Event = 'RunError'; Error = $runError }
     }
     finally {
+        if (-not $preview) {
+            # Plan P55: the inventory never fails the run.
+            try {
+                if (-not $resultKeyRead) {
+                    $resultKey = Get-SqlInstallResultKey
+                }
+                $inventoryPath = Save-SqlInstallInventory -Package $package -Node $inventoryNodes -Credential $Credential -RunRoot $RunRoot -RunId $runId -ResultKey $resultKey
+            }
+            catch {
+                Write-PSFMessage -Level Warning -Message "The inventory was not written: $($_.Exception.Message)" -Tag 'Inventory'
+            }
+        }
         Write-PSFMessage -Level Verbose -Message 'Run finished; closing the logs.' -Tag 'Run' -Data @{ Event = 'RunEnd'; Nodes = @($nodeResults | ForEach-Object -Process { '{0}={1}' -f $_.ComputerName, $_.Status }); ValidationFailed = @($validationResults | Where-Object -FilterScript { $_.Failed -gt 0 }).Count; Error = $runError }
         $null = Stop-Transcript -WhatIf:$false
         Close-SqlInstallLog -InstanceName $logInstances -LogRoot $logRoot
@@ -2912,6 +3312,7 @@ function Invoke-SqlInstall {    <#
         Changed                = [int]$changed
         Prerequisites          = @($prerequisites)
         PrerequisiteResultPath = $prerequisiteResultPath
+        InventoryPath          = $inventoryPath
         Nodes                  = $nodeResults.ToArray()
         Validation             = $validationResults.ToArray()
         LogFindings            = $logFindings

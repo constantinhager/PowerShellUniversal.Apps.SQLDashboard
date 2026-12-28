@@ -48,52 +48,88 @@ New-UDPage -Name 'Software' -Url '/software' -Role 'Administrator' -Content {
             }
         }
 
-        New-UDTypography -Text 'Layout share per customer' -Variant 'subtitle2' -Sx @{ mt = 3 }
-        New-UDTypography -Text 'Set the share that holds the customer''s layout, then download the script and give it to the customer: it runs on a computer in their network with internet access and write access to the share, downloads the SSMS bootstrapper from Microsoft, and creates the layout (about 3 GB). Running it again after you require a newer version refreshes the layout in place. The nodes read the share as their computer account, so Domain Computers need read access.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
-        New-UDDynamic -Id 'ssmsLayoutTable' -Content {
-            $customers = @(Get-SqlWizardAppCustomer | ForEach-Object -Process {
+    }
+
+    # Plan P57 (mockup 9-5): one row per customer with all its software values; editable for the customers the MSP manages.
+    New-UDCard -Sx @{ mt = 2 } -Content {
+        New-UDTypography -Text 'Software per customer' -Variant 'h5'
+        New-UDTypography -Text 'Each customer installs SSMS from an offline layout on a share of its own, and requires the global SSMS version unless it has its own. Its packages carry the MSP''s tool archives below unless it keeps its own. Edit opens the same form as Customer > Software; a customer that manages its software (Administration > Customers) changes these values itself, and the row is read-only here. Download script creates or refreshes the layout in the customer''s network: give it to the customer to run on a computer with internet access and write access to the share. The nodes read the share as their computer account, so Domain Computers need read access.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
+        New-UDDynamic -Id 'customerSoftwareTable' -Content {
+            $toolShort = @{ MaintenanceSolution = 'Ola'; WhoIsActive = 'WhoIsActive'; FirstResponderKit = 'FRK' }
+            $rows = @(Get-SqlWizardAppCustomerSoftware -IncludeInventory | Where-Object -Property Status -EQ 'Active' | ForEach-Object -Process {
+                    $own = @($_.Archives | Where-Object -FilterScript { $_.Source -eq 'Own' })
                     [pscustomobject]@{
-                        Id     = $_.Id
-                        Name   = $_.Name
-                        Share  = if ($_.SsmsLayoutPath) { $_.SsmsLayoutPath } else { '' }
-                        Action = $_.Id
+                        Id        = $_.CustomerId
+                        Name      = $_.CustomerName
+                        ManagedBy = $_.ManagedBy
+                        CanEdit   = $_.CanEdit
+                        Ssms      = if ($_.RequiredSsms) { "$($_.RequiredSsms) $(if ($_.SsmsSource -eq 'Own') { 'own' } else { 'global' })" } else { '' }
+                        Share     = $_.LayoutPath
+                        Archives  = if ($own.Count -eq 0) { "all MSP's" } else { "$(@($own | ForEach-Object -Process { $toolShort[$_.Name] }) -join ', ') own" }
+                        Total     = $_.Inventory.Total
+                        Current   = $_.Inventory.Current
+                        Attention = $_.Inventory.NeedsAttention
+                        Action    = $_.CustomerId
                     }
                 })
-            New-UDTable -Data $customers -Dense -RemoveCard -Columns @(
+            if ($rows.Count -eq 0) {
+                New-UDAlert -Severity 'info' -Text 'No active customers yet.'
+                return
+            }
+            New-UDTable -Data $rows -Dense -RemoveCard -Columns @(
                 New-UDTableColumn -Property 'Name' -Title 'Customer'
-                New-UDTableColumn -Property 'Share' -Title 'SSMS layout share' -OnRender {
+                New-UDTableColumn -Property 'ManagedBy' -Title 'Managed by'
+                New-UDTableColumn -Property 'Ssms' -Title 'Required SSMS' -OnRender {
+                    if ($EventData.Ssms) { New-UDTypography -Text $EventData.Ssms -Variant 'body2' } else { New-UDChip -Label 'Not set' -Size 'small' -Color 'warning' }
+                }
+                New-UDTableColumn -Property 'Share' -Title 'Layout share' -OnRender {
                     if ($EventData.Share) { New-UDTypography -Text $EventData.Share -Variant 'body2' } else { New-UDChip -Label 'Not set' -Size 'small' -Color 'warning' }
+                }
+                New-UDTableColumn -Property 'Archives' -Title 'Tool archives'
+                New-UDTableColumn -Property 'Total' -Title 'Inventory' -OnRender {
+                    $customerId = $EventData.Id
+                    New-UDStack -Direction 'row' -Spacing 1 -Children {
+                        if ($EventData.Total -eq 0) {
+                            New-UDTypography -Text 'none uploaded' -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                        }
+                        if ($EventData.Current -gt 0) { New-UDChip -Label "$($EventData.Current) current" -Size 'small' -Color 'success' -Variant 'outlined' }
+                        if ($EventData.Attention -gt 0) {
+                            New-UDChip -Label "$($EventData.Attention) need attention" -Size 'small' -Color 'warning' -Variant 'outlined' -OnClick {
+                                $Session:SqlWizardInventoryCustomerId = $customerId
+                                $Session:SqlWizardInventoryFilter = 'Attention'
+                                Invoke-UDRedirect -Url '/inventory'
+                            }
+                        }
+                    }
                 }
                 New-UDTableColumn -Property 'Action' -Title ' ' -OnRender {
                     $customerId = $EventData.Id
                     $customerName = $EventData.Name
                     $currentShare = $EventData.Share
-                    New-UDStack -Direction 'row' -Spacing 1 -Content {
-                        New-UDButton -Text 'Edit share' -Variant 'outlined' -Size 'small' -OnClick {
-                            Show-UDModal -Header { New-UDTypography -Text "SSMS layout share of $customerName" -Variant 'h6' } -Content {
-                                New-UDTextbox -Id 'editSsmsShare' -Label 'Share' -Value $currentShare -Placeholder '\\fileserver\media\SSMS' -HelperText 'UNC path of the layout folder; empty clears it' -FullWidth
-                            } -Footer {
-                                New-UDButton -Text 'Cancel' -OnClick { Hide-UDModal }
-                                New-UDButton -Text 'Save' -Variant 'contained' -OnClick {
-                                    try {
-                                        $saved = Set-SqlWizardAppSsmsLayout -CustomerId $customerId -Path ([string](Get-UDElement -Id 'editSsmsShare').value) -Confirm:$false
-                                        Show-UDToast -Message "$customerName installs SSMS from $(if ($saved.SsmsLayoutPath) { $saved.SsmsLayoutPath } else { 'no share' })."
-                                        Hide-UDModal
-                                        Sync-UDElement -Id 'ssmsLayoutTable'
+                    if (-not $EventData.CanEdit) {
+                        New-UDTypography -Text 'read-only' -Variant 'caption' -Sx @{ color = 'text.secondary' }
+                    }
+                    else {
+                        New-UDStack -Direction 'row' -Spacing 1 -Children {
+                            New-UDButton -Text 'Edit' -Variant 'outlined' -Size 'small' -OnClick {
+                                Show-UDModal -Header { New-UDTypography -Text "Software of $customerName" -Variant 'h6' } -Content {
+                                    New-UDDynamic -Id 'customerSoftwareEdit' -Content {
+                                        $software = Get-SqlWizardAppCustomerSoftware -CustomerId $customerId -CheckGitHub
+                                        $latest = (Get-SqlWizardAppSsmsVersion -CheckMicrosoft).LatestVersion
+                                        Show-SqlWizardAppCustomerSoftware -Software $software -LatestSsms $latest -RefreshId 'customerSoftwareEdit', 'customerSoftwareTable'
                                     }
-                                    catch {
-                                        Show-UDToast -Message "The share of $customerName was not changed: $($_.Exception.Message)" -Duration 10000
-                                    }
+                                } -Footer {
+                                    New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
+                                } -FullWidth -MaxWidth 'lg'
+                            }
+                            New-UDButton -Text 'Download script' -Variant 'outlined' -Size 'small' -Disabled:(-not $currentShare) -OnClick {
+                                try {
+                                    $layoutScript = Get-SqlWizardAppSsmsLayoutScript -CustomerId $customerId
+                                    Start-UDDownload -StringData $layoutScript.Content -FileName $layoutScript.FileName -ContentType 'text/plain'
                                 }
-                            }
-                        }
-                        New-UDButton -Text 'Download script' -Variant 'outlined' -Size 'small' -Disabled:(-not $currentShare) -OnClick {
-                            try {
-                                $layoutScript = Get-SqlWizardAppSsmsLayoutScript -CustomerId $customerId
-                                Start-UDDownload -StringData $layoutScript.Content -FileName $layoutScript.FileName -ContentType 'text/plain'
-                            }
-                            catch {
-                                Show-UDToast -Message "The script was not created: $($_.Exception.Message)" -Duration 10000
+                                catch {
+                                    Show-UDToast -Message "The script was not created: $($_.Exception.Message)" -Duration 10000
+                                }
                             }
                         }
                     }
@@ -101,9 +137,8 @@ New-UDPage -Name 'Software' -Url '/software' -Role 'Administrator' -Content {
             )
         }
     }
-
     New-UDCard -Sx @{ mt = 2 } -Content {
-        New-UDTypography -Text 'Community tools' -Variant 'h5'
+        New-UDTypography -Text 'Community tools (MSP archives)' -Variant 'h5'
         New-UDTypography -Text 'Step 8 of the wizard offers three community tools. Every package carries the archive of each tool its definition chooses, so the run host installs them without internet; a chosen tool without an archive stops Generate. Download an archive from GitHub on the PSU host, or upload the GitHub download (Code > Download ZIP, or a release zip) when the PSU host has no internet. Packages generated earlier keep the archive they carry. The GitHub column compares each archive with the newest version of the tool on GitHub, asked from the PSU host at most once an hour; Download from GitHub takes the newest version.' -Variant 'body2' -GutterBottom -Sx @{ color = 'text.secondary' }
 
         New-UDDynamic -Id 'toolArchiveTable' -Content {

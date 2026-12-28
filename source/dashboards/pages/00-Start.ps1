@@ -112,6 +112,18 @@ New-UDPage -Name 'Start' -Url '/' -Content {
         New-UDAlert -Severity 'warning' -Title "Signing key $($expiringKey.KeyId) of $($expiringKey.CustomerName) / $($expiringKey.LayerName) $($expiringKey.ProfileName) expires in $($expiringKey.DaysLeft) day(s)" -Text "Results it signs are refused after $($expiringKey.ExpiresAt.ToLocalTime().ToString('yyyy-MM-dd')). Rotate it on Customer > Profiles, card Verification of the profile."
     }
 
+    # Nodes that need attention, for the customer's roles and Administrator (phase 2 plan P56, mockup 9-2A).
+    foreach ($attentionGroup in @(@(try { Get-SqlWizardAppNodeInventory } catch { }) | Where-Object -Property NeedsAttention | Group-Object -Property CustomerName)) {
+        $reasons = @($attentionGroup.Group | Group-Object -Property SsmsFlag | ForEach-Object -Process {
+                switch ($_.Name) {
+                    'Older' { "$($_.Count) with an SSMS older than the required $($_.Group[0].RequiredSsms)" }
+                    'OutOfSupport' { "$($_.Count) with an SSMS out of support" }
+                    default { "$($_.Count) not collected" }
+                }
+            })
+        New-UDAlert -Severity 'warning' -Title "$($attentionGroup.Count) node(s) of $($attentionGroup.Name) need attention" -Text "$($reasons -join '; '). Open Customer > Inventory."
+    }
+
     $authorCustomers = @(Get-SqlWizardAppCustomer | Where-Object -FilterScript { $_.Permission -eq 'Author' })
 
     New-UDCard -Content {

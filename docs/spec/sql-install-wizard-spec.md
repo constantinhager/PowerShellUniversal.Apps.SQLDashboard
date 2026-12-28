@@ -1359,7 +1359,11 @@ travels like a check result: as a signed result file (V1 to V5) that the
 run writes, uploaded by hand on the owner team page (phase 2), published by
 the pipeline as an artifact (phase 4), or posted by the relay (phase 5).
 The relay then also posts the inventory on a schedule between runs, so PSU
-notices an SSMS that fell behind without a new install. Every route is
+notices an SSMS that fell behind without a new install. Phase 2 writes the
+file `results\inventory-<run id>.json` (format `SqlWizardInventory/1`) at
+the end of every run that is not a preview, `-CheckOnly` included, and PSU
+shows the newest inventory of each node on Customer > Inventory with its
+SSMS flag against the version required today, and flags an inventory older than 30 days (plan P55, P56, P58). Every route is
 outbound from the customer network:
 
 - The relay and the pipeline agent open HTTPS connections out; nothing

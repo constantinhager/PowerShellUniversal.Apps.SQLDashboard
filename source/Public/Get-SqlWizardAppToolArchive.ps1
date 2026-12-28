@@ -22,6 +22,11 @@ function Get-SqlWizardAppToolArchive {
         first failed request the other tools are not asked, so a PSU host
         without internet waits for one timeout only.
 
+        With -CustomerId the entries are the archives that customer's
+        packages carry: Source is Own where the customer keeps its own archive
+        of the tool (plan P57), else MSP. A customer the caller has no role
+        for is refused like an unknown one.
+
     .PARAMETER Name
         Name of one tool, for example WhoIsActive. Without it, every tool is
         returned.
@@ -29,6 +34,10 @@ function Get-SqlWizardAppToolArchive {
     .PARAMETER CheckGitHub
         Compares each archive with the newest commit of the tool's branch on
         GitHub, asked from the PSU host.
+
+    .PARAMETER CustomerId
+        Returns the archives of this customer's packages: its own archive of a
+        tool where it keeps one, else the MSP's.
 
     .EXAMPLE
         Get-SqlWizardAppToolArchive
@@ -53,44 +62,33 @@ function Get-SqlWizardAppToolArchive {
 
         [Parameter()]
         [switch]
-        $CheckGitHub
+        $CheckGitHub,
+
+        [Parameter()]
+        [string]
+        $CustomerId
     )
 
-    $null = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
-    $archiveParameters = @{}
-    if ($Name) {
-        $archiveParameters['Name'] = $Name
-    }
-    $failure = $null
-    foreach ($archive in Get-SqlWizardToolArchive @archiveParameters) {
-        if ($CheckGitHub) {
-            $latest = if ($failure) { $failure } else { Get-SqlWizardToolLatestCommit -Name $archive.Name }
-            if ($latest.Error) {
-                $failure = $latest
-            }
-            $status = if ($latest.Error) {
-                'NotChecked'
-            }
-            elseif (-not $archive.Present) {
-                'Missing'
-            }
-            elseif (-not $archive.Commit) {
-                'Unknown'
-            }
-            elseif ($archive.Commit -eq $latest.Sha) {
-                'Current'
-            }
-            else {
-                'Newer'
-            }
-            $archive | Add-Member -NotePropertyMembers ([ordered]@{
-                    GitHubStatus = $status
-                    LatestCommit = $latest.Sha
-                    LatestDate   = $latest.Date
-                    GitHubError  = $latest.Error
-                    CompareUrl   = if ($status -eq 'Newer') { "https://github.com/$($archive.Repository)/compare/$($archive.Commit)...$($latest.Sha)" } else { $null }
-                })
+    $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
+    if ($CustomerId) {
+        # The archives the customer's packages carry: its own where it keeps one, else the MSP's (plan P57).
+        $software = Get-SqlWizardCustomerSoftware -Context $context -CustomerId $CustomerId
+        if (-not $software) {
+            throw [System.Management.Automation.ItemNotFoundException]::new("Customer $CustomerId was not found.")
         }
+        $archives = @($software.Archives | Where-Object -FilterScript { -not $Name -or $_.Name -eq $Name })
+    }
+    else {
+        $archiveParameters = @{}
+        if ($Name) {
+            $archiveParameters['Name'] = $Name
+        }
+        $archives = @(Get-SqlWizardToolArchive @archiveParameters)
+    }
+    if ($CheckGitHub) {
+        $archives = @($archives | Add-SqlWizardToolGitHubStatus)
+    }
+    foreach ($archive in $archives) {
         $archive
     }
 }
