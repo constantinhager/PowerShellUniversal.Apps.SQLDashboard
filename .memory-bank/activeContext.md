@@ -9,6 +9,8 @@ source: repository evidence
 
 ## Current focus
 
+2026-12-28 (WP17 PR): PR 7 opened from phase-2-WP17 (slices 1, 2 and a test fix). CI failed once only on agents without PSU: Pester keeps the parameters of the first stand-in of a command for the whole run, so stubs of the same New-UD* command must share one parameter list; tests/Unit/SqlWizardTestHelper.ps1 Get-SqlWizardTestUdSignature holds it (commit 4a5cf4c). CI green. Next: owner decides the merge (publishes a Gallery prerelease); then WP18.
+
 2026-12-28 (WP17 accepted): owner checked slice 2 on LAB (own SSMS version marks SQL2 older and back, own archive in a generated package, Use the MSP's, Customer > Software for Lab-Admin). Step 8 shows a changed archive once the step is drawn again (no live refresh, as on every step). Slice 2 committed on phase-2-WP17. Next: ask before pushing and the PR to main (merge publishes a Gallery prerelease); then WP18 (email incl. P58 nodes needing attention).
 
 2026-12-28 (WP17 slice 2 LAB fixes): New-UDStack has no -Sx on the LAB PSU; a table column's OnRender sees none of the function's variables (rows carry CustomerId/CanEdit/Refresh), and a handler gets only variables it names itself (no shared $refresh block). Radio choice kept per drawing in $Session:SqlWizardSsmsMode. Administrators edit every customer's software (owner). Redeployed; owner rechecks the form.
