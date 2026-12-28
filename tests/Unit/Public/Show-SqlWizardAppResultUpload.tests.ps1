@@ -3,6 +3,7 @@ BeforeAll {
 
     Get-Module -Name $script:moduleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
     Import-Module -Name $script:moduleName -Force -ErrorAction Stop
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\SqlWizardTestHelper.ps1')
 
     # PSU is not installed on build agents: define a stand-in where a command is missing and mock each one.
     $script:signatures = [ordered]@{
@@ -11,7 +12,7 @@ BeforeAll {
     }
     $script:stubbedCommands = foreach ($commandName in $script:signatures.Keys) {
         if (-not (Get-Command -Name $commandName -ErrorAction SilentlyContinue)) {
-            $null = New-Item -Path "Function:\global:$commandName" -Value $script:signatures[$commandName]
+            $null = New-Item -Path "Function:\global:$commandName" -Value (Get-SqlWizardTestUdSignature -Name $commandName -Fallback $script:signatures[$commandName])
             $commandName
         }
     }

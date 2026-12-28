@@ -675,3 +675,40 @@ function New-SqlWizardTestInventoryPackage {
     }
     $version | Add-Member -NotePropertyName 'NodeName' -NotePropertyValue "$Name-N1" -PassThru -Force
 }
+
+function Get-SqlWizardTestUdSignature {
+    <#
+    .SYNOPSIS
+        Returns the parameter block for the stand-in of a PowerShell Universal command.
+
+    .DESCRIPTION
+        Build agents have no PowerShell Universal, so the UI tests define stand-ins and mock them.
+        Pester keeps the parameters of the first stand-in of a command for the whole run, so every
+        test file must use the same, complete parameter list; this function holds that list. A
+        command not listed here keeps the block the test file passes as Fallback.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $Name,
+
+        [Parameter()]
+        [scriptblock]
+        $Fallback = { }
+    )
+
+    $signatures = @{
+        'New-UDAlert'      = { param ($Severity, $Text, [switch]$Dense) }
+        'New-UDButton'     = { param ($Text, $Icon, $Variant, $Size, $Color, $Style, $OnClick) }
+        'New-UDChip'       = { param ($Label, $Size, $Variant, $Color, $Icon) }
+        'New-UDGrid'       = { param ([switch]$Container, [switch]$Item, $Spacing, $AlignItems, $ExtraSmallSize, $MediumSize, $Style, $Children) }
+        'New-UDIcon'       = { param ($Icon, $Size) }
+        'New-UDSelect'     = { param ($Id, $Variant, [switch]$FullWidth, [switch]$Multiple, [switch]$Checkbox, [switch]$Disabled, $DefaultValue, $Sx, $Option, $OnChange) }
+        'New-UDTextbox'    = { param ($Id, $Variant, [switch]$Multiline, $Rows, [switch]$FullWidth, [switch]$Disabled, $Placeholder, $Value, $Sx, $Style) }
+        'New-UDTypography' = { param ($Text, $Variant, $Sx, [switch]$GutterBottom) }
+    }
+    if ($signatures.ContainsKey($Name)) {
+        return $signatures[$Name]
+    }
+    $Fallback
+}
