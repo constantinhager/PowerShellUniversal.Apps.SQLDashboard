@@ -49,9 +49,7 @@ function Set-SqlWizardCustomerSsmsLayout {
         $Path
     )
 
-    if (-not $Context.IsAdministrator) {
-        throw [System.UnauthorizedAccessException]::new('Only a PSU Administrator can change the SSMS layout share of a customer.')
-    }
+    $software = Assert-SqlWizardSoftwareEditor -Context $Context -CustomerId $Id -SkipArchives
     $text = if ($Path) { $Path.Trim().TrimEnd('\') } else { $null }
     if ($text) {
         $message = Test-SqlWizardValue -Kind 'UncPath' -Value $text
@@ -59,11 +57,7 @@ function Set-SqlWizardCustomerSsmsLayout {
             throw [System.ArgumentException]::new("SSMS layout share: $message")
         }
     }
-    $customer = Get-SqlWizardCustomer -Context $Context -Id $Id -IncludeDeactivated
-    if (-not $customer) {
-        throw [System.Management.Automation.ItemNotFoundException]::new("Customer $Id was not found.")
-    }
-    if (-not $PSCmdlet.ShouldProcess($customer.Name, "Set the SSMS layout share to '$text'")) {
+    if (-not $PSCmdlet.ShouldProcess($software.CustomerName, "Set the SSMS layout share to '$text'")) {
         return
     }
 
@@ -74,6 +68,6 @@ function Set-SqlWizardCustomerSsmsLayout {
     finally {
         $connection.Dispose()
     }
-    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) set the SSMS layout share of $($customer.Name) to '$text'." -Tag 'Customer', 'Audit' -Data @{ CustomerId = $Id; SsmsLayoutPath = $text; UserName = $Context.UserName }
+    Write-PSFMessage -Level Verbose -Message "$($Context.UserName) set the SSMS layout share of $($software.CustomerName) to '$text'." -Tag 'Customer', 'Audit' -Data @{ CustomerId = $Id; SsmsLayoutPath = $text; UserName = $Context.UserName }
     Get-SqlWizardCustomer -Context $Context -Id $Id -IncludeDeactivated
 }

@@ -498,3 +498,6 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-27: PR 6 merged to main; release v0.3.0-preview0004 on the Gallery and GitHub.
 - 2026-12-28: WP17 designed from mockups mock9; owner chose the inventory table, the 24 h rule for inventory files, and the software pages (P55 to P57).
 - 2026-12-28: WP17 slice 1 built: signed node inventory from every run (migration 0018), one upload dialog for both result files, Customer > Inventory with the SSMS flag, start page warning. 2716 tests; deployed to LAB.
+- 2026-12-28: WP17 slice 1 accepted on LAB by the owner (inventory upload, SSMS flag Current, then Older after raising the required version).
+- 2026-12-28: WP17 slice 2 built: customer software (managed by MSP or Customer, own SSMS version and tool archives, Customer > Software, Software per customer), stale inventory flag (P58). 2821 tests; deployed to LAB.
+- 2026-12-28: WP17 slice 2 and WP17 accepted on LAB by the owner; Administrators edit every customer's software.

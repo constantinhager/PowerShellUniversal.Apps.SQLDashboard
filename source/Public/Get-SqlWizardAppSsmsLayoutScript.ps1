@@ -4,12 +4,14 @@ function Get-SqlWizardAppSsmsLayoutScript {
         Returns the layout script of a customer, for the Software page download.
 
     .DESCRIPTION
-        Called from the app by a PSU Administrator; the user comes from the
-        app's $User and $Roles. Returns the file name and the text of the
+        Called from the app by the editor of the customer's software (a PSU
+        Administrator for a customer the MSP manages, the customer's Admin
+        role for a customer that manages its software); the user comes from
+        the app's $User and $Roles. Returns the file name and the text of the
         script that creates or refreshes the customer's offline SSMS layout
-        in its share, with the required SSMS version (see
-        Get-SqlWizardSsmsLayoutScript). Needs the share and the required
-        version to be set.
+        in its share, with the SSMS version the customer requires: its own,
+        else the global one (see Get-SqlWizardSsmsLayoutScript). Needs the
+        share and a required version.
 
     .PARAMETER CustomerId
         Id of the customer whose layout share the script fills.
@@ -31,23 +33,16 @@ function Get-SqlWizardAppSsmsLayoutScript {
     )
 
     $context = Get-SqlWizardCallerContext -SessionState $PSCmdlet.SessionState
-    if (-not $context.IsAdministrator) {
-        throw [System.UnauthorizedAccessException]::new('Only a PSU Administrator can download the SSMS layout script.')
+    $software = Assert-SqlWizardSoftwareEditor -Context $context -CustomerId $CustomerId -SkipArchives
+    if (-not $software.LayoutPath) {
+        throw [System.InvalidOperationException]::new("Set the SSMS layout share of $($software.CustomerName) first.")
     }
-    $customer = Get-SqlWizardCustomer -Context $context -Id $CustomerId -IncludeDeactivated
-    if (-not $customer) {
-        throw [System.Management.Automation.ItemNotFoundException]::new("Customer $CustomerId was not found.")
-    }
-    if (-not $customer.SsmsLayoutPath) {
-        throw [System.InvalidOperationException]::new("Set the SSMS layout share of $($customer.Name) first.")
-    }
-    $requirement = Get-SqlWizardSoftwareRequirement -Context $context -Name 'SSMS'
-    if (-not $requirement) {
+    if (-not $software.RequiredSsms) {
         throw [System.InvalidOperationException]::new('Set the required SSMS version first.')
     }
     [pscustomobject]@{
         PSTypeName = 'SqlWizard.SsmsLayoutScript'
-        FileName   = "Update-SsmsLayout-$($customer.Name).ps1"
-        Content    = Get-SqlWizardSsmsLayoutScript -Path $customer.SsmsLayoutPath -RequiredVersion $requirement.Version -CustomerName $customer.Name
+        FileName   = "Update-SsmsLayout-$($software.CustomerName).ps1"
+        Content    = Get-SqlWizardSsmsLayoutScript -Path $software.LayoutPath -RequiredVersion $software.RequiredSsms -CustomerName $software.CustomerName
     }
 }

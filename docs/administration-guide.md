@@ -274,6 +274,25 @@ refuses it.
   profile and chooses it with the setting `SqlInstall.ResultKeySecret`
   (`Set-PSFConfig -FullName SqlInstall.ResultKeySecret -Value <name>`).
 
+### Customer software
+
+Each customer requires an SSMS version (its own, or the global one on
+Administration > Software), keeps its SSMS layout on a share, and carries
+the community tool archives in its packages (its own, or the MSP's). Who
+sets these values is chosen per customer on Administration > Customers,
+column **Software managed by**:
+
+- `MSP` (default): an Administrator sets them under **Software per
+  customer** on Administration > Software (**Edit**).
+- `Customer`: the customer's Admin role sets them on **Customer > Software**;
+  an Administrator can still change them on Administration > Software. Only a customer with an
+  Admin group can be switched to `Customer`. Switching keeps every value.
+
+An own archive replaces the MSP's archive of the tool for that customer's
+packages only; **Use the MSP's** removes it. Own archives are stored below
+the tool archive folder in `customers\<customer id>`. Packages generated
+earlier keep the version and the archives they carry.
+
 ### Upload the node inventory
 
 Every run that is not a preview, `-CheckOnly` included, ends with the
@@ -293,7 +312,10 @@ Customer > Requests > **Upload result**, the same dialog) within 24 hours.
   earlier inventory in the node's history.
 - Collecting changes nothing and never fails the run; a problem is a
   warning in the output.
-
+- A node whose newest inventory is older than 30 days shows **Not
+  refreshed** and needs attention. Change the days with
+  `Set-PSFConfig -FullName SqlInstallWizard.Inventory.StaleDays -Value <days>`
+  for the PSU service.
 ## Lab
 
 The [lab](../lab/) folder holds the AutomatedLab scripts for the test lab on

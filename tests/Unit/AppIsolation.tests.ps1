@@ -132,6 +132,17 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Test-SqlWizardAppDirectChannel'  = { param ($Ids) Test-SqlWizardAppDirectChannel -ProfileId $Ids.ProfileId }
         }
 
+        # Commands on a customer's software (WP17, plan P57): only the editor of its software changes it,
+        # and a user without a role for the customer gets the error of an unknown customer.
+        $script:softwareCommands = [ordered]@{
+            'Set-SqlWizardAppSsmsLayout'       = { param ($Ids) Set-SqlWizardAppSsmsLayout -CustomerId $Ids.CustomerId -Path '\\fs\media\SSMS' -Confirm:$false }
+            'Get-SqlWizardAppSsmsLayoutScript' = { param ($Ids) Get-SqlWizardAppSsmsLayoutScript -CustomerId $Ids.CustomerId }
+            'Set-SqlWizardAppSsmsVersion'      = { param ($Ids) Set-SqlWizardAppSsmsVersion -CustomerId $Ids.CustomerId -Version '22.14.0' -Confirm:$false }
+            'Save-SqlWizardAppToolArchive'     = { param ($Ids) Save-SqlWizardAppToolArchive -CustomerId $Ids.CustomerId -Name 'WhoIsActive' -Path 'TestDrive:\none.zip' -Confirm:$false }
+            'Remove-SqlWizardAppToolArchive'   = { param ($Ids) Remove-SqlWizardAppToolArchive -CustomerId $Ids.CustomerId -Name 'WhoIsActive' -Confirm:$false }
+            'Get-SqlWizardAppToolArchive'      = { param ($Ids) Get-SqlWizardAppToolArchive -CustomerId $Ids.CustomerId }
+        }
+
         # Commands that read or change customer data, with a call that takes the IDs to use.
         $script:readCommands = [ordered]@{
             'Get-SqlWizardAppDraft'   = { param ($Ids) Get-SqlWizardAppDraft -DefinitionId $Ids.DefinitionId }
@@ -157,8 +168,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             'Set-SqlWizardAppSqlVersion'   = { param ($Ids) Set-SqlWizardAppSqlVersion -Version '2030' -ExtendedEnd '2040-01-01' -DbatoolsSupported $true -Confirm:$false }
             'Save-SqlWizardAppToolArchive' = { param ($Ids) Save-SqlWizardAppToolArchive -Name 'WhoIsActive' -Path 'TestDrive:\none.zip' -Confirm:$false }
             'Set-SqlWizardAppSsmsVersion'         = { param ($Ids) Set-SqlWizardAppSsmsVersion -Version '22.13.2' -Confirm:$false }
-            'Set-SqlWizardAppSsmsLayout'          = { param ($Ids) Set-SqlWizardAppSsmsLayout -CustomerId $Ids.CustomerId -Path '\\fs\media\SSMS' -Confirm:$false }
-            'Get-SqlWizardAppSsmsLayoutScript'    = { param ($Ids) Get-SqlWizardAppSsmsLayoutScript -CustomerId $Ids.CustomerId }
+            'Set-SqlWizardAppSoftwareManagedBy'   = { param ($Ids) Set-SqlWizardAppSoftwareManagedBy -CustomerId $Ids.CustomerId -ManagedBy MSP -Confirm:$false }
             # The step library is the MSP's (plan P18); a customer's steps change only for its step maintainers (P35), whose own tests cover them.
             'Get-SqlWizardAppStepLibrary'         = { param ($Ids) Get-SqlWizardAppStepLibrary }
             'Get-SqlWizardAppStepSource'          = { param ($Ids) Get-SqlWizardAppStepSource }
@@ -176,8 +186,9 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         # Get-SqlWizardAppProfileEditorInput and Get-SqlWizardAppProfileEditorPolicy read the fields of the page only, and
         # Show-SqlWizardAppPolicyRule and Show-SqlWizardAppPolicyRuleAdder draw the rules the page passes them; Show-SqlWizardAppStepImportResult
         # and Show-SqlWizardAppStepDetail draw an import result and a library step the page passes them; Show-SqlWizardAppRequestPreview draws the requests.md text the page passes it.
+        # Show-SqlWizardAppCustomerSoftware draws the software values the page passes it; its buttons call the software commands, covered below.
         # Show-SqlWizardAppResultImport draws an import the page passes it, and Show-SqlWizardAppResultUpload draws a button whose dialog calls Import-SqlWizardAppResultFile, covered below.
-        $script:exemptCommands = 'Show-SqlWizardAppRequestPreview', 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail', 'Get-SqlWizardAppProfileEditorMode', 'Show-SqlWizardAppResultImport', 'Show-SqlWizardAppResultUpload'
+        $script:exemptCommands = 'Show-SqlWizardAppRequestPreview', 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail', 'Get-SqlWizardAppProfileEditorMode', 'Show-SqlWizardAppResultImport', 'Show-SqlWizardAppResultUpload', 'Show-SqlWizardAppCustomerSoftware'
     }
 
     BeforeEach {
@@ -195,7 +206,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey', 'Import-SqlWizardAppPrerequisiteResult', 'Import-SqlWizardAppResultFile', 'Get-SqlWizardAppNodeInventory') + @($script:requestCommands.Keys) + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey', 'Import-SqlWizardAppPrerequisiteResult', 'Import-SqlWizardAppResultFile', 'Get-SqlWizardAppNodeInventory', 'Get-SqlWizardAppCustomerSoftware') + @($script:requestCommands.Keys) + @($script:softwareCommands.Keys) + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -242,6 +253,21 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             $contosoInventory.Accepted | Should -BeFalse
             ($contosoInventory.Checks | Where-Object -Property Name -EQ 'Package').Detail | Should -BeExactly ($unknownInventory.Checks | Where-Object -Property Name -EQ 'Package').Detail.Replace('UNKNOWN', 'HASH')
             Get-SqlWizardAppNodeInventory -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+
+            & $script:getState | Should -BeExactly $before
+        }
+
+        It 'Sees no software of Contoso and gets the error of an unknown customer from its software commands' {
+            $User = $script:caller.User
+            $Roles = $script:caller.Roles
+            $before = & $script:getState
+
+            Get-SqlWizardAppCustomerSoftware -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
+            @(Get-SqlWizardAppCustomerSoftware -SkipArchives).CustomerName | Should -Be @('Fabrikam')
+            foreach ($command in $script:softwareCommands.Keys) {
+                $unknownError = { & $script:softwareCommands[$command] $script:unknownIds } | Should -Throw -PassThru
+                { & $script:softwareCommands[$command] $script:ids } | Should -Throw -ExceptionType $unknownError.Exception.GetType() -ExpectedMessage $unknownError.Exception.Message.Replace($script:unknownIds.CustomerId, $script:ids.CustomerId) -Because "$command must not tell Contoso from an unknown customer"
+            }
 
             & $script:getState | Should -BeExactly $before
         }
@@ -375,7 +401,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     Context 'Users without the Administrator role' {
         It '<User> cannot use <Command>, and nothing changes' -ForEach @(
-            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion', 'Save-SqlWizardAppToolArchive', 'Get-SqlWizardAppStepLibrary', 'Get-SqlWizardAppStepSource', 'Add-SqlWizardAppStepSource', 'Remove-SqlWizardAppStepSource', 'Find-SqlWizardAppStepModule', 'Import-SqlWizardAppStepModule', 'Set-SqlWizardAppStepModuleStatus', 'Set-SqlWizardAppCustomerStep', 'Get-SqlWizardAppStepReadme') {
+            foreach ($command in 'New-SqlWizardAppCustomer', 'Disable-SqlWizardAppCustomer', 'Enable-SqlWizardAppCustomer', 'Set-SqlWizardAppCustomer', 'Set-SqlWizardAppSqlVersion', 'Save-SqlWizardAppToolArchive', 'Set-SqlWizardAppSoftwareManagedBy', 'Get-SqlWizardAppStepLibrary', 'Get-SqlWizardAppStepSource', 'Add-SqlWizardAppStepSource', 'Remove-SqlWizardAppStepSource', 'Find-SqlWizardAppStepModule', 'Import-SqlWizardAppStepModule', 'Set-SqlWizardAppStepModuleStatus', 'Set-SqlWizardAppCustomerStep', 'Get-SqlWizardAppStepReadme') {
                 @{ Command = $command; User = 'alice'; Roles = @('SqlWizard-User', 'Contoso-Author') }
                 @{ Command = $command; User = 'dave'; Roles = @('SqlWizard-User') }
             }

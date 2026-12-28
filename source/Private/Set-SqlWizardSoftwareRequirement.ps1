@@ -49,14 +49,7 @@ function Set-SqlWizardSoftwareRequirement {
     if (-not $Context.IsAdministrator) {
         throw [System.UnauthorizedAccessException]::new('Only a PSU Administrator can change the required software versions.')
     }
-    $text = $Version.Trim()
-    $parsed = $null
-    if ($text -notmatch '^\d{1,3}(\.\d{1,5}){1,3}$' -or -not [version]::TryParse($text, [ref]$parsed)) {
-        throw [System.ArgumentException]::new("'$Version' is not a version such as 22.13.2.")
-    }
-    if ($Name -ceq 'SSMS' -and $parsed.Major -ne 22) {
-        throw [System.ArgumentException]::new("The package installs SSMS 22; $text is another major version.")
-    }
+    $text = ConvertTo-SqlWizardSsmsVersion -Version $Version
     if (-not $PSCmdlet.ShouldProcess($Name, "Require version $text")) {
         return
     }

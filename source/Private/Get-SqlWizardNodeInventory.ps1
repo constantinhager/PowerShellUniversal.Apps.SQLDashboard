@@ -8,13 +8,17 @@ function Get-SqlWizardNodeInventory {
         inventories of the customers the caller has a role for (spec A6): per
         customer and node the newest one, or with -History every inventory of
         the given node, newest first. Each node carries its SSMS flag against
-        the version required today, not the one in the package, so raising
+        the version the customer requires today (its own version, else the
+        global one, plan P26), not the one in the package, so raising
         the required version marks the same inventory older: NotCollected
         when the run could not reach the node, None without SSMS, OutOfSupport
         when an SSMS of an earlier major version is installed, Older below the
         required version, NotSet when no version is required, and Current
-        otherwise. NeedsAttention is set for NotCollected, OutOfSupport, and
-        Older. A customer the caller cannot read gives no rows.
+        otherwise. Stale tells that the inventory was collected more than the
+        days of the setting SqlInstallWizard.Inventory.StaleDays ago (30 by
+        default, plan P58). NeedsAttention is set for NotCollected,
+        OutOfSupport, Older, and a stale inventory. A customer the caller
+        cannot read gives no rows.
 
     .PARAMETER Context
         Caller context from New-SqlWizardDataContext.
@@ -27,6 +31,10 @@ function Get-SqlWizardNodeInventory {
 
     .PARAMETER History
         Returns every stored inventory of the node instead of the newest only.
+
+    .PARAMETER Now
+        The time the age of an inventory is measured against; the current
+        time by default.
 
     .EXAMPLE
         Get-SqlWizardNodeInventory -Context $context -CustomerId $customer.Id | Where-Object -Property NeedsAttention
@@ -54,7 +62,11 @@ function Get-SqlWizardNodeInventory {
 
         [Parameter()]
         [switch]
-        $History
+        $History,
+
+        [Parameter()]
+        [datetime]
+        $Now = [datetime]::UtcNow
     )
 
     $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
@@ -69,7 +81,7 @@ function Get-SqlWizardNodeInventory {
                 ComputerName = if ($ComputerName) { $ComputerName } else { $null }
                 History      = [int][bool]$History
             } -CommandText @'
-SELECT n.Id, n.CustomerId, c.Name AS CustomerName, n.ComputerName, n.CollectedAt, n.Data,
+SELECT n.Id, n.CustomerId, c.Name AS CustomerName, c.SsmsVersion AS CustomerSsms, n.ComputerName, n.CollectedAt, n.Data,
        u.UploadedAt, u.UploadedBy, u.Collector, u.KeyId, d.Name AS DefinitionName, v.Version
 FROM NodeInventory n
 JOIN Customer c ON c.Id = n.CustomerId
@@ -89,11 +101,19 @@ ORDER BY c.Name, n.ComputerName COLLATE NOCASE, n.CollectedAt DESC;
     }
 
     $requirement = Get-SqlWizardSoftwareRequirement -Context $Context -Name SSMS
-    $required = $null
-    $hasRequired = $requirement -and [version]::TryParse([string]$requirement.Version, [ref]$required)
-    # Microsoft supports only the newest major version of SSMS; 22 until a version is required.
-    $supportedMajor = if ($hasRequired) { $required.Major } else { 22 }
+    $globalVersion = if ($requirement) { [string]$requirement.Version } else { '' }
+    $staleDays = [int](Get-PSFConfigValue -FullName 'SqlInstallWizard.Inventory.StaleDays' -Fallback 30)
+    $nowUtc = $Now.ToUniversalTime()
     foreach ($row in $rows) {
+        # The customer's own version wins over the global one (plan P26).
+        $requiredText = if ($row.CustomerSsms -and $row.CustomerSsms -isnot [System.DBNull]) { [string]$row.CustomerSsms } else { $globalVersion }
+        $required = $null
+        $hasRequired = $requiredText -and [version]::TryParse($requiredText, [ref]$required)
+        # Microsoft supports only the newest major version of SSMS; 22 until a version is required.
+        $supportedMajor = if ($hasRequired) { $required.Major } else { 22 }
+        $collectedAt = [datetime]::Parse($row.CollectedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+        $ageDays = [int][math]::Floor(($nowUtc - $collectedAt).TotalDays)
+        $stale = $ageDays -gt $staleDays
         $data = ConvertFrom-Json -InputObject $row.Data -AsHashtable -Depth 8
         $ssms = @(foreach ($item in @($data['ssms'])) {
                 $parsed = $null
@@ -120,7 +140,7 @@ ORDER BY c.Name, n.ComputerName COLLATE NOCASE, n.CollectedAt DESC;
             CustomerId      = [string]$row.CustomerId
             CustomerName    = [string]$row.CustomerName
             ComputerName    = [string]$row.ComputerName
-            CollectedAt     = [datetime]::Parse($row.CollectedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+            CollectedAt     = $collectedAt
             DefinitionName  = [string]$row.DefinitionName
             Version         = [int]$row.Version
             Collector       = [string]$row.Collector
@@ -144,7 +164,11 @@ ORDER BY c.Name, n.ComputerName COLLATE NOCASE, n.CollectedAt DESC;
             RequiredSsms    = if ($hasRequired) { $required.ToString() } else { '' }
             SsmsFlag        = $flag
             SsmsFlagText    = $flagText
-            NeedsAttention  = $flag -cin 'NotCollected', 'OutOfSupport', 'Older'
+            RequiredSource  = if ($row.CustomerSsms -and $row.CustomerSsms -isnot [System.DBNull]) { 'Own' } elseif ($globalVersion) { 'Global' } else { '' }
+            AgeDays         = $ageDays
+            Stale           = $stale
+            StaleText       = if ($stale) { "Not refreshed for $ageDays days" } else { '' }
+            NeedsAttention  = $stale -or $flag -cin 'NotCollected', 'OutOfSupport', 'Older'
         }
     }
 }

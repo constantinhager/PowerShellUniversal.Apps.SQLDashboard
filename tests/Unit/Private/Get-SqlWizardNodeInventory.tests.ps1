@@ -96,6 +96,37 @@ Describe 'Get-SqlWizardNodeInventory' -Tag 'Unit' -Skip:(-not $IsWindows) {
         $history[0].CollectedAt | Should -BeGreaterThan $history[1].CollectedAt
     }
 
+    It 'Compares with the customer''s own version where it has one' {
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $null = Set-SqlWizardCustomerSsmsVersion -Context $Data.Admin -Id $Data.ContosoId -Version '22.12.0' -Confirm:$false
+        }
+
+        $node = & $script:get $script:data.ContosoReader @{ ComputerName = 'SQL-A-N1' }
+
+        $node.SsmsFlag | Should -BeExactly 'Current'
+        $node.RequiredSsms | Should -BeExactly '22.12.0'
+        $node.RequiredSource | Should -BeExactly 'Own'
+        InModuleScope -ModuleName $script:moduleName -Parameters @{ Data = $script:data } -ScriptBlock {
+            param ($Data)
+            $null = Set-SqlWizardCustomerSsmsVersion -Context $Data.Admin -Id $Data.ContosoId -Version '' -Confirm:$false
+        }
+        (& $script:get $script:data.ContosoReader @{ ComputerName = 'SQL-A-N1' }).RequiredSource | Should -BeExactly 'Global'
+    }
+
+    It 'Marks an inventory collected more than 30 days ago as not refreshed, which needs attention' {
+        & $script:require '22.13.2'
+
+        $fresh = & $script:get $script:data.ContosoReader @{ ComputerName = 'SQL-A-N1'; Now = [datetime]::UtcNow.AddDays(29) }
+        $stale = & $script:get $script:data.ContosoReader @{ ComputerName = 'SQL-A-N1'; Now = [datetime]::UtcNow.AddDays(31).AddHours(2) }
+
+        $fresh.Stale | Should -BeFalse
+        $fresh.NeedsAttention | Should -BeFalse
+        $stale.Stale | Should -BeTrue
+        $stale.StaleText | Should -BeExactly 'Not refreshed for 31 days'
+        $stale.SsmsFlag | Should -BeExactly 'Current'
+        $stale.NeedsAttention | Should -BeTrue
+    }
     It 'Gives no rows of a customer the caller has no role for' {
         & $script:get $script:data.FabrikamAuthor @{ CustomerId = $script:data.ContosoId } | Should -BeNullOrEmpty
         & $script:get $script:data.FabrikamAuthor | Should -BeNullOrEmpty

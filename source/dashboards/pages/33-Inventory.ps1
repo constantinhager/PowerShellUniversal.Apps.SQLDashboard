@@ -22,7 +22,7 @@ New-UDPage -Name 'Inventory' -Url '/inventory' -Content {
         $allNodes = @(Get-SqlWizardAppNodeInventory -CustomerId $customer.Id)
         $attention = @($allNodes | Where-Object -Property NeedsAttention)
         $nodes = if ($Session:SqlWizardInventoryFilter -eq 'Attention') { $attention } else { $allNodes }
-        $ssms = Get-SqlWizardAppSsmsVersion
+        $software = Get-SqlWizardAppCustomerSoftware -CustomerId $customer.Id -SkipArchives
         $flagStyle = @{
             Current      = @{ backgroundColor = '#ecfdf3'; color = '#166534'; border = '1px solid #9fdcb5' }
             Older        = @{ backgroundColor = '#fff7e6'; color = '#92400e'; border = '1px solid #f5c97a' }
@@ -43,7 +43,7 @@ New-UDPage -Name 'Inventory' -Url '/inventory' -Content {
             New-UDStack -Direction 'row' -JustifyContent 'space-between' -AlignItems 'flex-start' -Children {
                 New-UDStack -Direction 'column' -Spacing 0 -Children {
                     New-UDTypography -Text 'Inventory' -Variant 'h5'
-                    New-UDTypography -Text "$($customer.Name) $([char]0x00B7) required SSMS $(if ($ssms.RequiredVersion) { "$($ssms.RequiredVersion) (global)" } else { 'not set' })" -Variant 'body2' -Sx @{ color = 'text.secondary' }
+                    New-UDTypography -Text "$($customer.Name) $([char]0x00B7) required SSMS $(if ($software.RequiredSsms) { "$($software.RequiredSsms) ($(if ($software.SsmsSource -eq 'Own') { 'own version' } else { 'global' }))" } else { 'not set' })" -Variant 'body2' -Sx @{ color = 'text.secondary' }
                 }
                 New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Children {
                     if ($customer.Permission -eq 'Author') {
@@ -165,13 +165,17 @@ New-UDPage -Name 'Inventory' -Url '/inventory' -Content {
                                 New-UDElement -Tag 'td' -Attributes @{ rowSpan = $rowCount; style = $cell } -Content {
                                     $node.CollectedAt.ToLocalTime().ToString('yyyy-MM-dd HH:mm')
                                     New-UDElement -Tag 'div' -Attributes @{ style = $muted } -Content { "$($node.DefinitionName) v$($node.Version) $([char]0x00B7) $($node.UploadedBy)" }
+                                    # Plan P58: an inventory nobody refreshed needs attention, whatever its SSMS flag.
+                                    if ($node.Stale) {
+                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '4px' } } -Content { & $chip $node.StaleText $flagStyle['Older'] }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            New-UDTypography -Text "SSMS flags: Current at or above the required version; Older than $(if ($ssms.RequiredVersion) { $ssms.RequiredVersion } else { 'the required version' }) for SSMS 22 below it; Out of support for an earlier major version; Not collected when the run could not reach the node. Click a node for its earlier inventories." -Variant 'caption' -Sx @{ display = 'block'; marginTop = '8px'; color = 'text.secondary' }
+            New-UDTypography -Text "SSMS flags: Current at or above the required version; Older than $(if ($software.RequiredSsms) { $software.RequiredSsms } else { 'the required version' }) for SSMS 22 below it; Out of support for an earlier major version; Not collected when the run could not reach the node. Not refreshed when the newest inventory is older than 30 days. Click a node for its earlier inventories." -Variant 'caption' -Sx @{ display = 'block'; marginTop = '8px'; color = 'text.secondary' }
         }
     }
 }

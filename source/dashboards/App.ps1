@@ -32,6 +32,11 @@ $navigation = {
                 $attentionCount = @(@(try { Get-SqlWizardAppNodeInventory } catch { }) | Where-Object -Property NeedsAttention).Count
                 New-UDListItem -Label $(if ($attentionCount -gt 0) { "Inventory ($attentionCount)" } else { 'Inventory' }) -Href '/inventory' -Icon (New-UDIcon -Icon 'Server' -FixedWidth) -Nested
             }
+            # Software: for the Admin role of a customer that manages its software (plan P57).
+            $softwareCustomers = @(@(try { Get-SqlWizardAppCustomerSoftware -SkipArchives } catch { }) | Where-Object -FilterScript { $_.ManagedBy -eq 'Customer' -and $_.CanEdit -and $_.Status -eq 'Active' })
+            if ($softwareCustomers.Count -gt 0) {
+                New-UDListItem -Label 'Software' -Href '/customer-software' -Icon (New-UDIcon -Icon 'Toolbox' -FixedWidth) -Nested
+            }
             # Steps: for the customer's step maintainers and Administrators (plan P35).
             if (@($navCustomers | Where-Object -Property CanMaintainSteps).Count -gt 0) {
                 New-UDListItem -Label 'Steps' -Href '/steps' -Icon (New-UDIcon -Icon 'ListCheck' -FixedWidth) -Nested

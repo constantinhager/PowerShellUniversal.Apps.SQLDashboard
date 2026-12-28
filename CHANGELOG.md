@@ -15,6 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Customer software (phase 2 WP17 slice 2): **Administration > Customers**
+  sets per customer **Software managed by** `MSP` (default) or `Customer`
+  (only for a customer with an Admin role); switching keeps the values. A
+  customer can require its own SSMS version instead of the global one and
+  keep its own community tool archives, which replace the MSP's for its
+  packages only. With `Customer`, its Admin role sets them on the new page
+  **Customer > Software**. An Administrator sets them for every customer in
+  the new table **Software per customer** on Administration > Software,
+  which replaces the layout share table and shows each customer's inventory
+  counts. Generate, step 8, the layout script, and the inventory flag use
+  the customer's values. Migration `0019` adds the columns to `Customer`;
+  own archives are stored in `customers\<customer id>` below the tool
+  archive folder.
+- Not refreshed inventories (plan P58): a node whose newest inventory was
+  collected more than 30 days ago (setting
+  `SqlInstallWizard.Inventory.StaleDays`) shows **Not refreshed for <n>
+  days** and needs attention, also when its SSMS is current.
 - Node inventory (phase 2 WP17 slice 1): every package run that is not a
   preview, `-CheckOnly` included, writes
   `results\inventory-<run id>.json` next to its logs, signed with the run

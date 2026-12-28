@@ -13,6 +13,7 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                         AuthorGroup = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Author')[0].IdentityGroup)
                         AdminGroup  = [string](@($_.Roles | Where-Object -Property Permission -EQ 'Admin')[0].IdentityGroup)
                         StepMaintainerGroup = [string](@($_.Roles | Where-Object -Property Permission -EQ 'StepMaintainer')[0].IdentityGroup)
+                        SoftwareManagedBy = if ($_.SoftwareManagedBy) { [string]$_.SoftwareManagedBy } else { 'MSP' }
                         CreatedBy = $_.CreatedBy
                         CreatedAt = ([datetime]::Parse($_.CreatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')
                     }
@@ -32,6 +33,31 @@ New-UDPage -Name 'Customers' -Url '/customers' -Role 'Administrator' -Content {
                     New-UDTableColumn -Property 'AdminGroup' -Title 'Admin group'
                     New-UDTableColumn -Property 'StepMaintainerGroup' -Title 'Step maintainer group' -OnRender {
                         if ($EventData.StepMaintainerGroup) { New-UDTypography -Text $EventData.StepMaintainerGroup -Variant 'body2' } else { New-UDTypography -Text '- (the MSP maintains the steps)' -Variant 'body2' -Sx @{ color = 'text.secondary' } }
+                    }
+                    # Plan P31, P57: with Customer, its Admin role keeps the software values on Customer > Software; switching keeps them.
+                    New-UDTableColumn -Property 'SoftwareManagedBy' -Title 'Software managed by' -OnRender {
+                        $customerId = $EventData.Id
+                        $customerName = $EventData.Name
+                        $current = $EventData.SoftwareManagedBy
+                        $hasAdmin = [bool]$EventData.AdminGroup
+                        New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'inline-flex'; border = '1px solid #cbd5e1'; borderRadius = '6px'; overflow = 'hidden' } } -Content {
+                            foreach ($choice in 'MSP', 'Customer') {
+                                $target = $choice
+                                New-UDButton -Text $choice -Size 'small' -Variant $(if ($current -eq $choice) { 'contained' } else { 'text' }) -Style @{ borderRadius = '0'; textTransform = 'none'; padding = '2px 12px' } -Disabled:($choice -eq 'Customer' -and $current -ne 'Customer' -and -not $hasAdmin) -OnClick {
+                                    if ($target -eq $current) {
+                                        return
+                                    }
+                                    try {
+                                        $null = Set-SqlWizardAppSoftwareManagedBy -CustomerId $customerId -ManagedBy $target -Confirm:$false
+                                        Show-UDToast -Message $(if ($target -eq 'Customer') { "$customerName's Admin role manages its software on Customer > Software from now on." } else { "The MSP manages the software of $customerName on Administration > Software from now on." })
+                                        Sync-UDElement -Id 'customerTable'
+                                    }
+                                    catch {
+                                        Show-UDToast -Message "Nothing changed: $($_.Exception.Message)" -Duration 10000
+                                    }
+                                }
+                            }
+                        }
                     }
                     New-UDTableColumn -Property 'CreatedBy' -Title 'Created by'
                     New-UDTableColumn -Property 'CreatedAt' -Title 'Created at (UTC)'

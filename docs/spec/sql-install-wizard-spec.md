@@ -1363,7 +1363,7 @@ notices an SSMS that fell behind without a new install. Phase 2 writes the
 file `results\inventory-<run id>.json` (format `SqlWizardInventory/1`) at
 the end of every run that is not a preview, `-CheckOnly` included, and PSU
 shows the newest inventory of each node on Customer > Inventory with its
-SSMS flag against the version required today (plan P55, P56). Every route is
+SSMS flag against the version required today, and flags an inventory older than 30 days (plan P55, P56, P58). Every route is
 outbound from the customer network:
 
 - The relay and the pipeline agent open HTTPS connections out; nothing
