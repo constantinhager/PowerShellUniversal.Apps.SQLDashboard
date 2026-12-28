@@ -274,6 +274,26 @@ refuses it.
   profile and chooses it with the setting `SqlInstall.ResultKeySecret`
   (`Set-PSFConfig -FullName SqlInstall.ResultKeySecret -Value <name>`).
 
+### Upload the node inventory
+
+Every run that is not a preview, `-CheckOnly` included, ends with the
+inventory of its nodes: `results\inventory-<run id>.json` below the run
+folder, signed with the same key as the check result. It lists each node's
+operating system and SSMS versions, and per SQL Server instance the build,
+edition, update level, and the versions of the community tools in
+`master`. Upload it under Customer > Inventory > **Upload inventory** (or
+Customer > Requests > **Upload result**, the same dialog) within 24 hours.
+
+- The run account reads the registry over WinRM and asks each instance
+  over SQL. Without a login on an instance, the inventory still lists the
+  instance with its build from the registry and the error of the SQL query;
+  the tools show only where the account may read their procedures in
+  `master`.
+- A node the run cannot reach is listed as not collected; PSU keeps its
+  earlier inventory in the node's history.
+- Collecting changes nothing and never fails the run; a problem is a
+  warning in the output.
+
 ## Lab
 
 The [lab](../lab/) folder holds the AutomatedLab scripts for the test lab on

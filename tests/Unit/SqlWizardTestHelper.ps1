@@ -145,7 +145,7 @@ function Get-SqlWizardTestRowCount {
         $DatabasePath,
 
         [Parameter(Mandatory)]
-        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun')]
+        [ValidateSet('Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'BaselineProfile', 'SchemaVersion', 'SoftwareRequirement', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'StepSource', 'StepModuleVersion', 'StepVersion', 'CustomerStep', 'StepSelection', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun', 'InventoryUpload', 'NodeInventory')]
         [string]
         $Table
     )
@@ -550,4 +550,128 @@ function Initialize-SqlWizardTestSigningData {
             ContosoAdmin = New-SqlWizardDataContext -UserName 'erin' -Role 'SqlWizard-User', 'Contoso-Admin' -DatabasePath $Data.DatabasePath
         }
     }
+}
+
+function New-SqlWizardTestInventory {
+    <#
+        Writes the text of an inventory file as the package's
+        ConvertTo-SqlInstallInventory does: a body with one entry per node
+        and the HMAC-SHA256 signature over its exact text, with the given
+        base64 key. Each node is a hashtable with computerName and optional
+        ssms (version strings), instances (hashtables), and error; a string
+        is taken as the computer name with SSMS 22.13.2. -Unsigned leaves
+        the signature empty.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string]
+        $DefinitionName,
+
+        [Parameter()]
+        [int]
+        $Version = 1,
+
+        [Parameter()]
+        [string]
+        $ContentHash = 'HASH',
+
+        [Parameter()]
+        [object[]]
+        $Node = @(),
+
+        [Parameter()]
+        [string]
+        $Key,
+
+        [Parameter()]
+        [string]
+        $KeyId = '',
+
+        [Parameter()]
+        [datetime]
+        $CollectedAt = [datetime]::UtcNow,
+
+        [Parameter()]
+        [string]
+        $Nonce = [guid]::NewGuid().ToString(),
+
+        [Parameter()]
+        [switch]
+        $Unsigned
+    )
+
+    $nodes = @(foreach ($item in $Node) {
+            $spec = if ($item -is [string]) { @{ computerName = $item } } else { $item }
+            [ordered]@{
+                computerName = $spec.computerName
+                os           = 'Windows Server 2025 Datacenter'
+                osBuild      = 26100
+                ssms         = @(foreach ($text in $(if ($spec.ContainsKey('ssms')) { @($spec.ssms) } else { @('22.13.2') })) { if ($text) { [ordered]@{ version = $text } } })
+                instances    = @(if ($spec.ContainsKey('instances')) { $spec.instances } else { [ordered]@{ name = 'MSSQLSERVER'; build = '17.0.4015.4'; edition = 'Developer Edition (64-bit)'; level = 'RTM-CU2'; tools = @([ordered]@{ name = 'WhoIsActive'; version = '12.00' }); error = '' } })
+                error        = if ($spec.error) { $spec.error } else { '' }
+            }
+        })
+    $body = [ordered]@{
+        definitionName = $DefinitionName
+        version        = $Version
+        contentHash    = $ContentHash
+        collectedAt    = $CollectedAt.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+        collector      = 'LAB\sqlinstall on RUN1'
+        nonce          = $Nonce
+        keyId          = $KeyId
+        nodes          = $nodes
+    }
+    $bodyText = ((ConvertTo-Json -InputObject $body -Depth 10) -split '\r?\n') -join "`n  "
+    $signature = ''
+    if (-not $Unsigned) {
+        $hmac = [System.Security.Cryptography.HMACSHA256]::new([System.Convert]::FromBase64String($Key))
+        try {
+            $signature = 'HMACSHA256:' + [System.Convert]::ToHexString($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($bodyText))).ToLowerInvariant()
+        }
+        finally {
+            $hmac.Dispose()
+        }
+    }
+    "{`n  `"format`": `"SqlWizardInventory/1`",`n  `"signature`": `"$signature`",`n  `"body`": $bodyText`n}`n"
+}
+
+function New-SqlWizardTestInventoryPackage {
+    <#
+        Creates on Contoso a definition version with the profile that holds
+        the signing key, a package row of that version with the given
+        content hash, and one request of the AD team, so both an Author and
+        the AD team may upload for it. Returns the version with its node
+        name (<Name>-N1). Needs the data of Initialize-SqlWizardTestRequestData.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $Data,
+
+        [Parameter(Mandatory)]
+        [string]
+        $Name,
+
+        [Parameter(Mandatory)]
+        [string]
+        $ProfileId,
+
+        [Parameter(Mandatory)]
+        [string]
+        $ContentHash
+    )
+
+    $version = New-SqlWizardTestDefinitionVersion -Context $Data.Admin -CustomerId $Data.ContosoId -Name $Name -ProfileId $ProfileId
+    $null = New-SqlWizardTestRequest -Context $Data.Admin -CustomerId $Data.ContosoId -OwnerTeamId $Data.AdTeamId -Version $version -Title "Seed $Name"
+    InModuleScope -ModuleName 'PowerShellUniversal.Apps.SQLDashboard' -Parameters @{ Context = $Data.Admin; VersionId = $version.Id; Hash = $ContentHash } -ScriptBlock {
+        param ($Context, $VersionId, $Hash)
+        $connection = Open-SqlWizardConnection -DatabasePath $Context.DatabasePath
+        try {
+            $null = Invoke-SqlWizardQuery -Connection $connection -As NonQuery -Parameter @{ VersionId = $VersionId; Hash = $Hash } -CommandText 'UPDATE Package SET ContentHash = $Hash WHERE DefinitionVersionId = $VersionId;'
+        }
+        finally {
+            $connection.Dispose()
+        }
+    }
+    $version | Add-Member -NotePropertyName 'NodeName' -NotePropertyValue "$Name-N1" -PassThru -Force
 }

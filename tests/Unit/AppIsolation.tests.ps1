@@ -19,7 +19,7 @@ BeforeAll {
     }
 
     # Every table of the database; a refused call must leave all of them unchanged.
-    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun'
+    $script:tables = 'Customer', 'CustomerRole', 'InstallDefinition', 'DefinitionDraft', 'DefinitionVersion', 'Node', 'Package', 'SqlVersion', 'ProfileLayer', 'Profile', 'DefinitionProfile', 'OwnerTeam', 'PrerequisiteRequest', 'RequestEvent', 'SigningKey', 'CheckResult', 'VerificationRun', 'InventoryUpload', 'NodeInventory'
     $script:getState = {
         $state = [ordered]@{}
         foreach ($table in $script:tables) {
@@ -176,7 +176,8 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
         # Get-SqlWizardAppProfileEditorInput and Get-SqlWizardAppProfileEditorPolicy read the fields of the page only, and
         # Show-SqlWizardAppPolicyRule and Show-SqlWizardAppPolicyRuleAdder draw the rules the page passes them; Show-SqlWizardAppStepImportResult
         # and Show-SqlWizardAppStepDetail draw an import result and a library step the page passes them; Show-SqlWizardAppRequestPreview draws the requests.md text the page passes it.
-        $script:exemptCommands = 'Show-SqlWizardAppRequestPreview', 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail', 'Get-SqlWizardAppProfileEditorMode'
+        # Show-SqlWizardAppResultImport draws an import the page passes it, and Show-SqlWizardAppResultUpload draws a button whose dialog calls Import-SqlWizardAppResultFile, covered below.
+        $script:exemptCommands = 'Show-SqlWizardAppRequestPreview', 'Get-SqlWizardAppCollation', 'Get-SqlWizardAppSqlVersion', 'Get-SqlWizardAppStepInput', 'Get-SqlWizardAppNodeFact', 'Get-SqlWizardAppSpnCheck', 'Get-SqlWizardAppToolArchive', 'Get-SqlWizardAppSsmsVersion', 'Get-SqlWizardAppProfileSettingCatalog', 'Get-SqlWizardAppBaselineProfile', 'Get-SqlWizardAppProfileEditorInput', 'Show-SqlWizardAppProfileEditor', 'Get-SqlWizardAppProfileEditorPolicy', 'Show-SqlWizardAppPolicyRule', 'Show-SqlWizardAppPolicyRuleAdder', 'Show-SqlWizardAppStepImportResult', 'Show-SqlWizardAppStepDetail', 'Get-SqlWizardAppProfileEditorMode', 'Show-SqlWizardAppResultImport', 'Show-SqlWizardAppResultUpload'
     }
 
     BeforeEach {
@@ -194,7 +195,7 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
 
     It 'Covers every exported app command' {
         $exported = @(Get-Command -Module $script:moduleName -Name '*-SqlWizardApp*').Name
-        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey', 'Import-SqlWizardAppPrerequisiteResult') + @($script:requestCommands.Keys) + $script:exemptCommands
+        $covered = @($script:readCommands.Keys) + @($script:writeCommands.Keys) + @($script:adminCommands.Keys) + @($script:profileCommands.Keys) + @('Get-SqlWizardAppCustomer', 'Get-SqlWizardAppDefinition', 'Get-SqlWizardAppProfileLayer', 'Get-SqlWizardAppProfileEditor', 'Get-SqlWizardAppOwnerTeam', 'Get-SqlWizardAppSigningKey', 'Import-SqlWizardAppPrerequisiteResult', 'Import-SqlWizardAppResultFile', 'Get-SqlWizardAppNodeInventory') + @($script:requestCommands.Keys) + $script:exemptCommands
 
         $exported | Where-Object -FilterScript { $_ -notin $covered } | Should -BeNullOrEmpty -Because 'a new app command needs an isolation case or a reason to be exempt'
     }
@@ -235,6 +236,12 @@ Describe 'Customer isolation of the app commands' -Tag 'Unit' -Skip:(-not $IsWin
             $unknownResult = Import-SqlWizardAppPrerequisiteResult -Content (New-SqlWizardTestCheckResult -DefinitionName 'SQL-Contoso' -ContentHash 'UNKNOWN' -Request $entry -Unsigned)
             $contosoResult.Accepted | Should -BeFalse
             ($contosoResult.Checks | Where-Object -Property Name -EQ 'Package').Detail | Should -BeExactly ($unknownResult.Checks | Where-Object -Property Name -EQ 'Package').Detail.Replace('UNKNOWN', 'HASH')
+            # WP17: an inventory of a Contoso package too, and no Contoso inventory is visible.
+            $contosoInventory = Import-SqlWizardAppResultFile -Content (New-SqlWizardTestInventory -DefinitionName 'SQL-Contoso' -ContentHash 'HASH' -Node @('SQL-Contoso-N1') -Unsigned)
+            $unknownInventory = Import-SqlWizardAppResultFile -Content (New-SqlWizardTestInventory -DefinitionName 'SQL-Contoso' -ContentHash 'UNKNOWN' -Node @('SQL-Contoso-N1') -Unsigned)
+            $contosoInventory.Accepted | Should -BeFalse
+            ($contosoInventory.Checks | Where-Object -Property Name -EQ 'Package').Detail | Should -BeExactly ($unknownInventory.Checks | Where-Object -Property Name -EQ 'Package').Detail.Replace('UNKNOWN', 'HASH')
+            Get-SqlWizardAppNodeInventory -CustomerId $script:ids.CustomerId | Should -BeNullOrEmpty
 
             & $script:getState | Should -BeExactly $before
         }

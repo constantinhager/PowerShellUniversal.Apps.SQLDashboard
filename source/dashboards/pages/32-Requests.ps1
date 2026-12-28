@@ -53,71 +53,8 @@ New-UDPage -Name 'Requests' -Url '/requests' -Content {
                     New-UDTypography -Text $customer.Name -Variant 'body2' -Sx @{ color = 'text.secondary' }
                 }
                 New-UDStack -Direction 'row' -Spacing 2 -AlignItems 'center' -Children {
-                    # WP16 slice 2 (P52 to P54, mockup 8-3): the signed result of -CheckOnly; PSU checks it before anything changes.
-                    New-UDButton -Text 'Upload result' -Icon (New-UDIcon -Icon 'Upload') -Variant 'outlined' -Size 'small' -Style @{ textTransform = 'none' } -OnClick {
-                        $Session:SqlWizardCheckImport = $null
-                        Show-UDModal -Header { New-UDTypography -Text 'Upload a check result' -Variant 'h6' } -Content {
-                            New-UDTypography -Text 'The file results\prerequisites-<run id>.json that Install-SqlServer.ps1 -CheckOnly wrote on the run host, within 24 hours.' -Variant 'body2' -Sx @{ color = 'text.secondary'; marginBottom = '12px' }
-                            New-UDUpload -Id 'checkResultUpload' -Text 'Choose a file' -Accept '.json' -OnUpload {
-                                # PSU saves the upload to a temporary file; the base64 body is the fallback when it does not.
-                                $uploadName = if ($EventData.Name) { [string]$EventData.Name } else { 'result.json' }
-                                try {
-                                    $uploadPath = [string]$EventData.FileName
-                                    $bytes = if ($uploadPath -and (Test-Path -LiteralPath $uploadPath -PathType Leaf)) { [System.IO.File]::ReadAllBytes($uploadPath) } else { [System.Convert]::FromBase64String(($Body | ConvertFrom-Json).data) }
-                                    $text = [System.Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF)
-                                    $Session:SqlWizardCheckImport = Import-SqlWizardAppPrerequisiteResult -Content $text -FileName ([System.IO.Path]::GetFileName($uploadName))
-                                }
-                                catch {
-                                    Show-UDToast -Message "The result was not read: $($_.Exception.Message)" -Duration 12000
-                                }
-                                Sync-UDElement -Id 'checkResultView'
-                                Sync-UDElement -Id 'requestsView'
-                            }
-                            New-UDDynamic -Id 'checkResultView' -Content {
-                                $import = $Session:SqlWizardCheckImport
-                                if (-not $import) {
-                                    return
-                                }
-                                New-UDTypography -Text $import.FileName -Variant 'caption' -Sx @{ display = 'block'; marginTop = '12px'; fontFamily = 'Consolas, monospace' }
-                                if ($import.Accepted) {
-                                    New-UDAlert -Severity 'success' -Text 'Accepted.'
-                                    $hashText = if ($import.ContentHash.Length -ge 12) { $import.ContentHash.Substring(0, 12) } else { $import.ContentHash }
-                                    New-UDTypography -Text "$($import.DefinitionName) v$($import.Version) $([char]0x00B7) content hash $hashText $([char]0x00B7) key $($import.KeyId) $([char]0x00B7) collected $($import.CollectedAt.ToLocalTime().ToString('yyyy-MM-dd HH:mm')) by $($import.Collector)" -Variant 'body2' -Sx @{ marginTop = '8px'; color = 'text.secondary' }
-                                    New-UDElement -Tag 'table' -Attributes @{ style = @{ width = '100%'; borderCollapse = 'collapse'; marginTop = '8px'; fontSize = '14px' } } -Content {
-                                        New-UDElement -Tag 'tr' -Content {
-                                            foreach ($heading in 'Request', 'Team', 'Check', 'Status') {
-                                                New-UDElement -Tag 'th' -Attributes @{ style = @{ textAlign = 'left'; padding = '6px 8px'; borderBottom = '1px solid #cbd5e1' } } -Content { $heading }
-                                            }
-                                        }
-                                        foreach ($change in $import.Changes) {
-                                            $statusText = if ($change.Changed) { "$($change.From) $([char]0x2192) $($change.To)" } elseif ($change.Note) { "$($change.To) ($($change.Note))" } else { $change.To }
-                                            New-UDElement -Tag 'tr' -Content {
-                                                foreach ($cell in $change.Title, $change.Team, $change.Outcome, $statusText) {
-                                                    New-UDElement -Tag 'td' -Attributes @{ style = @{ padding = '6px 8px'; borderBottom = '1px solid #e2e8f0' } } -Content { [string]$cell }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    New-UDTypography -Text 'Rows of every team the file covers: the signature, not the uploader, is the proof. Your name is in each timeline.' -Variant 'caption' -Sx @{ display = 'block'; marginTop = '8px'; color = 'text.secondary' }
-                                }
-                                else {
-                                    New-UDAlert -Severity 'error' -Text 'Refused, nothing changed. PSU accepts a result only when all of these hold:'
-                                    foreach ($check in $import.Checks) {
-                                        $mark = if ($check.Passed -eq $true) { [char]0x2714 } elseif ($check.Passed -eq $false) { [char]0x2718 } else { [char]0x2013 }
-                                        $color = if ($check.Passed -eq $true) { '#166534' } elseif ($check.Passed -eq $false) { '#b91c1c' } else { '#6b7280' }
-                                        New-UDElement -Tag 'div' -Attributes @{ style = @{ marginTop = '6px'; color = $color } } -Content {
-                                            "$mark $($check.Label)"
-                                            if ($check.Passed -eq $false -and $check.Detail) {
-                                                New-UDElement -Tag 'div' -Attributes @{ style = @{ marginLeft = '20px'; fontSize = '13px' } } -Content { $check.Detail }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } -Footer {
-                            New-UDButton -Text 'Close' -OnClick { Hide-UDModal }
-                        } -FullWidth -MaxWidth 'md'
-                    }
+                    # WP16 slice 2 and WP17 (P52 to P56): one dialog for the check result of -CheckOnly and the inventory of a run.
+                    Show-SqlWizardAppResultUpload -Text 'Upload result' -RefreshId 'requestsView'
                     New-UDElement -Tag 'div' -Attributes @{ style = @{ display = 'flex'; border = '1px solid #cbd5e1'; borderRadius = '6px'; overflow = 'hidden' } } -Content {
                         foreach ($filter in 'Open', 'Done', 'Cancelled', 'All') {
                             $filterName = $filter

@@ -495,3 +495,6 @@ WP7 slice 2 (Azure Artifacts, ACR) and WP8 open.
 - 2026-12-27: WP16 slice 3 built: direct channel (migration 0017 CheckData + VerificationRun, PSU schedule every 15 minutes, Test AD query, Re-run verification in step 10). 2628 tests.
 - 2026-12-27: WP16 slice 3 LAB review: direct checks over LDAP (AD module fails in PSU), keys folded for Direct, open outcome sets Checking until the work is reported done (CheckFailed only after Attested/Verified/CheckFailed). Option 1 (existing gMSA sqlsvc2$) verified on LAB.
 - 2026-12-27: WP16 accepted on LAB by the owner (slice 3: direct channel; criteria 10 and 16).
+- 2026-12-27: PR 6 merged to main; release v0.3.0-preview0004 on the Gallery and GitHub.
+- 2026-12-28: WP17 designed from mockups mock9; owner chose the inventory table, the 24 h rule for inventory files, and the software pages (P55 to P57).
+- 2026-12-28: WP17 slice 1 built: signed node inventory from every run (migration 0018), one upload dialog for both result files, Customer > Inventory with the SSMS flag, start page warning. 2716 tests; deployed to LAB.

@@ -27,6 +27,11 @@ $navigation = {
                 $openRequests = ($navRequestCustomers | Measure-Object -Property OpenRequests -Sum).Sum
                 New-UDListItem -Label $(if ($openRequests -gt 0) { "Requests ($openRequests open)" } else { 'Requests' }) -Href '/requests' -Icon (New-UDIcon -Icon 'ClipboardList' -FixedWidth) -Nested
             }
+            # Inventory: for every customer role and Administrators; the count is the nodes that need attention (plan P56).
+            if ($navCustomers.Count -gt 0) {
+                $attentionCount = @(@(try { Get-SqlWizardAppNodeInventory } catch { }) | Where-Object -Property NeedsAttention).Count
+                New-UDListItem -Label $(if ($attentionCount -gt 0) { "Inventory ($attentionCount)" } else { 'Inventory' }) -Href '/inventory' -Icon (New-UDIcon -Icon 'Server' -FixedWidth) -Nested
+            }
             # Steps: for the customer's step maintainers and Administrators (plan P35).
             if (@($navCustomers | Where-Object -Property CanMaintainSteps).Count -gt 0) {
                 New-UDListItem -Label 'Steps' -Href '/steps' -Icon (New-UDIcon -Icon 'ListCheck' -FixedWidth) -Nested

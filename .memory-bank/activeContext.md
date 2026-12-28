@@ -1,6 +1,6 @@
 ---
 status: current
-last-verified: 2026-12-27
+last-verified: 2026-12-28
 owner: active-agent
 source: repository evidence
 ---
@@ -8,6 +8,9 @@ source: repository evidence
 # Active context
 
 ## Current focus
+
+2026-12-28 (WP17 slice 1 built): package SqlInstall: ConvertTo-SqlInstallSignedFile (shared HMAC body signing), Get-SqlInstallToolVersion (Ola 'Version: yyyy-mm-dd', WhoIsActive 'v12.00', FRK @Version), Get-SqlInstallNodeInventory (one Invoke-Command: OS, SSMS uninstall keys, instances from 'Instance Names\SQL' with PatchLevel/Edition/IPAll port; then per instance Connect-DbaInstance "<node>,<port>" (throws by default, has -DisableException, no -EnableException) + SERVERPROPERTY and OBJECT_DEFINITION of the three tools in master; unreachable node = error 'Not collected: ...'), ConvertTo-SqlInstallInventory, Save-SqlInstallInventory (results\inventory-<run id>.json, never throws); Invoke-SqlInstall writes it in finally unless preview, result key read once. App: migration 0018 (InventoryUpload with Nonce UNIQUE, NodeInventory), Test-SqlWizardResultFile (shared V3 checks for both formats; nonce across CheckResult + InventoryUpload; inventory also for the customer's Author), Import-SqlWizardInventory (Nodes check against the package's Node rows, sanitizes, keeps newer stored inventory), Get-SqlWizardNodeInventory (flags NotCollected/None/OutOfSupport/NotSet/Older/Current against the global SSMS requirement), public Get-SqlWizardAppNodeInventory, Import-SqlWizardAppResultFile (dispatch on format), Show-SqlWizardAppResultImport, Show-SqlWizardAppResultUpload (one dialog for Requests and Inventory), page 33-Inventory, start page warning, menu 'Inventory (n)'. Pester runs the real command for a mocked command called inside its own mock, so nested New-UDElement calls are not recorded in UI tests. 2716 tests, deployed to LAB. Next: owner LAB check (generate a package, run it or -CheckOnly on the run host, upload results\inventory-*.json, SQL2 SSMS 22.13.2 Current; raise the required version, then Older), then slice 2.
+2026-12-28 (WP17 design): PR 6 merged (v0.3.0-preview0004). Branch phase-2-WP17. Mockups mock9 (scratchpad): 1 signed inventory per run (format SqlWizardInventory/1, results\inventory-<time>.json), 2A table / 2B cards, 3 one upload dialog for both files, 4 Software managed by + Customer > Software, 5 Administration > Software per customer. Owner chose 2A, the same 24 h rule for inventory, and the rest as drawn (P55 to P57). Slices: 1 = package inventory + migration NodeInventory + upload + Customer > Inventory + start page; 2 = customer software (SoftwareManagedBy, per-customer SSMS version and tool archives, both software pages, Generate uses them).
 
 2026-12-27 (WP16 accepted): owner accepted slice 3 and WP16 on LAB (criterion 10 and 16 OK; option 1 with the existing gMSA sqlsvc2$ verified both requests). Open-outcome rule: Checking until the work is reported done, CheckFailed only after Attested/Verified/CheckFailed. Next: ask before the PR phase-2-WP16 to main (merge publishes a Gallery prerelease); then WP17 (node inventory), WP18 (email), WP19 (phase 2 acceptance, then 0.3.0).
 

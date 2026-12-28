@@ -832,6 +832,128 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
         }
     }
 
+    Context 'Inventory' {
+        It 'Reads the version of <Name> from the start of its procedure' -ForEach @(
+            @{ Name = 'MaintenanceSolution'; Text = "--// Source:  https://ola.hallengren.com //--`n--// Version: 2025-09-21 18:01:00 //--"; Expected = '2025-09-21' }
+            @{ Name = 'WhoIsActive'; Text = "/*`n Who Is Active? v12.00 (2021-11-10)`n*/"; Expected = '12.00' }
+            @{ Name = 'FirstResponderKit'; Text = "AS`nSET NOCOUNT ON;`nSELECT @Version = '8.26', @VersionDate = '20251001';"; Expected = '8.26' }
+            @{ Name = 'WhoIsActive'; Text = 'CREATE PROCEDURE dbo.sp_WhoIsActive AS SELECT 1;'; Expected = '' }
+        ) {
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ Name = $Name; Text = $Text; Expected = $Expected } -ScriptBlock {
+                param ($Name, $Text, $Expected)
+                Get-SqlInstallToolVersion -Name $Name -Definition $Text | Should -BeExactly $Expected
+            }
+        }
+
+        It 'Collects the operating system, SSMS, and each instance with its tools' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Open-SqlInstallSession -MockWith { 'session' }
+                Mock -CommandName Remove-PSSession -RemoveParameterType Session -MockWith { }
+                Mock -CommandName Invoke-Command -RemoveParameterType Session -MockWith {
+                    [pscustomobject]@{
+                        Os        = 'Windows Server 2025 Datacenter'
+                        OsBuild   = 26100
+                        Ssms      = @('22.13.2', '22.13.2')
+                        Instances = @(
+                            [pscustomobject]@{ Name = 'MSSQLSERVER'; Build = '17.0.4005.7'; Edition = 'Developer Edition'; Port = '1433' }
+                            [pscustomobject]@{ Name = 'ERP'; Build = '16.0.4175.1'; Edition = 'Standard Edition'; Port = '' }
+                        )
+                    }
+                }
+                Mock -CommandName Connect-DbaInstance -MockWith { [pscustomobject]@{ Name = $SqlInstance } }
+                Mock -CommandName Invoke-DbaQuery -MockWith {
+                    [pscustomobject]@{
+                        Build               = '17.0.4015.4'
+                        Edition             = 'Developer Edition (64-bit)'
+                        ProductLevel        = 'RTM'
+                        UpdateLevel         = 'CU2'
+                        MaintenanceSolution = '--// Version: 2025-09-21 //--'
+                        WhoIsActive         = 'Who Is Active? v12.00'
+                        FirstResponderKit   = [System.DBNull]::Value
+                    }
+                }
+                $node = @{ ComputerName = 'SQLN1'; Settings = @{ instanceName = 'MSSQLSERVER'; tcpPort = 14336; tlsThumbprint = 'AB12' } }
+
+                $entry = Get-SqlInstallNodeInventory -Node $node
+
+                $entry['computerName'] | Should -BeExactly 'SQLN1'
+                $entry['os'] | Should -BeExactly 'Windows Server 2025 Datacenter'
+                $entry['osBuild'] | Should -Be 26100
+                @($entry['ssms'] | ForEach-Object -Process { $_['version'] }) | Should -Be @('22.13.2')
+                $entry['error'] | Should -BeExactly ''
+                $entry['instances'].Count | Should -Be 2
+                $entry['instances'][0]['build'] | Should -BeExactly '17.0.4015.4'
+                $entry['instances'][0]['level'] | Should -BeExactly 'RTM-CU2'
+                @($entry['instances'][0]['tools'] | ForEach-Object -Process { "$($_['name'])=$($_['version'])" }) | Should -Be @('MaintenanceSolution=2025-09-21', 'WhoIsActive=12.00')
+                $entry['instances'][1]['build'] | Should -BeExactly '16.0.4175.1'
+                $entry['instances'][1]['error'] | Should -BeLike '*no TCP port*'
+                # The package's instance on the package's port, validating its certificate.
+                Should -Invoke -CommandName Connect-DbaInstance -Times 1 -Exactly -ParameterFilter { $SqlInstance -eq 'SQLN1,14336' -and -not $TrustServerCertificate }
+                Should -Invoke -CommandName Remove-PSSession -Times 1 -Exactly
+            }
+        }
+
+        It 'Returns a node it cannot reach with the error' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Mock -CommandName Open-SqlInstallSession -MockWith { throw 'WinRM cannot complete the operation.' }
+
+                $entry = Get-SqlInstallNodeInventory -Node @{ ComputerName = 'SQLN9'; Settings = @{} }
+
+                $entry['error'] | Should -BeLike 'Not collected: WinRM cannot complete*'
+                $entry['instances'].Count | Should -Be 0
+            }
+        }
+
+        It 'Signs the inventory like a check result' {
+            InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                $keyBytes = [byte[]](1..32)
+                $package = [pscustomobject]@{ Definition = @{ DefinitionName = 'WP17'; Version = 3 }; ContentHash = 'ABC123' }
+                $entries = @([ordered]@{ computerName = 'SQLN1'; os = 'W'; osBuild = 1; ssms = @([ordered]@{ version = '22.13.2' }); instances = @(); error = '' })
+
+                $result = ConvertTo-SqlInstallInventory -Package $package -Inventory $entries -ResultKey ([pscustomobject]@{ KeyId = 'k-7C2E91'; Key = $keyBytes })
+
+                $result.Signed | Should -BeTrue
+                $document = [System.Text.Json.JsonDocument]::Parse($result.Text)
+                try {
+                    $document.RootElement.GetProperty('format').GetString() | Should -BeExactly 'SqlWizardInventory/1'
+                    $bodyText = $document.RootElement.GetProperty('body').GetRawText()
+                    $signature = $document.RootElement.GetProperty('signature').GetString()
+                }
+                finally {
+                    $document.Dispose()
+                }
+                $hmac = [System.Security.Cryptography.HMACSHA256]::new($keyBytes)
+                $signature | Should -BeExactly ('HMACSHA256:' + [System.Convert]::ToHexString($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($bodyText))).ToLowerInvariant())
+                $hmac.Dispose()
+                $body = $bodyText | ConvertFrom-Json
+                $body.contentHash | Should -BeExactly 'ABC123'
+                $body.nonce | Should -BeExactly $result.Nonce
+                $body.keyId | Should -BeExactly 'k-7C2E91'
+                $body.nodes[0].ssms[0].version | Should -BeExactly '22.13.2'
+            }
+        }
+
+        It 'Writes the inventory file and never fails the run' {
+            InModuleScope -ModuleName 'SqlInstall' -Parameters @{ RunRoot = (Join-Path -Path $TestDrive -ChildPath 'inventory-run') } -ScriptBlock {
+                param ($RunRoot)
+                Mock -CommandName Write-PSFMessage -MockWith { }
+                Mock -CommandName Get-SqlInstallNodeInventory -MockWith { [ordered]@{ computerName = $Node['ComputerName']; os = ''; osBuild = 0; ssms = @(); instances = @(); error = '' } }
+                $package = [pscustomobject]@{ Definition = @{ DefinitionName = 'WP17'; Version = 3 }; ContentHash = 'ABC123' }
+
+                $path = Save-SqlInstallInventory -Package $package -Node @(@{ ComputerName = 'SQLN1' }) -RunRoot $RunRoot -RunId '20261228-101530' -ResultKey $null
+
+                $path | Should -Be (Join-Path -Path $RunRoot -ChildPath 'results\inventory-20261228-101530.json')
+                (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).body.nodes[0].computerName | Should -BeExactly 'SQLN1'
+                Should -Invoke -CommandName Write-PSFMessage -ParameterFilter { $Message -like 'Inventory: SQLN1 no SSMS, no instance, 0 tool(s)' }
+                Should -Invoke -CommandName Write-PSFMessage -ParameterFilter { $Message -like '*unsigned*' }
+
+                Mock -CommandName Get-SqlInstallNodeInventory -MockWith { throw 'boom' }
+                Save-SqlInstallInventory -Package $package -Node @(@{ ComputerName = 'SQLN1' }) -RunRoot $RunRoot -RunId 'x' -ResultKey $null | Should -BeNullOrEmpty
+                Should -Invoke -CommandName Write-PSFMessage -ParameterFilter { $Message -like 'The inventory was not written: boom' }
+            }
+        }
+    }
+
     Context 'Invoke-SqlInstall' {        BeforeEach {
             $script:runParameters = @{ PackagePath = $script:packagePath; RunRoot = (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))) }
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
@@ -843,6 +965,8 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
                 Mock -CommandName Resolve-SqlInstallSecret -MockWith { [pscustomobject]@{} }
                 Mock -CommandName Invoke-SqlInstallNode -MockWith { [pscustomobject]@{ PSTypeName = 'SqlInstall.NodeResult'; ComputerName = 'SQLN1'; Status = 'Succeeded'; Changed = 2; Error = $null; Steps = @() } }
                 Mock -CommandName Invoke-SqlInstallValidation -MockWith { [pscustomobject]@{ ComputerName = 'SQLN1'; Passed = 7; Failed = 0 } }
+                Mock -CommandName Get-SqlInstallResultKey -MockWith { }
+                Mock -CommandName Get-SqlInstallNodeInventory -MockWith { [ordered]@{ computerName = $Node['ComputerName']; os = ''; osBuild = 0; ssms = @(); instances = @(); error = '' } }
             }
         }
 
@@ -855,6 +979,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $result.Status | Should -Be 'Succeeded'
             $result.Changed | Should -Be 2
             $result.Validation.Passed | Should -Be 7
+            $result.InventoryPath | Should -BeLike (Join-Path -Path $script:runParameters.RunRoot -ChildPath 'results\inventory-*.json')
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Import-SqlInstallRequiredModule -Times 1 -Exactly -ParameterFilter { $RequiredModules.dbatools }
                 Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 1 -Exactly
@@ -868,7 +993,9 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             }
 
             $result.Preview | Should -BeTrue
+            $result.InventoryPath | Should -BeNullOrEmpty
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Get-SqlInstallNodeInventory -Times 0 -Exactly
                 Should -Invoke -CommandName Invoke-SqlInstallNode -Times 1 -Exactly -ParameterFilter { [bool]$PesterBoundParameters['WhatIf'] }
                 Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly
             }
@@ -958,6 +1085,7 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
 
             $result.Status | Should -BeExactly 'Waiting'
             $result.Prerequisites.Count | Should -Be 1
+            $result.InventoryPath | Should -Not -BeNullOrEmpty
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
                 Should -Invoke -CommandName Invoke-SqlInstallNode -Times 0 -Exactly
                 Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly
@@ -1018,7 +1146,13 @@ Describe 'SqlInstall orchestrator' -Tag 'Unit' -Skip:(-not $IsWindows) {
             $saved.body.definitionName | Should -BeExactly 'Orchestrated'
             $saved.body.keyId | Should -BeExactly 'k-7C2E91'
             $saved.body.results[0].step | Should -BeExactly 'GmsaAccount'
+            # The inventory of -CheckOnly, signed with the same key, read once.
+            $inventory = Get-Content -LiteralPath $result.InventoryPath -Raw | ConvertFrom-Json
+            $inventory.format | Should -BeExactly 'SqlWizardInventory/1'
+            $inventory.signature | Should -BeLike 'HMACSHA256:*'
+            $inventory.body.nodes[0].computerName | Should -BeExactly 'SQLN1'
             InModuleScope -ModuleName 'SqlInstall' -ScriptBlock {
+                Should -Invoke -CommandName Get-SqlInstallResultKey -Times 1 -Exactly
                 Should -Invoke -CommandName Invoke-SqlInstallNode -Times 0 -Exactly
                 Should -Invoke -CommandName Invoke-SqlInstallValidation -Times 0 -Exactly
             }
